@@ -4,7 +4,6 @@ import * as computer from './computer.ts'
 import * as ears from './ears.ts'
 import { keys, SECRETS } from './limits.ts'
 import * as panel from './panel.ts'
-import { NOTHING } from './rules.ts'
 import { save, settings, type Access } from './settings.ts'
 import { EXPECTED, isCheer, isHalt, isMedia, isNo, isNoise, isStop, isThanks, isYes, NO, NOISE, OPEN, STOP, YES } from './speech.ts'
 import { errText, oneLine, PC, WIN } from './util.ts'
@@ -102,7 +101,8 @@ async function instruct(text: string, spoken: boolean, other = ''): Promise<void
     void send(text); return withdraw()
   }
   // "Good" or "thanks" after the work is done is not a new task.
-  if (!busy() && spoken && isThanks(text) && !asks(says)) return
+  if (!busy() && spoken && isThanks(text) && !asks(says)) return show({ feel: 'loved' })
+  if (isThanks(text)) show({ feel: 'loved' })
   await start(both(text, other))
 }
 /** Two listeners seldom mishear the same word, so the model gets both readings where they differ, and works out what was said. */
@@ -198,16 +198,21 @@ async function event(name: string, d: any): Promise<void> {
 export function run(mcp: { url: string; file: string }) {
   init({
     changed() {
-      if (!busy()) idleSince = Date.now()
-      show({ status: agent.status, ...(busy() ? {} : { doing: '' }), ...(agent.status === 'error' ? { notice: agent.error } : {}) })
+      if (!busy()) { idleSince = Date.now(); acts = false }
+      show({ status: agent.status, ...(busy() ? {} : { doing: '', job: '' }), ...(agent.status === 'error' ? { notice: agent.error } : {}) })
       showQuestion()
     },
-    doing(tool, input) { clearTimeout(push); push = undefined; show({ reply: '', doing: oneLine(String(input?.description || (tool === 'look' ? 'Looking' : 'Working')), 90) }) },
+    // What a step is called comes from the step itself, see engine/computer.ts.
+    doing(tool, input) {
+      clearTimeout(push); push = undefined; acts ||= !!tool
+      show({ reply: '', ...(input?.description ? { doing: oneLine(String(input.description), 90) } : {}), ...(!tool && input?.job ? { job: input.job } : {}) })
+    },
+    ahead(key, steps) { acts = true; computer.ahead(key, steps) },
     says(text, done) {
       says = text
-      if (done) { clearTimeout(push); push = undefined; return show({ reply: text.trim() === NOTHING ? '' : text.slice(-4000) }) }
-      // A few words before a step are not worth making the panel bigger for. A real answer is shown while it is written.
-      if (text.length > 80) push ??= setTimeout(() => { push = undefined; show({ reply: says.slice(-4000) }) }, 80)
+      if (done) { clearTimeout(push); push = undefined; return show({ reply: SILENT.test(text) ? '' : text.slice(-4000) }) }
+      // An answer to a question is shown while it is written. What it writes between steps is nobody's business.
+      if (!acts && text.length > 80) push ??= setTimeout(() => { push = undefined; show({ reply: says.slice(-4000) }) }, 80)
     },
     see: computer.first,
     stopping: computer.stopTask,
@@ -217,4 +222,7 @@ export function run(mcp: { url: string; file: string }) {
   accounts.init({ changed: () => panel.tell('accounts', { accounts: accounts.list() }), signedIn })
   return (name: string, d: any) => void event(name, d).catch(complain)
 }
-let says = '', push: NodeJS.Timeout | undefined
+/** "-", however it is written. */
+const SILENT = /^[\s\-–—.]*$/
+/** `acts`: it has used the computer for this task. */
+let says = '', acts = false, push: NodeJS.Timeout | undefined

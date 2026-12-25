@@ -117,6 +117,15 @@ struct Bit { enum Kind { case heart, bubble, spark, crumb, drop, z, bang, food }
   private var p = Pose.rest, late = 0.0, last = 0.0, act: Act?, began = 0.0, blink = 0.0, bored = 0.0, puff = 0.0, loved = -10.0, stroked = 0.0, strokedAt = 0.0, tricks = 0
 
   func play(_ a: Act) { act = a; began = -1 }
+  /// The next thing the agent does, and what is going on around it.
+  private(set) var job = Job.think
+  private var jobAt = 0.0, gasped = -10.0
+  var air = Air()
+  func at(_ j: Job) { if j != job || [.click, .key, .oops].contains(j) { job = j; jobAt = Date.timeIntervalSinceReferenceDate } }
+  /// You said something nice.
+  func love() { loved = Date.timeIntervalSinceReferenceDate }
+  /// Something came suddenly.
+  func gasp() { gasped = Date.timeIntervalSinceReferenceDate }
   /// A press: each time something else.
   func trick() { let all: [Act] = [.jump, .wave, .spin, .cheer]; play(all[tricks % all.count]); tricks += 1 }
   /// The pointer moved over it. Enough of that is stroking.
@@ -135,7 +144,7 @@ struct Bit { enum Kind { case heart, bubble, spark, crumb, drop, z, bang, food }
     let looks = abs(to - gaze) > 0.02; gaze = to
     // Into another mood it glides, and that takes more pictures than being in it.
     if mood != felt { felt = mood; changedAt = now }
-    let lively = act != nil || now - changedAt < 0.8 || now - loved < 1.4 || now - strokedAt < 0.6 || mood == .swimming
+    let lively = act != nil || now - changedAt < 0.8 || now - loved < 1.4 || now - gasped < 1 || now - strokedAt < 0.6 || mood == .swimming
     var want = 1.0 / 6
     if lively { want = 1.0 / 60 } else if mood != .asleep, mood == .busy || mood == .hearing || looks || !bits.isEmpty { want = 1.0 / 20 }
     if want == pace { return }
@@ -167,7 +176,12 @@ struct Bit { enum Kind { case heart, bubble, spark, crumb, drop, z, bang, food }
     switch mood {
     case .idle:
       if bored == 0 { bored = now + .random(in: 5...9) }
-      if now > bored, act == nil { bored = now + .random(in: 8...17); play([.look, .look, .yawn, .wave, .jump, .spin].randomElement()!) }
+      if now > bored, act == nil { bored = now + .random(in: 8...17); play((air.late || air.tired ? [.yawn, .yawn, .look] : [.look, .look, .yawn, .wave, .jump, .spin]).randomElement()!) }
+      if air.late || air.tired { g.eye = min(g.eye, 0.68); g.ears = air.tired ? -0.5 : -0.1; g.tail *= 0.4 }
+      if air.tired { g.headY += 3; g.grin = 0.1 }
+      if air.offline { g.ears = 0.8; if look == nil { g.gazeY = -0.7 }; g.grin = -0.2 }
+      // Its tongue is out, and now and then it drips.
+      if air.hot { g.open = 0.22 + 0.06 * sin(now * 7); if every(3.2, now) { bit(.drop, now, 76, 24, dx: 1, dy: 13, size: 6, lasts: 1.2) } }
     case .asleep:
       g.eye = 0; g.headY = 5; g.nod = 7 + 1.5 * sin(now * 1.1); g.ears = -0.5; g.squash = 0.25 + 0.16 * sin(now * 1.1); g.tail = 0; g.gazeX = 0; g.gazeY = 0; g.headX = 0; g.grin = 0.3; quick = 3
       if every(1.7, now) { bit(.z, now, 72, 24, dx: 7, dy: -15, size: 11, lasts: 2.6) }
@@ -175,13 +189,13 @@ struct Bit { enum Kind { case heart, bubble, spark, crumb, drop, z, bang, food }
       g.ears = 1; g.nod = 7 * sin(now * 0.9); g.eye = g.eye == 0 ? 0 : 1.08
       if mood == .hearing { g.headY += -2.6 * voice; g.squash -= 0.5 * voice; g.nod = 5; g.open = 0.12 * voice }
     case .busy:
-      // Its paws tap away.
-      let beat = sin(now * 17)
-      g.left = 0.20 + 0.12 * beat; g.right = 0.20 - 0.12 * beat; g.headY = 1.5 + 0.8 * abs(beat); g.gazeX = 0.5 * sin(now * 1.4); g.gazeY = 0.6; g.ears = 0.4; quick = 22
+      quick = 22; g.ears = 0.4; helps(now, &g, paws: true)
     case .swimming:
       let v = hypot(speed.dx, speed.dy)
       g.lean = max(-34, min(34, speed.dx / 13)); g.left = 0.42 + 0.3 * sin(now * 7); g.right = 0.42 - 0.3 * sin(now * 7); g.tail = sin(now * 9) * min(1, 0.4 + v / 300)
       g.y = 2.5 * sin(now * 2.1); g.squash = 0.12 * sin(now * 4) - min(0.35, v / 1600); g.ears = -0.3
+      // On its way it looks where it is going. Where it has arrived it helps.
+      if v < 60 { helps(now, &g, paws: false) }
     case .asking:
       g.right = 0.92 + 0.08 * sin(now * 6); g.ears = 1; g.nod = -5; g.eye = g.eye == 0 ? 0 : 1.1
       if every(1.5, now) { bit(.bang, now, 82, 18, dy: -5, size: 15, lasts: 1.3) }
@@ -190,6 +204,7 @@ struct Bit { enum Kind { case heart, bubble, spark, crumb, drop, z, bang, food }
       g.ears = -1; g.headY = 4; g.grin = -1; g.eye = min(g.eye, 0.78); g.tail = -0.4
       if every(2.4, now) { bit(.drop, now, 74, 26, dx: 1, dy: 13, size: 7, lasts: 1.2) }
     }
+    if now - gasped < 0.9 { g.eye = 1.15; g.ears = 1.1; g.open = 0.3; g.smile = 0; g.squash = -0.4; g.left = 0.5; g.right = 0.5; g.grin = -0.2 }
     if now - loved < 1.4 {
       g.smile = 1; g.ears = -0.35; g.nod = 6 * sin(now * 3); g.squash = 0.3 + 0.12 * sin(now * 14); g.tail = sin(now * 8); g.grin = 1
       if every(0.28, now) { bit(.heart, now, .random(in: 24...76), 22, dx: .random(in: -9...9), dy: -24, size: .random(in: 7...11), lasts: 1.2) }
@@ -204,6 +219,28 @@ struct Bit { enum Kind { case heart, bubble, spark, crumb, drop, z, bang, food }
     late += (high - late) * (1 - exp(-dt * 11))
     out.ears += max(-1.2, min(1.2, (high - late) * 0.09))
     return out
+  }
+
+  /// It does what the agent does. `paws`: they are free for it, because it stands and does not swim.
+  private func helps(_ now: Double, _ g: inout Pose, paws: Bool) {
+    let ago = max(0, now - jobAt), jab = exp(-ago * 6)
+    var left = 0.0, right = 0.0
+    switch job {
+    // A paw at its chin, and small bubbles as it ponders.
+    case .think: right = 0.62 + 0.04 * sin(now * 2); g.nod = 7; g.gazeX = 0.5; g.gazeY = -0.8; g.headY = -1.5; g.ears = 0.2; if every(0.9, now) { bit(.bubble, now, 80, 26, dx: 3, dy: -12, size: 5, lasts: 1.3) }
+    case .look: left = 0.12; right = 0.12; g.gazeX = sin(now * 1.9); g.headX = 2.6 * sin(now * 1.9); g.gazeY = 0.25; g.ears = 0.9; if g.eye > 0 { g.eye = 1.08 }
+    // It taps away.
+    case .type: let beat = sin(now * 19); left = 0.24 + 0.15 * beat; right = 0.24 - 0.15 * beat; g.headY = 1.5 + 0.8 * abs(beat); g.gazeX = 0.4 * sin(now * 1.6); g.gazeY = 0.75
+    case .key, .click: left = 0.12; right = 0.2 + 0.7 * jab; g.headY = 1.6 * jab; g.gazeX = 0.6; g.gazeY = 0.35; g.squash += 0.25 * jab
+    // A paw over its eyes, to see far.
+    case .open, .hover: left = 0.14; right = 0.84; g.headX = 4 * sin(now * 2.4); g.gazeX = sin(now * 2.4); g.gazeY = -0.1; g.ears = 1; if g.eye > 0 { g.eye = 1.1 }
+    case .scroll: right = 0.45 + 0.3 * sin(now * 3.2); g.gazeY = 0.85 * sin(now * 3.2); g.headY = 2.2 * sin(now * 3.2)
+    case .drag, .draw: left = 0.1; right = 0.5 + 0.3 * sin(now * 3.6); g.gazeX = 0.8 * cos(now * 3.6); g.gazeY = 0.3 + 0.4 * sin(now * 3.6); g.headX = 2.4 * cos(now * 3.6); g.tail = sin(now * 5); g.open = 0.1
+    case .wait: right = 0.1 + 0.1 * max(0, sin(now * 6)); g.gazeX = -0.6; g.gazeY = 0.5; g.nod = 5 * sin(now * 1.1); g.eye = min(g.eye, 0.8); g.ears = 0
+    case .oops: left = 0.7 * exp(-ago * 1.4); right = left; g.eye = 1.15; g.ears = 1.1 - 1.6 * min(1, ago); g.open = 0.3 * exp(-ago * 1.4); g.grin = -0.3; if ago < 0.2, every(1, now) { bit(.bang, now, 82, 18, dy: -5, size: 15, lasts: 1.1) }
+    case .offline: g.ears = -0.8; g.gazeX = 0.7 * sin(now * 0.9); g.gazeY = -0.8; g.grin = -0.7; if every(2.4, now) { bit(.drop, now, 74, 26, dx: 1, dy: 13, size: 7, lasts: 1.2) }
+    }
+    if paws { g.left = left; g.right = right }
   }
 
   /// The one thing it is doing right now, on top of its mood.

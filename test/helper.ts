@@ -9,7 +9,7 @@ export async function until<T>(f: () => T | Promise<T>, what: string, ms = 6000)
   for (const end = Date.now() + ms; Date.now() < end; await sleep(15)) { const v = await f(); if (v) return v as NonNullable<T> }
   throw new Error(`Waited too long for ${what}`)
 }
-const START = { app: 'Notes', bundle: 'com.apple.Notes', title: 'My note', controls: [] as object[], sees: true, control: true, label: '', kind: 'button', image: '' }
+const START = { app: 'Notes', bundle: 'com.apple.Notes', title: 'My note', controls: [] as object[], texts: [] as object[], /** What is there after so many scrolls. */ pages: [] as { texts: object[]; controls: object[] }[], /** What is really at a place. */ under: null as null | ((x: number, y: number) => string), sees: true, control: true, label: '', kind: 'button', image: '' }
 type Screen = typeof START & {
   /** The mouse was used since the agent last looked; `touch`: it will be used while the screen settles. */
   used: boolean; touch: boolean
@@ -28,6 +28,7 @@ export class Mac {
   errors = ''
   private s: Partial<Screen> = {}
   private halted = true; private haltedAt = 0; private stops = 0; private reviewed: ((ok: boolean) => void) | null = null
+  private scrolled = 0
   private env: Record<string, string>
   private engine: string
   constructor(env: Record<string, string> = {}, engine = join(import.meta.dirname, '../engine')) { this.env = env; this.engine = engine }
@@ -64,13 +65,13 @@ export class Mac {
       case 'halt': this.stopHands(); return {}
       case 'settle': if (s.touch) this.s = { ...this.s, touch: false, used: true }; return {}
       case 'yours': { const used = !!s.used; if (used) this.s = { ...this.s, used: false }; return { used } }
-      case 'look': return { image: s.image ? readFileSync(s.image).toString('base64') : Buffer.from(m.area ? 'part' : 'jpg').toString('base64'), width: 1280, height: 800, screenWidth: 1440, screenHeight: 900, front: { app: s.app, bundle: s.bundle, title: s.title }, controls: s.controls, area: m.area }
-      case 'target': return { app: s.app, bundle: s.bundle, title: s.title, label: s.label, kind: s.kind }
+      case 'look': return { image: s.image ? readFileSync(s.image).toString('base64') : Buffer.from(m.area ? 'part' : 'jpg').toString('base64'), width: 1280, height: 800, screenWidth: 1440, screenHeight: 900, front: { app: s.app, bundle: s.bundle, title: s.title }, controls: s.controls, texts: s.texts, ...s.pages?.[Math.min(this.scrolled, s.pages.length - 1)], area: m.area }
+      case 'target': return { app: s.app, bundle: s.bundle, title: s.title, label: m.x != null && s.under ? s.under(m.x, m.y) : s.label, kind: s.kind }
       case 'find': return m.app === 'Nothing' ? { error: 'There is no app called "Nothing".' } : { app: m.app, bundle: `test.${m.app.toLowerCase()}` }
       case 'browser': return { app: 'Safari', bundle: 'com.apple.Safari' }
     }
     if (this.halted || this.haltedAt > begun) return { error: 'STOPPED' }
-    this.actions.push(m)
+    this.actions.push(m); if (m.op === 'scroll') this.scrolled++
     if (m.op === 'review') return new Promise(done => {
       this.reviewed = ok => { this.reviewed = null; if (s.changes) this.s = s.changes; done({ ok }) }
       if (!s.hold) this.reviewed(!s.deny)
@@ -94,7 +95,7 @@ export class Mac {
   async access(access: string) { this.prefs({ access }); await until(() => this.config.access === access, `access ${access}`) }
 
   /** What the panel shows now. */
-  get state() { return Object.assign({ status: 'idle', doing: '', reply: '', notice: '' }, ...this.told.filter(m => m.op === 'state')) as { status: string; doing: string; reply: string; notice: string } }
+  get state() { return Object.assign({ status: 'idle', doing: '', reply: '', notice: '', job: '' }, ...this.told.filter(m => m.op === 'state')) as { status: string; doing: string; reply: string; notice: string; job: string } }
   get ask() { return this.told.findLast(m => m.op === 'ask') }
   /** One of the three accounts as the panel shows it. */
   account(id: string) { return (this.told.findLast(m => m.accounts) ?? this.config).accounts.find((a: any) => a.id === id) as { state: string; detail: string; problem: boolean; title: string } }
@@ -119,11 +120,11 @@ export class Mac {
     const r = await this.rpc('tools/call', { name, arguments: args }, signal), texts = r.content.filter((c: any) => c.type === 'text').map((c: any) => c.text as string)
     return { error: !!r.isError, text: texts.join('\n') as string, first: texts[0] as string, image: r.content.find((c: any) => c.type === 'image') }
   }
-  act(...steps: object[]) { return this.use('do', { description: 'Working', steps }) }
+  act(...steps: object[]) { return this.use('do', { steps }) }
   /** Stops the task and forgets what happened, ready for the next test. */
   async reset() {
     if (['running', 'waiting'].includes(this.state.status)) { this.stop(); await this.idle() }
-    this.screen = {}; this.actions = []; this.told = []
+    this.screen = {}; this.actions = []; this.told = []; this.scrolled = 0
   }
   async end() { this.child.stdin!.end(); await until(() => this.child.exitCode !== null || this.child.signalCode, 'the engine to end') }
   async restart() { await this.end(); await this.start() }

@@ -191,6 +191,11 @@ struct Update: Equatable {
   }
 }
 
+/// What the agent is at right now. The engine says it before every step, see engine/computer.ts, and the logo and the pet show it.
+enum Job: String, CaseIterable { case think, look, open, click, type, key, scroll, drag, draw, hover, wait, oops, offline }
+/// What is going on around them: late at night, a battery that is nearly empty, a Mac that is hot, no internet.
+struct Air: Equatable { var late = false, tired = false, hot = false, offline = false }
+
 /// How loud you are, from 0 to 1. It changes many times a second, so it is kept apart from the rest: only the logo and the pet follow it.
 @MainActor final class Meter {
   private(set) var level = 0.0

@@ -39,7 +39,7 @@ for (const id of IDS) {
     // It has to take the options of the app, find the tools, and say in the end that nobody is signed in.
     asked.length = 0
     const said: string[] = [], note = (what: string) => (...x: unknown[]) => { said.push(`${what} ${x.map(v => (typeof v === 'string' ? v : JSON.stringify(v))).join(' ').slice(0, 300)}`) }
-    const b = starts[id]({ doing: note('doing'), text: note('text'), delta() {}, used() {}, retrying: note('retrying'), end: note('end'), exit: note('exit') }, { model: '', effort: 'low', rules: 'Say hello.', mcp: { url, file }, ...(id === 'claude' ? { model: 'sonnet' } : {}) })
+    const b = starts[id]({ doing: note('doing'), ahead() {}, text: note('text'), delta() {}, used() {}, retrying: note('retrying'), end: note('end'), exit: note('exit') }, { model: '', effort: 'low', rules: 'Say hello.', mcp: { url, file }, ...(id === 'claude' ? { model: 'sonnet' } : {}) })
     await b.send('hello').catch(e => { said.push(`send ${e.message}`) })
     for (const end = Date.now() + 40_000; Date.now() < end && !said.some(s => /^(end|exit|send)/.test(s)); await sleep(200));
     b.stop(); console.log('  tools asked for:', asked.join(', ') || 'none'); console.log(`  ${said.join('\n  ') || 'said nothing'}`)

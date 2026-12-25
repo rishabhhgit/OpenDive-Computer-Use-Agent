@@ -23,6 +23,15 @@ async function turn(p) {
   if ((m = p.match(/^FILL (\d+)/))) used = +m[1]
   if ((m = p.match(/^SAY ([\s\S]*)/))) return say(m[1])
   if (p.startsWith('HANG')) { hang = !p.includes('STUCK') || 'stuck'; text('Working on it'); out({ type: 'assistant', message: { id: `t${++n}`, model: 'fake', content: [{ type: 'tool_use', id: `u${n}`, name: 'mcp__mac__do', input: { description: 'Opening Safari' } }] } }); return }
+  // Writes a call piece by piece, the way the real one does, and leaves it to the test to make the call.
+  if ((m = p.match(/^WRITE (.+)/))) {
+    const e = event => out({ type: 'stream_event', event }), id = `w${++n}`; hang = true
+    e({ type: 'message_start', message: { id: `m${id}` } }); e({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id, name: 'mcp__mac__do' } })
+    for (const piece of m[1].match(/.{1,7}/g)) e({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: piece } })
+    return
+  }
+  // Talks before a step, and has nothing to say at the end.
+  if (p === 'CHATTY') { text('Now I will open Safari for you, which takes only a moment, and then I will look at what is on the page.'); out({ type: 'assistant', message: { id: `t${++n}`, model: 'fake', content: [{ type: 'tool_use', id: `u${n}`, name: 'mcp__mac__do', input: { steps: [] } }] } }); return setTimeout(() => done(''), 200) }
   if (p === 'RETRY') { out({ type: 'system', subtype: 'api_retry', attempt: 1, error_status: null }); out({ type: 'system', subtype: 'api_retry', attempt: 2, error_status: null }); return setTimeout(() => say('there again'), 300) }
   if ((m = p.match(/^SLOW ([\s\S]*)/))) { text(m[1]); return setTimeout(() => done(m[1]), 400) }
   say(`echo: ${p}`)

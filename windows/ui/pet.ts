@@ -1,7 +1,7 @@
 import type { Personal } from './board.ts'
 import { bubble, rgba } from './figure.ts'
 import { theme, type Theme } from './look.ts'
-import type { Way } from './spirit.ts'
+import { again, FRESH, type Air, type Job, type Way } from './spirit.ts'
 
 // The pet: what it can look like, how it moves, and how it is drawn. All of it is drawn with code, so there are no picture files.
 // It is drawn in a square of 100 by 100, standing on the lower edge. The same as native/Pet.swift on the Mac.
@@ -66,6 +66,14 @@ export class Life {
   pace = 1 / 30
 
   play(a: Act) { this.act = a; this.began = -1; this.pace = 0; this.wakes() }
+  /** The next thing the agent does, and what is going on around it. */
+  job: Job = 'think'; private jobAt = 0; private gasped = -10
+  air: Air = FRESH
+  at(j: Job) { if (j !== this.job || again(j)) { this.job = j; this.jobAt = clock() } }
+  /** You said something nice. */
+  love() { this.loved = clock(); this.pace = 0; this.wakes() }
+  /** Something came suddenly. */
+  gasp() { this.gasped = clock(); this.pace = 0; this.wakes() }
   /** A press: each time something else. */
   trick() { this.play((['jump', 'wave', 'spin', 'cheer'] as const)[this.tricks++ % 4]) }
   /** The pointer moved over it. Enough of that is stroking. */
@@ -92,7 +100,10 @@ export class Life {
     switch (mood) {
       case 'idle':
         if (!this.bored) this.bored = now + any(5, 9)
-        if (now > this.bored && !this.act) { this.bored = now + any(8, 17); this.play((['look', 'look', 'yawn', 'wave', 'jump', 'spin'] as const)[Math.floor(Math.random() * 6)]) }
+        if (now > this.bored && !this.act) { this.bored = now + any(8, 17); const all: Act[] = this.air.late || this.air.tired ? ['yawn', 'yawn', 'look'] : ['look', 'look', 'yawn', 'wave', 'jump', 'spin']; this.play(all[Math.floor(Math.random() * all.length)]) }
+        if (this.air.late || this.air.tired) { g.eye = min(g.eye, 0.68); g.ears = this.air.tired ? -0.5 : -0.1; g.tail *= 0.4 }
+        if (this.air.tired) { g.headY += 3; g.grin = 0.1 }
+        if (this.air.offline) { g.ears = 0.8; if (!look) g.gazeY = -0.7; g.grin = -0.2 }
         break
       case 'asleep':
         Object.assign(g, { eye: 0, headY: 5, nod: 7 + 1.5 * sin(now * 1.1), ears: -0.5, squash: 0.25 + 0.16 * sin(now * 1.1), tail: 0, gazeX: 0, gazeY: 0, headX: 0, grin: 0.3 }); quick = 3
@@ -103,14 +114,14 @@ export class Life {
         if (mood === 'hearing') { g.headY += -2.6 * voice; g.squash -= 0.5 * voice; g.nod = 5; g.open = 0.12 * voice }
         break
       case 'busy': {
-        // Its paws tap away.
-        const beat = sin(now * 17)
-        Object.assign(g, { left: 0.20 + 0.12 * beat, right: 0.20 - 0.12 * beat, headY: 1.5 + 0.8 * abs(beat), gazeX: 0.5 * sin(now * 1.4), gazeY: 0.6, ears: 0.4 }); quick = 22
+        quick = 22; g.ears = 0.4; this.helps(now, g, true)
         break
       }
       case 'swimming': {
         const v = hypot(speed.dx, speed.dy)
         Object.assign(g, { lean: max(-34, min(34, speed.dx / 13)), left: 0.42 + 0.3 * sin(now * 7), right: 0.42 - 0.3 * sin(now * 7), tail: sin(now * 9) * min(1, 0.4 + v / 300), y: 2.5 * sin(now * 2.1), squash: 0.12 * sin(now * 4) - min(0.35, v / 1600), ears: -0.3 })
+        // On its way it looks where it is going. Where it has arrived it helps.
+        if (v < 60) this.helps(now, g, false)
         break
       }
       case 'asking':
@@ -122,6 +133,7 @@ export class Life {
         g.ears = -1; g.headY = 4; g.grin = -1; g.eye = min(g.eye, 0.78); g.tail = -0.4
         if (this.every(2.4, now)) this.bit('drop', now, 74, 26, { dx: 1, dy: 13, size: 7, lasts: 1.2 })
     }
+    if (now - this.gasped < 0.9) Object.assign(g, { eye: 1.15, ears: 1.1, open: 0.3, smile: 0, squash: -0.4, left: 0.5, right: 0.5, grin: -0.2 })
     if (loved) {
       Object.assign(g, { smile: 1, ears: -0.35, nod: 6 * sin(now * 3), squash: 0.3 + 0.12 * sin(now * 14), tail: sin(now * 8), grin: 1 })
       if (this.every(0.28, now)) this.bit('heart', now, any(24, 76), 22, { dx: any(-9, 9), dy: -24, size: any(7, 11), lasts: 1.2 })
@@ -141,10 +153,31 @@ export class Life {
     const looks = abs(to - this.gaze) > 0.02; this.gaze = to
     // Into another mood it glides, and that takes more pictures than being in it.
     if (mood !== this.felt) { this.felt = mood; this.changedAt = now }
-    const lively = this.act || now - this.changedAt < 0.8 || now - this.loved < 1.4 || now - this.strokedAt < 0.6 || mood === 'swimming'
+    const lively = this.act || now - this.changedAt < 0.8 || now - this.loved < 1.4 || now - this.gasped < 1 || now - this.strokedAt < 0.6 || mood === 'swimming'
     // Looking around and yawning are slow. For those half the pictures are enough.
     const slow = this.act === 'look' || this.act === 'yawn'
     this.pace = lively ? (slow ? 1 / 30 : 0) : mood !== 'asleep' && (mood === 'busy' || mood === 'hearing' || looks || this.bits.length) ? 1 / 20 : 1 / 6
+  }
+  /** It does what the agent does. `paws`: they are free for it, because it stands and does not swim. */
+  private helps(now: number, g: Pose, paws: boolean) {
+    const ago = max(0, now - this.jobAt), jab = exp(-ago * 6)
+    let left = 0, right = 0
+    switch (this.job) {
+      // A paw at its chin, and small bubbles as it ponders.
+      case 'think': right = 0.62 + 0.04 * sin(now * 2); Object.assign(g, { nod: 7, gazeX: 0.5, gazeY: -0.8, headY: -1.5, ears: 0.2 }); if (this.every(0.9, now)) this.bit('bubble', now, 80, 26, { dx: 3, dy: -12, size: 5, lasts: 1.3 }); break
+      case 'look': left = right = 0.12; Object.assign(g, { gazeX: sin(now * 1.9), headX: 2.6 * sin(now * 1.9), gazeY: 0.25, ears: 0.9 }); g.eye = g.eye && 1.08; break
+      // It taps away.
+      case 'type': { const beat = sin(now * 19); left = 0.24 + 0.15 * beat; right = 0.24 - 0.15 * beat; Object.assign(g, { headY: 1.5 + 0.8 * abs(beat), gazeX: 0.4 * sin(now * 1.6), gazeY: 0.75 }); break }
+      case 'key': case 'click': left = 0.12; right = 0.2 + 0.7 * jab; Object.assign(g, { headY: 1.6 * jab, gazeX: 0.6, gazeY: 0.35 }); g.squash += 0.25 * jab; break
+      // A paw over its eyes, to see far.
+      case 'open': case 'hover': left = 0.14; right = 0.84; Object.assign(g, { headX: 4 * sin(now * 2.4), gazeX: sin(now * 2.4), gazeY: -0.1, ears: 1 }); g.eye = g.eye && 1.1; break
+      case 'scroll': right = 0.45 + 0.3 * sin(now * 3.2); Object.assign(g, { gazeY: 0.85 * sin(now * 3.2), headY: 2.2 * sin(now * 3.2) }); break
+      case 'drag': case 'draw': left = 0.1; right = 0.5 + 0.3 * sin(now * 3.6); Object.assign(g, { gazeX: 0.8 * cos(now * 3.6), gazeY: 0.3 + 0.4 * sin(now * 3.6), headX: 2.4 * cos(now * 3.6), tail: sin(now * 5), open: 0.1 }); break
+      case 'wait': right = 0.1 + 0.1 * max(0, sin(now * 6)); Object.assign(g, { gazeX: -0.6, gazeY: 0.5, nod: 5 * sin(now * 1.1), eye: min(g.eye, 0.8), ears: 0 }); break
+      case 'oops': left = right = 0.7 * exp(-ago * 1.4); Object.assign(g, { eye: 1.15, ears: 1.1 - 1.6 * min(1, ago), open: 0.3 * exp(-ago * 1.4), grin: -0.3 }); if (ago < 0.2 && this.every(1, now)) this.bit('bang', now, 82, 18, { dy: -5, size: 15, lasts: 1.1 }); break
+      case 'offline': Object.assign(g, { ears: -0.8, gazeX: 0.7 * sin(now * 0.9), gazeY: -0.8, grin: -0.7 }); if (this.every(2.4, now)) this.bit('drop', now, 74, 26, { dx: 1, dy: 13, size: 7, lasts: 1.2 })
+    }
+    if (paws) { g.left = left; g.right = right }
   }
   /** The one thing it is doing right now, on top of its mood. */
   private perform(now: number, o: Moment) {

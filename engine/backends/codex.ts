@@ -22,7 +22,7 @@ export function startCodex(host: Host, o: Options): Backend {
   function news(method: string, p: any) {
     if (p?.threadId && thread && p.threadId !== thread) return
     if (method === 'turn/started') began(p.turn.id)
-    if (method === 'item/started' && p.item.type === 'mcpToolCall') host.doing(p.item.tool, p.item.arguments)
+    if (method === 'item/started' && p.item.type === 'mcpToolCall') { last = ''; host.doing(p.item.tool, p.item.arguments) }
     if (method === 'item/completed' && p.item.type === 'agentMessage' && p.item.text) { last = p.item.text; host.text(p.item.id, last) }
     if (method === 'item/agentMessage/delta') host.delta(p.itemId, p.delta)
     if (method === 'thread/tokenUsage/updated') host.used(p.tokenUsage.last.totalTokens)

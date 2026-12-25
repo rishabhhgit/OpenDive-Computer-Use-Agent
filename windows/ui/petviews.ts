@@ -2,7 +2,7 @@ import type { Personal } from './board.ts'
 import { bubble, rgba } from './figure.ts'
 import { theme } from './look.ts'
 import { Life, Portrait, rest, species, type Feeling, type Moment } from './pet.ts'
-import { animate, calm, type Way } from './spirit.ts'
+import { animate, calm, type Job, type Way } from './spirit.ts'
 
 // Where the pet lives: next to the logo, on the stage where you choose it, and on the open screen while the agent works. As in native/PetViews.swift.
 
@@ -16,13 +16,19 @@ function sheet(c: HTMLCanvasElement, w: number, h: number): G {
   g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h)
   return g
 }
+const HELPS: Partial<Record<Job, Partial<Moment>>> = {
+  think: { right: 0.62, nod: 7, gazeX: 0.5, gazeY: -0.8 }, type: { left: 0.36, right: 0.12, gazeY: 0.75, headY: 2 }, key: { left: 0.36, right: 0.12, gazeY: 0.75, headY: 2 }, click: { left: 0.36, right: 0.12, gazeY: 0.75, headY: 2 },
+  open: { right: 0.84, gazeX: -0.9, headX: -3, ears: 1 }, hover: { right: 0.84, gazeX: -0.9, headX: -3, ears: 1 }, scroll: { right: 0.6, gazeX: 0.6, gazeY: 0.3 }, drag: { right: 0.6, gazeX: 0.6, gazeY: 0.3 }, draw: { right: 0.6, gazeX: 0.6, gazeY: 0.3 },
+  wait: { gazeX: -0.6, gazeY: 0.5, eye: 0.8 }, oops: { left: 0.6, right: 0.6, eye: 1.15, ears: 1, open: 0.3, grin: -0.3 }, offline: { ears: -0.8, gazeY: -0.8, grin: -0.7 }, look: { gazeX: 0.6, ears: 0.9 },
+}
 /** For people who want nothing to move. */
-export function posed(m: Feeling): Moment {
+export function posed(m: Feeling, job: Job = 'look'): Moment {
   switch (m) {
     case 'asleep': return rest({ eye: 0, headY: 4, nod: 6 })
     case 'listening': case 'hearing': return rest({ ears: 1, nod: 5 })
     case 'asking': return rest({ right: 0.95, ears: 1 })
     case 'sad': return rest({ ears: -1, grin: -1, headY: 4 })
+    case 'busy': return rest(HELPS[job])
     default: return rest()
   }
 }
@@ -57,7 +63,7 @@ export class Perch {
     if (!art || !this.canvas.isConnected) return false
     const g = sheet(this.canvas, size * 1.4, size * 1.6), k = size / 100
     if (this.away || !this.seen) return false
-    const h = this.home, p = calm() ? posed(this.mood) : life.pose(now, this.mood, this.pointer && { dx: this.pointer.x - h.x, dy: this.pointer.y - h.y }, this.voice)
+    const h = this.home, p = calm() ? posed(this.mood, life.job) : life.pose(now, this.mood, this.pointer && { dx: this.pointer.x - h.x, dy: this.pointer.y - h.y }, this.voice)
     g.translate(size * 0.7 - 50 * k, size * 1.6 - 97 * k); g.scale(k, k)
     art.draw(g, p)
     if (calm()) return false

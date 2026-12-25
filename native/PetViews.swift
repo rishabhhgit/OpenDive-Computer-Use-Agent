@@ -62,7 +62,7 @@ struct Perch: View {
   var body: some View {
     let art = Portrait(me: b.me, theme: theme), mood = b.mood, away = b.away, calm = still || flat, k = size / 100
     TimelineView(.animation(minimumInterval: hover ? 1 / 60 : pace, paused: calm || away || !(seen ?? (b.up && b.seen)))) { t in
-      let now = t.date.timeIntervalSinceReferenceDate, pose = calm ? Pose.still(mood) : life.pose(now, mood, look: life.toPointer(), voice: m.level)
+      let now = t.date.timeIntervalSinceReferenceDate, pose = calm ? Pose.still(mood, life.job) : life.pose(now, mood, look: life.toPointer(), voice: m.level)
       Canvas { c, s in
         if away { return }
         var g = c
@@ -106,13 +106,24 @@ extension Theme {
 }
 extension Pose {
   /// For people who want nothing to move.
-  static func still(_ m: Life.Mood) -> Pose {
+  static func still(_ m: Life.Mood, _ job: Job = .look) -> Pose {
     var p = Pose.rest
     switch m {
     case .asleep: p.eye = 0; p.headY = 4; p.nod = 6
     case .listening, .hearing: p.ears = 1; p.nod = 5
     case .asking: p.right = 0.95; p.ears = 1
     case .sad: p.ears = -1; p.grin = -1; p.headY = 4
+    case .busy:
+      switch job {
+      case .think: p.right = 0.62; p.nod = 7; p.gazeX = 0.5; p.gazeY = -0.8
+      case .type, .key, .click: p.left = 0.36; p.right = 0.12; p.gazeY = 0.75; p.headY = 2
+      case .open, .hover: p.right = 0.84; p.gazeX = -0.9; p.headX = -3; p.ears = 1
+      case .scroll, .drag, .draw: p.right = 0.6; p.gazeX = 0.6; p.gazeY = 0.3
+      case .wait: p.gazeX = -0.6; p.gazeY = 0.5; p.eye = 0.8
+      case .oops: p.left = 0.6; p.right = 0.6; p.eye = 1.15; p.ears = 1; p.open = 0.3; p.grin = -0.3
+      case .offline: p.ears = -0.8; p.gazeY = -0.8; p.grin = -0.7
+      case .look: p.gazeX = 0.6; p.ears = 0.9
+      }
     default: break
     }
     return p

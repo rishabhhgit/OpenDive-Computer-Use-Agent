@@ -3,6 +3,8 @@ export interface Result { ok: boolean; text: string; error?: string; interrupted
 export interface Host {
   /** A tool is about to run. */
   doing(tool: string, input: any): void
+  /** The steps of a call that is still being written, as far as they are complete. `key` is the same for one call. */
+  ahead(key: string, steps: unknown[]): void
   /** A finished piece of text, and the same while it is being written. */
   text(key: string, text: string): void
   delta(key: string, text: string): void

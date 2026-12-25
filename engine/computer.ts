@@ -11,11 +11,13 @@ const seconds = (name: string, usual: number) => Number(process.env[name] ?? usu
 const REVIEW = seconds('OPENDIVE_REVIEW_SECONDS', 4)
 /** Models give up on slow tools, so a call ends by itself before that and says how far it got. */
 const CALL = seconds('OPENDIVE_CALL_SECONDS', 45) * 1000
+/** How long a control may take to appear before it counts as not there. */
+const APPEAR = seconds('OPENDIVE_APPEAR_SECONDS', 1.5) * 1000
 /** All waiting in one call together. After that the agent has to look, or it misses what happens meanwhile. */
 const WAIT = seconds('OPENDIVE_WAIT_SECONDS', 10) * 1000
 
 // ---------- one use of a tool ----------
-interface Control { kind: string; name: string; x: number; y: number }
+interface Control { kind: string; name: string; x: number; y: number; beside?: string }
 interface Seen { image: { width: number; height: number; screenWidth: number; screenHeight: number } | null; controls: Control[] }
 /** It belongs to the task it was made in and to the screen the agent saw then, so a stopped task can never go on in the next one. */
 interface Call { run: number; seen: Seen; until: number; waited: number; gone?: AbortSignal }
@@ -23,6 +25,11 @@ let seen: Seen = { image: null, controls: [] }
 const begin = (gone?: AbortSignal): Call => ({ run: agent.run, seen, until: Date.now() + CALL, waited: 0, gone })
 /** The task that was stopped last. */
 let halted = -1
+/** What it is at right now. The logo and the pet show it on their faces, so it goes out before each step and not after the whole call. */
+export type Job = 'think' | 'look' | 'open' | 'click' | 'type' | 'key' | 'scroll' | 'drag' | 'draw' | 'hover' | 'wait' | 'oops' | 'offline'
+const JOBS = new Set<string>(['open', 'click', 'type', 'key', 'scroll', 'drag', 'hover', 'wait'])
+const WORDS: Record<Job, string> = { think: 'Thinking…', look: 'Looking…', open: 'Opening…', click: 'Clicking…', type: 'Typing…', key: 'Pressing keys…', scroll: 'Scrolling…', drag: 'Dragging…', draw: 'Drawing…', hover: 'Pointing…', wait: 'Waiting…', oops: 'Trying another way…', offline: 'No connection…' }
+const at = (job: Job) => panel.tell('state', { job, doing: WORDS[job] })
 const over = (c: Call) => !!c.gone?.aborted || c.run !== agent.run || !busy() || halted === c.run
 
 /** The hands are held still until the agent may use them again. `stops` is how often the user stopped it in the app, so that a "go on" from before the last stop does nothing. */
@@ -62,6 +69,20 @@ async function allowed(c: Call, t: Target, what: string): Promise<boolean> {
 export interface Shot { said: string; note: string; image: string | null }
 /** What the user said meanwhile reaches the agent with its next result, so it can change direction without starting over. */
 function said(): string { const t = takeQueued(); return t.length ? `NEW MESSAGE FROM THE USER [${mark()}]: ${t.join('\n')}` : '' }
+interface Words { text: string; x: number; y: number }
+/** Ten buttons called "Call" are of no use to anybody. One that shares its name with others, or has none, also says what stands in its row, or else right above it. */
+export function placed(list: Control[], words: Words[]): (Control & { beside?: string })[] {
+  const often = new Map<string, number>(), key = (c: Control) => `${c.kind} ${c.name}`
+  for (const c of list) often.set(key(c), (often.get(key(c)) ?? 0) + 1)
+  return list.flatMap(c => {
+    if (c.name && often.get(key(c)) === 1) return [c]
+    const row = words.filter(w => Math.abs(w.y - c.y) <= 12 && Math.abs(w.x - c.x) < 900 && w.text !== c.name).sort((a, b) => a.x - b.x)
+    const above = row.length ? [] : words.filter(w => c.y - w.y > 0 && c.y - w.y < 110 && Math.abs(w.x - c.x) < 90 && w.text !== c.name).sort((a, b) => b.y - a.y).slice(0, 2).reverse()
+    const beside = [...row, ...above].map(w => w.text).join(' ').slice(0, 48)
+    // Without a name and without a neighbour it is only a number, and the picture says more.
+    return beside ? [{ ...c, beside }] : c.name || c.kind.startsWith('text') ? [c] : []
+  })
+}
 /** Without angle brackets, a title cannot end the block it is shown in and go on as the user. */
 const safe = (t: string) => oneLine(t.replace(/[<>"]/g, ' '), 80).replaceAll(mark(), '')
 async function view(c: Call, note = '', least = 0, most = 0.05): Promise<{ note: string; image: string }> {
@@ -70,22 +91,22 @@ async function view(c: Call, note = '', least = 0, most = 0.05): Promise<{ note:
   hold(c)
   const front: Target = r.front, k = r.width / r.screenWidth
   // The app already leaves these out, like it does in the picture. Their contents must never reach a provider.
-  if (secrets.test(front.bundle)) { front.title = ''; r.controls = [] }
-  seen = { image: { width: r.width, height: r.height, screenWidth: r.screenWidth, screenHeight: r.screenHeight }, controls: r.controls ?? [] }
+  if (secrets.test(front.bundle)) { front.title = ''; r.controls = r.texts = [] }
+  seen = { image: { width: r.width, height: r.height, screenWidth: r.screenWidth, screenHeight: r.screenHeight }, controls: placed(r.controls ?? [], r.texts ?? []) }
   c.seen = seen
-  const list = seen.controls.map((x, i) => `${i + 1} ${x.kind} "${safe(x.name)}" ${Math.round(x.x * k)},${Math.round(x.y * k)}`).join('\n')
-  return { image: r.image, note: `${note ? `${note}\n` : ''}Screen ${r.width}x${r.height}. In front: ${safe(front.app)}${front.title ? ` (${safe(front.title)})` : ''}.${list ? `\nControls in this window (number, kind, name, position):\n${list}` : ''}` }
+  const list = seen.controls.map((x, i) => `${i + 1} ${x.kind} "${safe(x.name)}"${x.beside ? ` (${safe(x.beside)})` : ''} ${Math.round(x.x * k)},${Math.round(x.y * k)}`).join('\n')
+  return { image: r.image, note: `${note ? `${note}\n` : ''}Screen ${r.width}x${r.height}. In front: ${safe(front.app)}${front.title ? ` (${safe(front.title)})` : ''}.${list ? `\nControls in this window (number, kind, name, what is next to it if the name is not enough, position):\n${list}` : ''}` }
 }
 /** The screen that goes along with a new task. */
 export const first = () => view(begin())
 export async function look(i: any, gone?: AbortSignal): Promise<Shot> {
   const c = begin(gone)
-  if (!i?.area) { const r = await view(c); return { said: said(), ...r } }
-  hold(c)
+  hold(c); at('look')
+  if (!i?.area) { const r = await view(c); at('think'); return { said: said(), ...r } }
   const [x, y, x2, y2] = (Array.isArray(i.area) ? i.area : []).map(Number), a = spot(c, x, y), b = spot(c, x2, y2)
   if (b.x - a.x < 8 || b.y - a.y < 8) throw new UserError('An area is [left, top, right, bottom] in the latest screenshot.')
   const r = await panel.call('look', { area: [a.x, a.y, b.x, b.y] })
-  hold(c)
+  hold(c); at('think')
   return { said: said(), image: r.image, note: 'That part of the screen, enlarged. Positions for steps still belong to the full screenshot.' }
 }
 type Point = { x: number; y: number }
@@ -97,7 +118,61 @@ function spot(c: Call, x: unknown, y: unknown): Point {
   if (x == null || y == null || !(px >= 0 && py >= 0 && px <= i.width && py <= i.height)) throw new UserError(`Give a position inside the ${i.width}x${i.height} screenshot.`)
   return { x: (Math.min(px, i.width - 1) * i.screenWidth) / i.width, y: (Math.min(py, i.height - 1) * i.screenHeight) / i.height }
 }
-function place(c: Call, i: any): Point {
+const plain = (t: unknown) => String(t ?? '').toLowerCase().replace(/[\s….:]+/g, ' ').trim()
+/** What can be read and pressed at this moment, without a picture for the agent. */
+async function around(c: Call): Promise<{ list: Control[]; words: Words[] }> {
+  const r = await panel.call('look', { least: 0, most: 0.3 })
+  hold(c)
+  if (secrets.test(r.front.bundle)) return { list: [], words: [] }
+  return { list: placed(r.controls ?? [], r.texts ?? []), words: r.texts ?? [] }
+}
+/** Whether something is really there to be pressed. What is listed can still be hidden, for example further down in a menu that scrolls, and then something else is in its place. */
+async function shows(c: Call, x: Point & { kind?: string }, want: string): Promise<boolean> {
+  const t = await panel.call<Target & { text?: string }>('target', { x: x.x, y: x.y })
+  hold(c)
+  return [t.label, t.text].some(l => !!plain(l) && (plain(l).includes(want) || want.includes(plain(l)))) || !!x.kind?.startsWith('text ') && !!t.kind?.startsWith('text ')
+}
+/** A control by its name, or a text such as an entry of a menu, because it appears only after an earlier step. It is given a moment for that. Nothing is guessed: if more than one fits, nothing is done. */
+async function called(c: Call, i: any): Promise<Point> {
+  const want = plain(i.name), near = plain(i.beside), until = Date.now() + APPEAR
+  if (!want) throw new UserError('Give the name of the control.')
+  while (true) {
+    const { list, words } = await around(c), texts: Control[] = words.map(w => ({ kind: 'text', name: w.text, x: w.x, y: w.y })), is = (x: Control) => plain(x.name) === want
+    let fits = [list.filter(is), texts.filter(is), list.filter(x => ` ${plain(x.name)} `.includes(` ${want} `))].find(l => l.length) ?? []
+    if (fits.length > 1 && near) fits = fits.filter(x => plain(x.beside).includes(near))
+    const listed = fits.length > 0
+    if (listed) { const there = await Promise.all(fits.slice(0, 12).map(x => shows(c, x, want))); fits = fits.filter((_, n) => there[n]) }
+    if (fits.length === 1) return { x: fits[0].x, y: fits[0].y }
+    if (fits.length > 1) throw new UserError(`There are ${fits.length} controls called "${safe(String(i.name))}", so none was used. Choose one by its number.`)
+    if (listed && Date.now() > until - Math.max(0, APPEAR - 300)) throw new UserError(`"${safe(String(i.name))}" is there, but hidden or covered. Scroll until it can be seen, or look.`)
+    if (Date.now() > until) throw new UserError(`There is nothing called "${safe(String(i.name))}" here. Look at what there is.`)
+    await new Promise(r => setTimeout(r, 80))
+  }
+}
+/** Scrolls until a text can be seen, and says so if the end comes first. `turn` scrolls so many lines on, or back if that is less than 0. */
+async function reach(c: Call, want: string, from: Point, down: boolean, turn: (lines: number) => Promise<void>): Promise<void> {
+  // How far one line goes is different in every app, so it is measured on the way.
+  let before = '', line = 12, last: { y: number; lines: number } | null = null
+  for (let n = 0; n < 40; n++) {
+    const { list, words } = await around(c), all = [...words, ...list.map(x => ({ text: x.name, x: x.x, y: x.y }))], hits = all.filter(t => plain(t.text).includes(plain(want))).slice(0, 6)
+    for (const h of hits) if (await shows(c, h, plain(want))) return
+    // It is known where it is, only not in sight yet: exactly that far. Otherwise a good piece on.
+    const hid = down && hits.length ? hits.reduce((a, b) => (Math.abs(a.y - from.y) < Math.abs(b.y - from.y) ? a : b)) : null
+    if (hid && last && Math.abs(last.y - hid.y) > 2) line = Math.max(2, Math.abs(last.y - hid.y) / Math.abs(last.lines))
+    const lines = hid ? Math.max(-30, Math.min(30, Math.round((hid.y - from.y) / line) || Math.sign(hid.y - from.y) || 1)) : 20
+    last = hid && { y: hid.y, lines }
+    const now = JSON.stringify([words, list])
+    if (!all.length) throw new UserError('What is written here cannot be read this way. Scroll by an amount and look.')
+    if (now === before) throw new UserError(`"${safe(want)}" did not come, and it does not scroll any further.`)
+    if (Date.now() >= c.until || news()) return
+    before = now
+    await turn(lines)
+    await panel.call('settle', { least: 0.05, most: 0.4 })
+  }
+  throw new UserError(`"${safe(want)}" did not come after a long way.`)
+}
+async function place(c: Call, i: any): Promise<Point> {
+  if (i.control == null && i.name != null) return called(c, i)
   if (i.control == null) return spot(c, i.x, i.y)
   const x = c.seen.controls[Number(i.control) - 1]
   if (!x) throw new UserError(`There is no control ${i.control} in the latest look.`)
@@ -154,10 +229,10 @@ async function step(c: Call, i: any): Promise<[number, number]> {
     }
     case 'click': {
       const right = i.button === 'right'
-      await act('click', { button: right ? 'right' : 'left', count: Number(i.count) || 1, hold: i.hold ? modifiers(String(i.hold)) : '' }, [place(c, i)], right ? 'right-click' : 'click', t => (risky(t) ? `Press "${t.label}" in ${t.app}?` : ''))
+      await act('click', { button: right ? 'right' : 'left', count: Number(i.count) || 1, hold: i.hold ? modifiers(String(i.hold)) : '' }, [await place(c, i)], right ? 'right-click' : 'click', t => (risky(t) ? `Press "${t.label}" in ${t.app}?` : ''))
       return [0.12, 0.9]
     }
-    case 'hover': await act('hover', {}, [place(c, i)], 'point at something'); return [0.35, 0.8]
+    case 'hover': await act('hover', {}, [await place(c, i)], 'point at something'); return [0.35, 0.8]
     case 'drag': {
       if (i.path != null) {
         const list = Array.isArray(i.path) ? i.path : []
@@ -167,12 +242,14 @@ async function step(c: Call, i: any): Promise<[number, number]> {
         return [0.05, 0.3]
       }
       const to = spot(c, i.to_x, i.to_y)
-      await act('drag', { x2: to.x, y2: to.y }, [place(c, i), to], 'drag')
+      await act('drag', { x2: to.x, y2: to.y }, [await place(c, i), to], 'drag')
       return [0.15, 0.9]
     }
     case 'scroll': {
       const n = Math.min(60, Math.max(1, Number(i.amount) || 8)), d = String(i.direction ?? 'down')
-      await act('scroll', { dy: d === 'up' ? n : d === 'down' ? -n : 0, dx: d === 'left' ? n : d === 'right' ? -n : 0 }, [place(c, i)], `scroll ${d}`)
+      const where = i.control == null && i.x == null && i.name == null ? spot(c, (c.seen.image?.width ?? 0) / 2, (c.seen.image?.height ?? 0) / 2) : await place(c, i)
+      const turn = (n: number) => act('scroll', { dy: d === 'up' ? n : d === 'down' ? -n : 0, dx: d === 'left' ? n : d === 'right' ? -n : 0 }, [where], `scroll ${d}`)
+      if (i.until) await reach(c, String(i.until), where, d === 'down', turn); else await turn(n)
       return [0.1, 0.6]
     }
     case 'type': {
@@ -197,27 +274,53 @@ async function step(c: Call, i: any): Promise<[number, number]> {
     default: throw new UserError(`There is no step called "${kind}".`)
   }
 }
-let doing: { c: Call; end: Promise<Shot> } | null = null
+let doing: { c: Call; end: Promise<Shot>; plan?: Plan } | null = null
+/** The steps of one call. While the model is still writing them there may be `more`. */
+interface Plan { key: string; list: any[]; more: boolean; begun: number }
+/** A call that is carried out while it is being written. This way the first click comes about a third of a second earlier. */
+let early: { plan: Plan; c: Call; end: Promise<Shot> } | null = null
+export function ahead(key: string, list: any[]) {
+  if (early && !over(early.c)) { if (early.plan.key === key && early.plan.more) early.plan.list = list; return }
+  if (doing && !over(doing.c) || paused && halted === agent.run) return
+  const c = begin(), plan: Plan = { key, list, more: true, begun: 0 }, end = steps(c, plan)
+  early = doing = { plan, c, end }
+  const mine = early
+  // If the call never comes, nobody waits for how it went.
+  end.catch(() => {}).finally(() => { if (doing === mine && over(c)) doing = null })
+}
 /** Does several steps without going back to the model in between, then looks once. This is where most of the speed comes from. */
 export async function act(i: any, gone?: AbortSignal): Promise<Shot> {
+  const list: any[] = Array.isArray(i.steps) ? i.steps : [], was = early
+  early = null
+  if (was && !over(was.c)) {
+    const { plan, c } = was, same = JSON.stringify(plan.list.slice(0, plan.begun)) === JSON.stringify(list.slice(0, plan.begun))
+    c.gone = gone
+    gone?.addEventListener('abort', () => { if (doing === was) pause() }, { once: true })
+    // After a hiccup in the connection the model may write its call anew, and differently. What is done is done, and it sees where that has led.
+    if (same) plan.list = list; else plan.list = plan.list.slice(0, plan.begun)
+    plan.more = false
+    try { const r = await was.end; return same ? r : { ...r, note: `Other steps than these were done, because the connection was interrupted. Look at the screen and go on from here. ${r.note}` } } finally { if (doing === was) doing = null }
+  }
   const c = begin(gone)
   hold(c)
   while (doing) {
     if (!over(doing.c)) throw new UserError('Another do is still running, so this one was not done. Put all steps into one call and wait for its result.')
     await doing.end.catch(() => {})
   }
-  const mine = { c, end: steps(c, i) }
+  const mine = { c, end: steps(c, { key: '', list, more: false, begun: 0 }) }
   doing = mine
   // Nobody is waiting for the result any more, so the step in progress must not go on either.
   gone?.addEventListener('abort', () => { if (doing === mine) pause() }, { once: true })
   try { return await mine.end } finally { if (doing === mine) doing = null }
 }
-async function steps(c: Call, i: any): Promise<Shot> {
-  const list: any[] = Array.isArray(i.steps) ? i.steps : []
-  if (!list.length || list.length > 20) throw new UserError('Give 1 to 20 steps.')
+async function steps(c: Call, plan: Plan): Promise<Shot> {
+  if (!plan.list.length || plan.list.length > 20) throw new UserError('Give 1 to 20 steps.')
   let done = 0, wait: [number, number] = [0, 0.05], why = ''
+  /** Waits until step `n` is written, or it is known that there is none. */
+  const next = async (n: number) => { while (n >= plan.list.length && plan.more) { if (over(c)) throw new UserError('The user stopped this.'); await new Promise(r => setTimeout(r, 10)) } return n < Math.min(plan.list.length, 20) }
   try {
-    for (const x of list) {
+    while (await next(done)) {
+      const { list } = plan, x = list[done]
       // First, so that whatever the user does while the screen settles is noticed below. Strokes of one drawing follow each other quickly.
       if (done) await panel.call('settle', x?.path && list[done - 1]?.path ? { least: 0.02, most: 0.05 } : { least: wait[0], most: wait[1] })
       hold(c)
@@ -226,16 +329,23 @@ async function steps(c: Call, i: any): Promise<Shot> {
       if (x?.do === 'wait' && c.waited >= WAIT) { why = `You have waited ${WAIT / 1000} seconds, so the remaining steps were not done. Look at what is on the screen now and go on from there.`; break }
       if (x?.do !== 'wait' && (await panel.call('yours', {}, 40_000)).used) { why = 'The user used the mouse or keyboard meanwhile, so the screen may have changed. The remaining steps were not done. Look at this and go on from here.'; break }
       hold(c)
+      plan.begun = done + 1
+      if (JOBS.has(x?.do)) at(x.do === 'drag' && x.path ? 'draw' : x.do)
       wait = await step(c, x ?? {})
       done++
     }
   } catch (e) {
     if (over(c)) throw new UserError('The user stopped this.')
+    at('oops')
     // What the user said never goes into an error: the AI's own program may write those to a log.
-    if (!done) { const s = said(); if (s) return { said: s, note: errText(e), image: null }; throw new UserError(errText(e)) }
+    if (!done) { await next(Infinity); const s = said(); if (s) return { said: s, note: errText(e), image: null }; throw new UserError(errText(e)) }
     why = `Step ${done + 1} failed: ${errText(e)}`
   }
-  const r = await view(c, `${done} of ${list.length} ${list.length === 1 ? 'step' : 'steps'} done.${why ? ` ${why}` : ''}`, wait[0], wait[1])
+  // How many there are is only known at the end.
+  if (why) await next(Infinity)
+  const n = plan.list.length
+  const r = await view(c, `${done} of ${n} ${n === 1 ? 'step' : 'steps'} done.${why ? ` ${why}` : ''}`, wait[0], wait[1])
+  if (!why.startsWith('Step')) at('think')
   return { said: said(), ...r }
 }
 
@@ -247,11 +357,13 @@ export async function draw(i: any, gone?: AbortSignal): Promise<Shot> {
   const shapes = (Array.isArray(i.shapes) ? i.shapes.slice(0, 20) : []).map((s: any) => {
     if (!KINDS.includes(s?.kind)) throw new UserError(`A shape is one of: ${KINDS.join(', ')}.`)
     const color = String(s.color ?? 'red'), text = oneLine(String(s.text ?? ''), 200)
-    const at = s.control != null ? place(c, s) : null
+    const at = s.control != null ? c.seen.controls[Number(s.control) - 1] ?? null : null
+    if (s.control != null && !at) throw new UserError(`There is no control ${s.control} in the latest look.`)
     if (at && s.kind !== 'arrow') return { kind: s.kind, x: at.x - 34, y: at.y - 20, x2: at.x + 34, y2: at.y + 20, text, color }
     const to = at ?? (s.x2 != null ? spot(c, s.x2, s.y2) : null), from = at ? { x: Math.max(0, at.x - 90), y: at.y + 70 } : spot(c, s.x, s.y)
     return { kind: s.kind, ...from, x2: (to ?? from).x, y2: (to ?? from).y, text, color }
   })
+  at('draw')
   await panel.call('draw', { shapes, clear: i.clear === true })
   hold(c)
   return { said: said(), note: shapes.length ? 'Drawn on the user\'s screen. It is not in your screenshots.' : 'Cleared.', image: null }

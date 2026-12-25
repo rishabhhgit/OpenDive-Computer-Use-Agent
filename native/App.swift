@@ -4,6 +4,7 @@ import AppKit
 import AVFoundation
 import Carbon.HIToolbox
 import Combine
+import IOKit.ps
 import Network
 import SwiftUI
 
@@ -100,6 +101,10 @@ import SwiftUI
       if setting || !b.screen || !b.control { greeted = true; d.show(.setup) } else { ui.show() }
     }
     Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in Task { @MainActor in self?.second() } }
+    NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+      let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+      MainActor.assumeIsolated { self?.went(to: app) }
+    }
     hands.stopped = true
     engine.received = { [weak self] o in self?.received(o) }
     engine.ended = { [weak self] why in self?.ended(why) }
@@ -229,7 +234,9 @@ import SwiftUI
       if let r = o["reply"] as? String { b.reply = r }
       if let n = o["notice"] as? String { say(n) }
       stir()
-      if b.working && !was { b.notice = ""; calledOff = false; acted = false }
+      if b.working && !was { b.notice = ""; calledOff = false; acted = false; both { $0.at(.think); $1.at(.think) } }
+      if let j = (o["job"] as? String).flatMap(Job.init) { both { $0.at(j); $1.at(j) } }
+      if o["feel"] as? String == "loved" { both { $0.love(); $1.love() } }
       if was && !b.working { doneAt = uptime(); if !quiet, !ui.shown, !b.reply.isEmpty || !b.notice.isEmpty { ui.show() }; finished(); close() }
       return [:]
     case "ask":
@@ -251,14 +258,14 @@ import SwiftUI
       let screen = watcher.bounds, app = t, hide = watcher.isPrivate(t.bundle)
       // Password managers are cut out of the picture, so their contents must not come along as text either.
       if hide { t.title = "" }
-      let list = hide ? [] : await Task.detached { controls(app, screen: screen) }.value
+      let (list, texts) = hide ? ([], []) : await Task.detached { controls(app, screen: screen) }.value
       expect(names(in: list))
-      return ["image": d.base64EncodedString(), "width": watcher.size.width, "height": watcher.size.height, "screenWidth": screen.width, "screenHeight": screen.height, "front": t.json, "controls": list]
+      return ["image": d.base64EncodedString(), "width": watcher.size.width, "height": watcher.size.height, "screenWidth": screen.width, "screenHeight": screen.height, "front": t.json, "controls": list, "texts": texts]
     case "settle": await watcher.settle(least: num(o, "least"), most: num(o, "most")); return [:]
     case "target":
       let p = o["x"] == nil ? nil : try spot(o), t = target(at: p)
       var j = t.json
-      if let p { let l = await Task.detached { label(at: p, t) }.value; j["label"] = l.name; j["kind"] = l.kind }
+      if let p { let l = await Task.detached { label(at: p, t) }.value; j["label"] = l.name; j["kind"] = l.kind; j["text"] = l.text }
       return j
     case "yours":
       // You come first: wait until you let go of the mouse and keyboard.
@@ -349,7 +356,9 @@ import SwiftUI
     watcher.stopIfUnused()
     let now = uptime()
     if b.over { stirred = now }
-    if !b.asleep, b.phase == .idle, now - max(stirred, keyAt) > 75 { b.asleep = true }
+    if now - airAt > 3 { airAt = now; breathe() }
+    // Late at night it falls asleep sooner.
+    if !b.asleep, b.phase == .idle, now - max(stirred, keyAt) > (air.late ? 40 : 75) { b.asleep = true }
     if b.connected, b.status != "error", !b.notice.isEmpty, !voice.preparing, now - noticeAt > 8 { b.notice = "" }
     // An answer goes away once you had time to read it and are doing something else.
     if !b.reply.isEmpty, !b.working, !b.over, b.status == "idle", now - doneAt > max(20, Double(b.reply.count) / 12), userAt > doneAt + 5 { b.reply = "" }
@@ -450,6 +459,36 @@ import SwiftUI
   }
   private func answered(_ n: Int, _ t: String) { waiting.removeValue(forKey: n)?.resume(returning: t) }
   private func stir() { stirred = uptime(); if b.asleep { b.asleep = false } }
+  // MARK: What the logo and the pet notice
+
+  /// They are at the bar and in the window.
+  private func both(_ f: (Spirit, Life) -> Void) { f(ui.spirit, ui.life); if let d = desk { f(d.spirit, d.life) } }
+  private var air = Air(), airAt = 0.0, plugged: Bool?, curious = 0.0
+  /// What is going on around them. All of it is known without asking for a permission, and none of it leaves the Mac.
+  private func breathe() {
+    let hour = Calendar.current.component(.hour, from: Date()), (full, power) = battery(), heat = ProcessInfo.processInfo.thermalState
+    let now = Air(late: hour >= 23 || hour < 5, tired: !power && full <= 0.12, hot: heat == .serious || heat == .critical, offline: net.currentPath.status == .unsatisfied)
+    if let p = plugged, p != power, !b.working { if power { both { $0.hop(); $1.play(.jump) } } else { both { $1.play(.look) } } }
+    plugged = power
+    if now != air { air = now; both { $0.air = now; $1.air = now } }
+  }
+  /// How full it is, from 0 to 1, and whether the Mac gets power. A Mac without a battery always does.
+  private func battery() -> (Double, Bool) {
+    let all = IOPSCopyPowerSourcesInfo().takeRetainedValue()
+    for s in IOPSCopyPowerSourcesList(all).takeRetainedValue() as [CFTypeRef] {
+      guard let d = IOPSGetPowerSourceDescription(all, s)?.takeUnretainedValue() as? [String: Any], d[kIOPSTypeKey] as? String == kIOPSInternalBatteryType, let is_ = d[kIOPSCurrentCapacityKey] as? Double, let most = d[kIOPSMaxCapacityKey] as? Double, most > 0 else { continue }
+      return (is_ / most, d[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue)
+    }
+    return (1, true)
+  }
+  /// You went to another app. Music makes them dance, a game makes them jump, and now and then they look what it is.
+  private func went(to app: NSRunningApplication?) {
+    guard !quiet, ui.shown, b.phase == .idle, !b.asleep, app?.processIdentifier != getpid(), uptime() - curious > 20, let u = app?.bundleURL else { return }
+    curious = uptime()
+    let kind = Bundle(url: u)?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String ?? ""
+    if kind.hasSuffix(".music") { both { $0.dance(); $1.play(.spin) } } else if kind.contains("game") { both { $0.hop(); $1.play(.jump) } } else { both { $1.play(.look) } }
+  }
+
   /// The pet takes part in how it went.
   private func finished() {
     if quiet || calledOff { return }
@@ -478,6 +517,7 @@ import SwiftUI
 
   private func stopNow(_ text: String = "") {
     // Hands stop here at once; the agent itself is stopped by the engine a moment later.
+    if b.working { both { $0.gasp(); $1.gasp() } }
     hands.stopped = true; endReview(false); stops += 1; calledOff = true
     // Words after a spoken stop are new. After a press, what you were saying is what you did not want.
     if text.isEmpty { voice.forget() }

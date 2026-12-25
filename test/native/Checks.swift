@@ -68,6 +68,16 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
         }
       }
     }
+    // At work it does what the agent does, one thing after the other, and at rest it feels what is around it.
+    let airs = [Air(late: true), Air(tired: true), Air(hot: true), Air(offline: true), Air(late: true, tired: true, hot: true, offline: true)]
+    for (i, job) in (Job.allCases + Job.allCases).enumerated() {
+      life.at(job); if i % 5 == 0 { life.gasp() }; if i % 7 == 0 { life.love() }; life.air = airs[i % airs.count]
+      for _ in 0..<30 {
+        now += 1.0 / 20
+        let p = life.pose(now, [.busy, .swimming, .idle][i % 3], look: i % 2 == 0 ? nil : CGVector(dx: 40, dy: -30))
+        if (0..<16).contains { !p.v[$0].isFinite || abs(p.v[$0]) > 130 } || abs(p.gazeX) > 1.01 || abs(p.gazeY) > 1.01 || p.left > 1.05 || p.right > 1.05 || life.bits.count > 60 || ![1.0 / 60, 1.0 / 30, 1.0 / 20, 1.0 / 6].contains(life.pace) { sane = false }
+      }
+    }
     check(sane, "the pet stays itself in every mood and through every trick")
     // The same for OpenDive itself. Whatever happened, at rest it soon needs no more pictures.
     check(Theme.all.allSatisfy { t in [18, OrbView.logo, 120].allSatisfy { Figure.parts(t.wear, side: $0).whole } }, "every painted part of OpenDive is there, in every colour")
@@ -86,6 +96,24 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
       if own.awake == [.rest, .asleep, .sad].contains(mood) { calm = false }
       own.show(false)
     }
+    // Every kind of work shows, and is another picture than the one before.
+    let worker = Spirit(); var before: [Double] = []
+    for job in Job.allCases {
+      worker.at(job); worker.at(job)
+      var p = Figure.Pose()
+      for _ in 0..<40 { now += 1.0 / 30; p = worker.frame(now, .working, voice: 0).pose; if abs(p.lean) > 40 || p.left < -40 || p.left > 175 || p.right < -40 || p.right > 175 || !(0...1).contains(p.eyes) || !p.y.isFinite || p.y < -34 { well = false } }
+      let is_ = [p.left / 100, p.right / 100, p.lookX, p.lookY, p.mask, p.awe, p.smile]
+      if !before.isEmpty, zip(before, is_).allSatisfy({ abs($0 - $1) < 0.05 }) { well = false }
+      before = is_
+      if !worker.awake || worker.pace != Spirit.steady { calm = false }
+    }
+    // Whatever is around it, at rest it soon stops, also after a fright, a dance or something nice.
+    for (i, air) in airs.enumerated() {
+      worker.air = air; [{ worker.gasp() }, { worker.dance() }, { worker.love() }][i % 3]()
+      for _ in 0..<600 where worker.awake { now += 1.0 / 60; _ = worker.frame(now, .rest, voice: 0) }
+      if worker.awake { calm = false }
+    }
+    worker.show(false)
     check(well, "OpenDive stays itself in every mood, whatever happens to it"); check(calm, "at rest it needs no more pictures, and at work it goes on moving")
     let s = Swimmer(); s.start(CGPoint(x: 700, y: -70)); s.goal = CGPoint(x: 200, y: 600)
     var most = 0.0, t = 50.0

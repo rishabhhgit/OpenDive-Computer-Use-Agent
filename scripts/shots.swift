@@ -173,9 +173,11 @@ Shall I send the slides now?
     }
     // The logo in every colour, and what it does.
     if wanted("51-logo") {
-      let moods: [(String, Spirit.Mood)] = [("Hello", .rest), ("Listening", .listening), ("Working", .working), ("Asking you", .waiting), ("Speaking", .speaking), ("Asleep", .asleep), ("Sorry", .sad)]
-      draw(VStack(spacing: 18) {
+      let moods: [(String, Spirit.Mood)] = [("Hello", .rest), ("Listening", .listening), ("Asking you", .waiting), ("Asleep", .asleep), ("Sorry", .sad)]
+      let jobs: [(String, Job)] = [("Thinking", .think), ("Reading", .look), ("Opening", .open), ("Clicking", .click), ("Typing", .type), ("Drawing", .draw), ("Waiting", .wait), ("Oops", .oops), ("No internet", .offline)]
+      draw(VStack(spacing: 34) {
         HStack(spacing: 26) { ForEach(moods, id: \.0) { n, m in VStack(spacing: 8) { Logo(spirit: Spirit(), theme: Theme.all[0], mood: m, side: 110, meter: { let x = Meter(); x.add(0.7); return x }()); Text(n).font(.system(size: 13, weight: .semibold)).foregroundStyle(Tone.body) } } }
+        HStack(spacing: 16) { ForEach(jobs, id: \.0) { n, j in VStack(spacing: 8) { Logo(spirit: { let s = Spirit(); s.at(j); return s }(), theme: Theme.all[0], mood: .working, side: 84); Canvas { c, s in var g = c; g.scaleBy(x: s.width / 100, y: s.width / 100); Portrait(me: pet("otter"), theme: Theme.all[0]).draw(g, Pose.still(.busy, j)) }.frame(width: 66, height: 70); Text(n).font(.system(size: 13, weight: .semibold)).foregroundStyle(Tone.body) } } }
         HStack(spacing: 22) { ForEach(Theme.all) { t in VStack(spacing: 8) { Logo(spirit: Spirit(), theme: t, mood: .rest, side: 84); Text(t.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Tone.body) } } }
       }.padding(26).background(.white).environment(\.colorScheme, .light).environment(\.flat, true), nil, pet("otter"), "51-logo", wait: 0.2)
     }

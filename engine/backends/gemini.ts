@@ -68,7 +68,7 @@ export function startGemini(host: Host, o: Options): Backend {
     if (m.event === 'step_update') {
       const s = m.step_update
       if (s.step_type === 'user_input') heard = true
-      if (s.step_type === 'tool' && s.state === 'ACTIVE' && !stopping) host.doing(String(s.tool_name).replace('mcp_mac_', ''), s.tool_info?.parameters)
+      if (s.step_type === 'tool' && s.state === 'ACTIVE' && !stopping) { last = ''; host.doing(String(s.tool_name).replace('mcp_mac_', ''), s.tool_info?.parameters) }
       if (s.step_type === 'agent_response') {
         const text = (texts.get(s.step_index) ?? '') + (s.text_delta ?? '')
         texts.set(s.step_index, text)

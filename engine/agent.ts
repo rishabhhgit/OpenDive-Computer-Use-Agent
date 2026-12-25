@@ -32,6 +32,8 @@ interface Hooks {
   /** Status, question or error changed. */
   changed(): void
   doing(tool: string, input: any): void
+  /** Steps that are complete while the model still writes the rest of its call. */
+  ahead(key: string, steps: unknown[]): void
   /** The answer so far, or all of it. */
   says(text: string, done: boolean): void
   /** The screen that goes to the model together with a task, so its first step is to act instead of to look. */
@@ -71,14 +73,15 @@ function ensure(): Backend {
   if (backend && made === recipe()) return backend
   drop()
   const mine = epoch, on = <T extends unknown[]>(f: (...a: T) => void) => (...a: T) => { if (mine === epoch) f(...a) }
-  const back = () => { if (trouble) { trouble = false; hooks.doing('', { description: 'Thinking…' }) } }
+  const back = () => { if (trouble) { trouble = false; hooks.doing('', { description: 'Thinking…', job: 'think' }) } }
   made = recipe(); informed = !talk.length; used = 0
   backend = START[settings.agent]({
     doing: on((tool, input) => { trouble = false; hooks.doing(tool, input) }),
+    ahead: on((key, steps) => { back(); if (agent.status === 'running') hooks.ahead(key, steps) }),
     text: on((key, text) => { back(); reply = { key, text }; hooks.says(text, false) }),
     delta: on((key, text) => { back(); reply = { key, text: (reply.key === key ? reply.text : '') + text }; hooks.says(reply.text, false) }),
     used: on(n => { back(); used = n }),
-    retrying: on(offline => { trouble = true; hooks.doing('', { description: offline ? 'No connection. Trying again…' : `${PROGRAMS[settings.agent].title} is busy. Trying again…` }) }),
+    retrying: on(offline => { trouble = true; hooks.doing('', { description: offline ? 'No connection. Trying again…' : `${PROGRAMS[settings.agent].title} is busy. Trying again…`, job: offline ? 'offline' : 'wait' }) }),
     end: on(finish),
     exit: on(reason => { backend = null; if (busy()) finish({ ok: false, text: '', error: reason }) }),
   }, { ...MODELS[settings.agent][settings.model], rules: rules(), mcp: mcpConfig })

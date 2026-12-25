@@ -70,7 +70,7 @@ final class Watcher: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
   }
   func stop() { let s = stream; stream = nil; state.withLockUnchecked { $0 = State() }; Task { try? await s?.stopCapture() } }
   /// Nothing watches the screen once the agent is done.
-  func stopIfUnused() { if stream != nil, uptime() - used > 20 { stop() } }
+  func stopIfUnused() { if stream != nil, uptime() - used > 20 { stop() }; if used > 0, uptime() - used > 600 { used = 0; Pages.rest() } }
 
   func stream(_ s: SCStream, didOutputSampleBuffer b: CMSampleBuffer, of type: SCStreamOutputType) {
     guard type == .screen, let info = (CMSampleBufferGetSampleAttachmentsArray(b, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
@@ -151,7 +151,7 @@ func target(at p: CGPoint?) -> Target {
 private func attr(_ e: AXUIElement, _ k: String) -> CFTypeRef? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, k as CFString, &v) == .success ? v : nil }
 private let WANTED = [kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXSubroleAttribute, kAXValueAttribute, kAXEnabledAttribute, kAXChildrenAttribute]
 private let KINDS: [String: String] = ["AXButton": "button", "AXTextField": "text field", "AXTextArea": "text area", "AXCheckBox": "checkbox", "AXRadioButton": "option", "AXPopUpButton": "menu button", "AXMenuButton": "menu button", "AXLink": "link", "AXMenuItem": "menu item", "AXMenuBarItem": "menu", "AXComboBox": "text field", "AXSlider": "slider", "AXSwitch": "switch", "AXDisclosureTriangle": "disclosure", "AXIncrementor": "stepper", "AXCell": "cell", "AXRow": "row"]
-private struct Part { var role = "", name = "", secure = false, on = true, box = CGRect.zero, children: [AXUIElement] = [] }
+private struct Part { var role = "", name = "", secure = false, on = true, set: Bool?, box = CGRect.zero, children: [AXUIElement] = [] }
 private func part(_ e: AXUIElement) -> Part? {
   var raw: CFArray?
   guard AXUIElementCopyMultipleAttributeValues(e, WANTED as CFArray, [], &raw) == .success, let v = raw as? [Any], v.count == WANTED.count else { return nil }
@@ -163,46 +163,86 @@ private func part(_ e: AXUIElement) -> Part? {
   p.secure = v[6] as? String == kAXSecureTextFieldSubrole
   p.on = v[8] as? Bool ?? true
   p.children = v[9] as? [AXUIElement] ?? []
+  if p.role == "AXCheckBox" || p.role == "AXRadioButton", let n = v[7] as? NSNumber { p.set = n.intValue != 0 }
   let given = [v[1], v[2], v[3]].compactMap { $0 as? String }.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
   // What is in a password field is never read.
   p.name = given ?? (p.secure ? "password" : v[7] as? String ?? "")
   return p
+}
+/// Browsers and apps that are made of web pages keep what is on a page to themselves until somebody asks for it. Without that an agent has to guess every position from the picture.
+enum Pages {
+  /// Chrome and its relatives listen to one word, everything built with Electron to another.
+  private static let browsers = try! NSRegularExpression(pattern: "^(com\\.google\\.chrome|com\\.brave\\.browser|com\\.microsoft\\.edgemac|org\\.chromium|com\\.vivaldi|company\\.thebrowser|com\\.operasoftware|ai\\.perplexity|com\\.openai\\.atlas)", options: .caseInsensitive)
+  private static let open = OSAllocatedUnfairLock(initialState: [pid_t: String]())
+  static func isBrowser(_ bundle: String) -> Bool { browsers.firstMatch(in: bundle, range: NSRange(bundle.startIndex..., in: bundle)) != nil }
+  /// True if this app has only now been asked, so its page may take a moment.
+  static func ask(_ app: AXUIElement, _ t: Target) -> Bool {
+    if open.withLock({ $0[t.pid] != nil }) { return false }
+    let word = isBrowser(t.bundle) ? "AXEnhancedUserInterface" : "AXManualAccessibility"
+    let done = AXUIElementSetAttributeValue(app, word as CFString, kCFBooleanTrue) == .success
+    open.withLock { $0[t.pid] = done ? word : "" }
+    return done
+  }
+  /// It costs a browser a little work, so it ends when the agent has not been used for a while.
+  static func rest() {
+    let all = open.withLock { let o = $0; $0 = [:]; return o }
+    for (pid, word) in all where !word.isEmpty { AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), word as CFString, kCFBooleanFalse) }
+  }
 }
 /// Names of what is in the front window, so that speech about it is recognised.
 func names(in list: [[String: Any]]) -> [String] {
   Array(Set(list.compactMap { $0["name"] as? String }.filter { $0.count > 2 && $0.count < 32 && $0.contains(where: \.isLetter) })).sorted().prefix(50).map { $0 }
 }
 /// The buttons, fields and links of the front window with their positions, so an agent need not guess from the picture.
-func controls(_ t: Target, screen: CGRect, most: Int = 110) -> [[String: Any]] {
-  guard AXIsProcessTrusted(), t.pid != 0 else { return [] }
-  let app = AXUIElementCreateApplication(t.pid), until = uptime() + 0.3
+/// And the words between them, because of several buttons with the same name only the words next to them tell which is which.
+func controls(_ t: Target, screen: CGRect, most: Int = 110) -> (list: [[String: Any]], texts: [[String: Any]]) {
+  guard AXIsProcessTrusted(), t.pid != 0 else { return ([], []) }
+  let app = AXUIElementCreateApplication(t.pid)
   AXUIElementSetMessagingTimeout(app, 0.2)
-  var out: [[String: Any]] = [], next: [AXUIElement] = [], at = 0
-  if let w = attr(app, kAXFocusedWindowAttribute) ?? attr(app, kAXMainWindowAttribute) { next.append(w as! AXUIElement) }
+  // The first time a page has to be put together. After that it is always there.
+  if Pages.ask(app, t) { Thread.sleep(forTimeInterval: 0.25) }
+  let until = uptime() + 0.3
+  var out: [[String: Any]] = [], texts: [[String: Any]] = [], next: [AXUIElement] = [], at = 0, frame = screen
+  if let w = attr(app, kAXFocusedWindowAttribute) ?? attr(app, kAXMainWindowAttribute) { next.append(w as! AXUIElement); if let p = part(w as! AXUIElement), p.box.width > 4 { frame = p.box } }
+  let windows = next.count
   if let m = attr(app, kAXMenuBarAttribute) { next.append(m as! AXUIElement) }
+  // The menu bar is not in the window. Everything else has to be inside it: a long page goes on far below what can be seen.
+  var bar = Set<Int>(windows < next.count ? [windows] : [])
   while at < next.count, out.count < most, uptime() < until {
     let e = next[at]; at += 1
     guard let p = part(e) else { continue }
+    let menu = bar.contains(at - 1), area = menu ? screen : frame.intersection(screen)
+    if !menu, p.box.width > 4, p.box.height > 4, !p.box.intersects(area) { continue }
     // Closed menus have hundreds of items that are not on screen.
-    if p.role == "AXMenuBarItem", (attr(e, kAXSelectedAttribute) as? Bool) != true { } else { next.append(contentsOf: p.children.prefix(200)) }
+    if p.role == "AXMenuBarItem", (attr(e, kAXSelectedAttribute) as? Bool) != true { } else {
+      if menu { bar.formUnion(next.count..<(next.count + min(200, p.children.count))) }
+      next.append(contentsOf: p.children.prefix(200))
+    }
     let name = p.name.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-    guard let kind = KINDS[p.role], p.on, p.box.width > 4, p.box.height > 4, screen.contains(CGPoint(x: p.box.midX, y: p.box.midY)), !name.isEmpty || kind.hasPrefix("text") else { continue }
-    out.append(["kind": kind, "name": String(name.prefix(60)), "x": p.box.midX, "y": p.box.midY])
+    guard p.on, p.box.width > 4, p.box.height > 4, area.contains(CGPoint(x: p.box.midX, y: p.box.midY)) else { continue }
+    if p.role == "AXStaticText", !name.isEmpty, texts.count < 220 { texts.append(["text": String(name.prefix(40)), "x": p.box.midX, "y": p.box.midY]) }
+    guard let kind = KINDS[p.role], !name.isEmpty || kind != "link" && !menu else { continue }
+    out.append(["kind": p.set.map { "\(kind), \($0 ? "on" : "off")" } ?? kind, "name": String(name.prefix(60)), "x": p.box.midX, "y": p.box.midY])
   }
-  return out
+  return (out, texts)
 }
 /// What the control under a point is called, to notice buttons such as Send or Delete.
-func label(at p: CGPoint, _ t: Target) -> (name: String, kind: String) {
-  guard AXIsProcessTrusted(), t.pid != 0 else { return ("", "") }
+/// `text`: the words that are really there, not hidden below something else.
+func label(at p: CGPoint, _ t: Target) -> (name: String, kind: String, text: String) {
+  guard AXIsProcessTrusted(), t.pid != 0 else { return ("", "", "") }
   let app = AXUIElementCreateApplication(t.pid); AXUIElementSetMessagingTimeout(app, 0.2)
   var e: AXUIElement?
-  guard AXUIElementCopyElementAtPosition(app, Float(p.x), Float(p.y), &e) == .success, var cur = e else { return ("", "") }
-  for _ in 0..<3 {
-    if let x = part(cur), let kind = KINDS[x.role] { return (x.role.contains("Text") ? "" : String(x.name.prefix(80)), kind) }
+  guard AXUIElementCopyElementAtPosition(app, Float(p.x), Float(p.y), &e) == .success, var cur = e else { return ("", "", "") }
+  var text = ""
+  for i in 0..<3 {
+    if let x = part(cur) {
+      if i == 0, x.role == "AXStaticText" { text = String(x.name.prefix(80)) }
+      if let kind = KINDS[x.role] { return (x.role.contains("Text") ? "" : String(x.name.prefix(80)), kind, text) }
+    }
     guard let up = attr(cur, kAXParentAttribute) else { break }
     cur = up as! AXUIElement
   }
-  return ("", "")
+  return ("", "", text)
 }
 
 // MARK: - Apps

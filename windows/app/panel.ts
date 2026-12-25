@@ -228,7 +228,10 @@ export class Panel {
     this.set(c)
     if (typeof o.notice === 'string') this.say(o.notice)
     this.stir()
-    if (working(this.b) && !was) { this.set({ notice: '' }); this.calledOff = this.acted = false }
+    if (working(this.b) && !was) { this.set({ notice: '' }); this.calledOff = this.acted = false; this.w.pages({ play: 'job', text: 'think' }) }
+    // What it is doing right now shows on the faces of the logo and the pet.
+    if (o.job) this.w.pages({ play: 'job', text: String(o.job) })
+    if (o.feel === 'loved') this.w.pages({ play: 'loved' })
     if (was && !working(this.b)) { this.doneAt = uptime(); if (!this.b.up && (this.b.reply || this.b.notice)) this.show(); this.finished(); this.over() }
     return {}
   }
@@ -314,6 +317,7 @@ export class Panel {
   // ---------- what you press ----------
   private stopNow(t = '') {
     // Hands stop here at once; the agent itself is stopped by the engine a moment later.
+    if (working(this.b)) this.w.pages({ play: 'gasp' })
     this.halt(); this.endReview(false); this.stops++; this.calledOff = true
     // Words after a spoken stop are new. After a press, what you were saying is what you did not want.
     if (!t) this.w.ears.forget()
@@ -433,7 +437,8 @@ export class Panel {
   private second() {
     const { b } = this, now = uptime()
     if (b.over) this.stirred = now
-    if (!b.asleep && phase(b) === 'idle' && now - Math.max(this.stirred, this.keyAt) > 75) this.set({ asleep: true })
+    // Late at night it falls asleep sooner.
+    if (!b.asleep && phase(b) === 'idle' && now - Math.max(this.stirred, this.keyAt) > (new Date().getHours() >= 23 || new Date().getHours() < 5 ? 40 : 75)) this.set({ asleep: true })
     if (b.connected && b.status !== 'error' && b.notice && now - this.noticeAt > 8) this.set({ notice: '' })
     // An answer goes away once you had time to read it and are doing something else.
     if (b.reply && !working(b) && !b.over && b.status === 'idle' && now - this.doneAt > Math.max(20, b.reply.length / 12) && this.userAt > this.doneAt + 5) this.set({ reply: '' })

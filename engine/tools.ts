@@ -4,7 +4,8 @@ import * as computer from './computer.ts'
 import { CMD, errText, PC, UserError, WIN } from './util.ts'
 
 const str = (description: string) => ({ type: 'string', description }), num = (description: string) => ({ type: 'number', description })
-const what = str('What you are doing, in two to five words, in the user\'s language. The user sees it.')
+/** For a control that is not in the latest look yet. */
+const named = { name: str('Instead of control or x,y: the name of a control that only appears after an earlier step of this call, such as "Reply" or "Send"'), beside: str('With name, if several have it: words that stand next to the right one, such as the name in its row') }
 const at = { control: num('Number of a control from the latest look. Better than a position'), x: num('Pixels from the left of the latest screenshot'), y: num('Pixels from the top') }
 const only = (properties: object, required: string[] = []) => ({ type: 'object', additionalProperties: false, required, properties })
 
@@ -16,23 +17,23 @@ const TOOLS: Record<string, { description: string; inputSchema: object; run(i: a
   },
   do: {
     description: `Do one or more steps on the user's ${PC}, in order, then see the result. Send everything you are sure of in one call.`,
-    inputSchema: only({ description: what, steps: { type: 'array', minItems: 1, maxItems: 20, items: only({
-      do: { type: 'string', enum: ['open', 'click', 'type', 'key', 'scroll', 'drag', 'hover', 'wait'], description: 'open: app or url. click: control or x,y. type: text into the focused field. key: a key or shortcut. scroll: at control or x,y. drag: from control or x,y to to_x,to_y, or along a path. hover: point at control or x,y without clicking. wait: seconds, only for something slow such as a download. Every other step already waits until the screen is still' },
-      app: str(`App to open, for example "${WIN ? 'Edge' : 'Safari'}"`), url: str('Web address to open, in the usual browser unless app is given'), ...at,
+    inputSchema: only({ steps: { type: 'array', minItems: 1, maxItems: 20, items: only({
+      do: { type: 'string', enum: ['open', 'click', 'type', 'key', 'scroll', 'drag', 'hover', 'wait'], description: 'open: app or url. click: control, x,y or name. type: text into the focused field. key: a key or shortcut. scroll: at control or x,y, by an amount or until a text can be seen. drag: from control or x,y to to_x,to_y, or along a path. hover: point at control or x,y without clicking. wait: seconds, only for something slow such as a download. Every other step already waits until the screen is still' },
+      app: str(`App to open, for example "${WIN ? 'Edge' : 'Safari'}"`), url: str('Web address to open, in the usual browser unless app is given'), ...at, ...named,
       button: { type: 'string', enum: ['left', 'right'] }, count: num('2 for a double click'), hold: str(`Keys held during a click, for example "${CMD}" or "shift"`),
       text: str('Text to type. \\n presses Return. Never passwords'), key: str(`For example "return", "${CMD}+s", "shift+tab"`),
-      direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] }, amount: num('Lines to scroll, 1 to 60'), to_x: num('Where to release'), to_y: num('Where to release'),
+      direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] }, amount: num('Lines to scroll, 1 to 60'), until: str('scroll: go on until this text can be seen, for example a name in a long list. Much quicker than scrolling and looking'), to_x: num('Where to release'), to_y: num('Where to release'),
       path: { type: 'array', items: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }, description: 'For drawing by hand: the points [x, y] of one stroke, 2 to 200, drawn as a smooth curve without lifting the pen' },
       seconds: num('wait: 0.1 to 10. key: how long to hold it, up to 5, for games'),
       review: str('Only for steps that are hard to undo or visible to others. A short question such as "Send this email to Asha?". The user can cancel for a few seconds before the step happens'),
-    }, ['do']) } }, ['description', 'steps']),
+    }, ['do']) } }, ['steps']),
     run: computer.act,
   },
   draw: {
     description: 'Draw on top of the user\'s screen to show where something is or explain it. Drawings stay until cleared. It does not draw inside apps; use do with drag for that.',
-    inputSchema: only({ description: what, clear: { type: 'boolean', description: 'Remove earlier drawings first' }, shapes: { type: 'array', maxItems: 20, items: only({
+    inputSchema: only({ clear: { type: 'boolean', description: 'Remove earlier drawings first' }, shapes: { type: 'array', maxItems: 20, items: only({
       kind: { type: 'string', enum: ['circle', 'box', 'arrow', 'line', 'note'] }, ...at, x2: num('Opposite corner, or where an arrow points'), y2: num('Opposite corner, or where an arrow points'), text: str('Words next to it'), color: { type: 'string', enum: ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'white', 'cyan'] },
-    }, ['kind']) } }, ['description']),
+    }, ['kind']) } }),
     run: computer.draw,
   },
 }

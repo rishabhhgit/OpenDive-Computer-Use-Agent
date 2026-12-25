@@ -1,3 +1,4 @@
+import { senses } from './air.ts'
 import { blocks } from './answer.ts'
 import { fresh, headline, missing, mood, phase, pretty, ready, signedOut, spirit as feels, waits, working, type Account, type Board, type Entry, type Page, type Personal, type Step } from './board.ts'
 import { act, bridge } from './bridge.ts'
@@ -207,11 +208,13 @@ addEventListener('keydown', e => {
 addEventListener('contextmenu', e => { if (!(e.target as Element).closest('input, textarea')) e.preventDefault() })
 addEventListener('blur', save); addEventListener('beforeunload', save)
 
+const sense = senses(spirit, life)
 bridge.on(m => {
   if ('board' in m) { b = { ...b, ...m.board }; return render() }
   if (!('play' in m)) return
   if (m.play === 'level') { for (const l of logos.values()) l.voice = m.level ?? 0; perch.voice = m.level ?? 0 }
   if (m.play === 'rise') { spirit.rise(); life.play('hello') }
   if (m.play === 'focus') field?.focus()
+  sense(m.play, m.text)
 })
 render(); act('here', 'desk')

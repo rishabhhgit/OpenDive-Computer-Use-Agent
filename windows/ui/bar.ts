@@ -1,4 +1,5 @@
 import { answer, blocks, copier } from './answer.ts'
+import { senses } from './air.ts'
 import { card, fresh, headline, hint, mood, phase, question, spirit as feels, working, type Board, type Review } from './board.ts'
 import { act, bridge } from './bridge.ts'
 import { fill, h, own, type Kid } from './dom.ts'
@@ -275,6 +276,7 @@ addEventListener('keydown', e => {
   if (draft) { write('') } else act('escape', b.writing ? 'writing' : 'card')
 })
 
+const sense = senses(spirit, life)
 bridge.on(m => {
   if ('board' in m) { b = { ...b, ...m.board, over: b.over }; return render() }
   if ('place' in m) { const [x, y, w, high] = m.place.work; drawsHere = m.place.ink; work = { x, y, w, h: high }; if (!held) { const s = m.place.spot; at = inside(s ? { x: x + s[0] * w, y: y + s[1] * high } : { x: x + w / 2, y: y + 8 }) } return render() }
@@ -287,6 +289,7 @@ bridge.on(m => {
   if (play === 'cheer') { spirit.cheer(); life.play('cheer') }
   if (play === 'shake') { spirit.shake(); life.play('no') }
   if (play === 'look') life.play('look')
+  sense(play, m.text)
   if (play === 'treat') life.play('eat')
   if (play === 'trick') life.trick()
   if (play === 'focus') requestAnimationFrame(() => field?.focus())

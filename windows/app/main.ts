@@ -7,6 +7,7 @@ import { phase, working } from '../ui/board.ts'
 import type { FromApp } from '../ui/bridge.ts'
 import { Ears } from './ears.ts'
 import { Link } from './link.ts'
+import { DOWNLOAD, look } from './newer.ts'
 import { Panel, prefs, type Prefs, type World } from './panel.ts'
 
 // OpenDive for Windows: a logo at the top of the screen that does on your PC what you say or type. This part has the windows, the tray and the shortcut.
@@ -128,8 +129,8 @@ async function start() {
     ears, voice: t => tell({ play: 'speak', text: t }),
     page(x, y) { const k = scale(); return { x: x / k, y: y / k } },
     mic: () => (WIN || process.platform === 'darwin') && !test('OPENDIVE_TEST') ? systemPreferences.getMediaAccessStatus('microphone') === 'granted' : true,
-    open(what, url = '') { if (what === 'mic') void shell.openExternal('ms-settings:privacy-microphone'); else if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url) },
-    copy: t => clipboard.writeText(t), shortcut: listenFor, tray: on => { busy = on; dress() }, menu: which => menu(which).popup(), save, quit: () => app.quit(),
+    open(what, url = '') { if (what === 'mic') void shell.openExternal('ms-settings:privacy-microphone'); else if (what === 'update') void shell.openExternal(DOWNLOAD); else if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url) },
+    newest: () => look(VERSION), copy: t => clipboard.writeText(t), shortcut: listenFor, tray: on => { busy = on; dress() }, menu: which => menu(which).popup(), save, quit: () => app.quit(),
   }
   panel = new Panel(world, kept, VERSION)
 
@@ -146,6 +147,7 @@ async function start() {
   })
   for (const [name, on] of [['focus', true], ['blur', false]] as const) bar.on(name as 'focus', () => panel.keys(on))
   startHands(); panel.start(); ears.begin()
+  if (!test('OPENDIVE_TEST')) { setTimeout(() => void panel.lookForUpdate(false), 20_000); setInterval(() => void panel.lookForUpdate(false), 6 * 3_600_000) }
 
   screen.on('display-metrics-changed', moved); screen.on('display-added', moved); screen.on('display-removed', moved)
   powerMonitor.on('lock-screen', () => panel.locked(true)); powerMonitor.on('unlock-screen', () => panel.locked(false)); powerMonitor.on('suspend', () => panel.locked(true)); powerMonitor.on('resume', () => panel.locked(false))

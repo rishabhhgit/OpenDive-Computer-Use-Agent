@@ -1,11 +1,13 @@
-# Builds the Windows app on a real Windows, tests it on its screen and keeps the installer and the pictures.
+# Builds the Windows app on a real Windows and tests it on its screen. Every version that is published gets the installer.
 name: Windows
 on:
   push:
     branches: [windows]
+  release:
+    types: [published]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency: { group: windows, cancel-in-progress: true }
 jobs:
   build:
@@ -36,12 +38,28 @@ jobs:
         run: |
           node -e "import('./engine/ears/fetch.ts').then(m => m.fetchFile('speech', m.NEMOTRON, () => {})).then(() => process.exit(0))"
           node test/windows.ears.ts
-      - name: The finished app, on the screen
+      - name: Install it, like somebody who has downloaded it
+        run: |
+          Start-Process windows/dist/out/OpenDive-Setup.exe -ArgumentList /S -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter OpenDive.exe | Select-Object -First 1
+          if (!$app) { throw 'It was not installed' }
+          "OPENDIVE_APP=$($app.FullName)" >> $env:GITHUB_ENV
+          Get-ChildItem "$env:APPDATA/Microsoft/Windows/Start Menu/Programs" -Recurse -Filter 'OpenDive*.lnk' | ForEach-Object { $_.FullName }
+      - name: The installed app, on the screen
         if: always()
         env: { OPENDIVE_MODELS: '${{ github.workspace }}/speech' }
         run: node --test --test-timeout=90000 test/windows.app.ts
+      - name: Uninstall it
+        run: |
+          $dir = Split-Path $env:OPENDIVE_APP
+          Start-Process (Get-ChildItem $dir -Filter 'Uninstall*.exe').FullName -ArgumentList /S -Wait; Start-Sleep 5
+          if (Test-Path $env:OPENDIVE_APP) { throw 'It is still there' }
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: pictures, path: windows/dist/shots, if-no-files-found: ignore }
       - uses: actions/upload-artifact@v5
         with: { name: installer, path: 'windows/dist/out/*.exe', if-no-files-found: ignore }
+      - name: Put the installer with the published version
+        if: github.event_name == 'release'
+        env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ github.event.release.tag_name }}' }
+        run: gh release upload $env:TAG windows/dist/out/OpenDive-Setup.exe --clobber

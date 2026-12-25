@@ -11,6 +11,7 @@ import { recites, type Ear } from '../engine/ears/open.ts'
 import { isOpen, isStop } from '../engine/speech.ts'
 import { readLines } from '../engine/util.ts'
 import { Listener, type Said } from '../windows/app/listen.ts'
+import { look } from '../windows/app/newer.ts'
 import { Panel, personal, prefs, type Prefs, type World } from '../windows/app/panel.ts'
 import { card, phase, type Board } from '../windows/ui/board.ts'
 import { echoes, language, plain } from '../windows/ui/words.ts'
@@ -114,7 +115,7 @@ async function open(o: { access?: string; prefs?: object; env?: Record<string, s
     bar: { show() {}, keys: on => { t.keys = on; t.panel.keys(on) }, focused: () => t.keys, through: on => { t.hands.push(on ? 'through' : 'solid') }, hidden: on => { t.hands.push(on ? 'hidden' : 'seen') }, home() {}, spot() {} },
     desk: { visible: () => t.window.on, using: () => t.window.on && t.window.using, show() { const f = !t.window.on; t.window = { on: true, using: true }; return f }, away() { t.window = { on: false, using: false } }, close() { if (t.window.on) { t.window = { on: false, using: false }; t.panel.windowClosed() } }, small() {}, carry() {} },
     ears: { start: () => { t.ears.push('start') }, stop: () => { t.ears.push('stop') }, forget: () => { t.ears.push('forget') }, unsent: () => '', talking: () => false, listenFor: w => { t.ears.push(...Object.keys(w)) }, review: on => { t.ears.push(on ? 'review' : 'no review') }, load() {}, names() {}, twice() {} },
-    voice: s => { t.spoken.push(s) }, page: (x, y) => ({ x: x / 1.5, y: y / 1.5 }), mic: () => t.mic, open() {}, copy() {}, shortcut: () => true, tray() {}, menu() {}, save: p => { t.saved = p }, quit() {},
+    voice: s => { t.spoken.push(s) }, page: (x, y) => ({ x: x / 1.5, y: y / 1.5 }), mic: () => t.mic, open: what => { t.hands.push(`open ${what}`) }, newest: async () => ({ state: 'ready', version: '9.9.9', text: '' }), copy() {}, shortcut: () => true, tray() {}, menu() {}, save: p => { t.saved = p }, quit() {},
   }
   t.panel = new Panel(w, prefs(o.prefs)); t.panel.start()
   await until(() => t.b.connected && t.b.accounts.every(a => a.state !== 'checking'), 'the engine')
@@ -177,6 +178,11 @@ test('at the first start it asks everything once, on one page', async () => {
     f.panel.pressed('access', 'full'); await until(() => phase(f.b) === 'idle' || f.b.status === 'running', 'it to be ready'); assert.equal(f.b.ask, null)
     f.panel.pressed('start'); assert.ok(!f.window.on && f.b.up); f.panel.pressed('me', { pet: 'dragon', coat: 9, who: 'Asha' }); assert.deepEqual([f.b.me.pet, f.b.me.coat, f.b.me.who, f.saved!.me.who], ['', 3, 'Asha', 'Asha'])
   } finally { await f.close() }
+})
+test('it tells when a newer version is out, and only your browser gets it', async () => {
+  t.panel.pressed('update', 'check'); assert.equal(t.b.update.state, 'checking'); await until(() => t.b.update.state === 'ready', 'the answer'); t.hands.length = 0; t.panel.pressed('update', 'get'); assert.deepEqual(t.hands, ['open update'])
+  const says = (o: unknown, status = 200) => look('1.2.0', (async () => new Response(JSON.stringify(o), { status })) as typeof fetch), exe = [{ name: 'OpenDive-Setup.exe' }]
+  assert.deepEqual([(await says({ tag_name: 'v1.10.0', assets: exe })).version, (await says({ tag_name: 'v1.2.0', assets: exe })).state, (await says({ tag_name: 'v1.3.0', assets: [] })).state, (await says({ tag_name: 'evil', assets: exe })).state, (await says({}, 404)).state, (await says({}, 500)).state], ['1.10.0', 'current', 'current', 'current', 'current', 'error'])
 })
 test('damaged settings do no harm', () => {
   assert.deepEqual(personal({ theme: 4, pet: { a: 1 }, coat: 'x', swims: 'no', extra: 'gun', who: 'x'.repeat(99) }), { who: 'x'.repeat(24), name: '', theme: 'cream', glass: 'white', pet: '', coat: 0, extra: 'none', swims: true })

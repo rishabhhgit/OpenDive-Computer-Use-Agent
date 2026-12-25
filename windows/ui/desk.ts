@@ -155,8 +155,7 @@ function twice(): string {
   return t === 'off' ? 'A second listener catches what the first one mishears. Loads 1.5 GB once' : t === 'loading' ? `Loading the second listener: ${Math.round(part * 100)} %. You can talk meanwhile` : t === 'on' ? 'Two listeners on this PC, so that it hears exactly what you say' : 'The second listener comes by itself, if this PC is quick enough. 1.5 GB, once'
 }
 function settings(): Kid {
-  const u = b.update, busy = ['checking', 'getting', 'restarting'].includes(u.state), get = u.state === 'ready'
-  const version = u.state === 'off' ? 'This copy does not get updates' : u.state === 'checking' ? 'Looking for a newer one…' : u.state === 'current' ? 'This is the newest one' : u.state === 'getting' ? `Getting ${u.version} ready. You can go on` : get ? (working(b) ? `${u.version} is ready, once the task is done` : `${u.version} is ready`) : u.state === 'restarting' ? 'Restarting…' : u.state === 'error' ? u.text : 'New ones come by themselves'
+  const u = b.update, busy = u.state === 'checking', out = u.state === 'ready', version = busy ? 'Looking for a newer one…' : u.state === 'current' ? 'This is the newest one' : out ? `Version ${u.version} is out` : u.state === 'error' ? u.text : 'You are told here when there is a newer one'
   return page('settings', title('Settings', 'How carefully it thinks, how much it may do, and how you call it.'),
     h('div', { class: 'box' },
       row('Thinking', 'Careful is slower and better at hard tasks', segments('Thinking', [['fast', 'Fast'], ['smart', 'Careful']], b.model, v => act('model', v))), line(),
@@ -165,7 +164,7 @@ function settings(): Kid {
       ...(b.speech.twice === 'slow' ? [] : [row('Listens twice', twice(), segments('Listens twice', [['yes', 'On'], ['no', 'Off']], b.speech.twice === 'off' ? 'no' : 'yes', v => act('twice', v))), line()]),
       row('Reads aloud', 'Answers to what you said, in your language', segments('Reads aloud', [['yes', 'When I speak'], ['no', 'Never']], b.aloud ? 'yes' : 'no', v => act('aloud', v))), line(),
       row('Shortcut', 'Brings it from any app', segments('Shortcut', ['ctrl+space', 'ctrl+alt+space', 'ctrl+shift+space', 'ctrl+shift+k'].map(k => [k, pretty(k)]), b.shortcut, v => act('shortcut', v), 'two')), line(),
-      row(`Version ${b.version}`, version, busy ? h('span', { style: { 'margin-right': '6px', display: 'flex' } }, ring(16)) : get ? pill('Restart to Update', () => act('update', 'restart'), 'strong', true, { disabled: working(b) }) : u.state !== 'off' && pill(u.state === 'error' ? 'Try again' : 'Check for Updates', () => act('update', 'check'), 'soft', true))),
+      row(`Version ${b.version}`, version, busy ? h('span', { style: { 'margin-right': '6px', display: 'flex' } }, ring(16)) : out ? pill('Download', () => act('update', 'get'), 'strong', true) : pill(u.state === 'error' ? 'Try again' : 'Check for Updates', () => act('update', 'check'), 'soft', true))),
     b.notice && h('div', { key: 'notice', class: 'aside' }, note(b.notice, true, 13)),
     h('h2', { key: 'own' }, 'Your own instructions'),
     h('textarea', { key: 'instructions', class: 'well own scroll', placeholder: 'For example: use Outlook for email', 'aria-label': 'Your own instructions', spellcheck: 'false', made: (e: HTMLTextAreaElement) => { own_ = e; e.value = b.instructions }, onblur: save }),

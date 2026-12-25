@@ -87,7 +87,7 @@ export interface Board {
   /** How far the download of the speech model is, from 0 to 1. Null: nothing is loading. */
   speech: { ready: boolean; loading: number | null; problem: string; /** The second listener: off, waiting, loading (`part` of it), on, or slow (not on this PC). */ twice: string; part: number }
   shapes: Shape[]
-  /** Which version this is, and how it is going with a newer one: off, idle, checking, current, getting, ready, restarting or error. */
+  /** Which version this is, and what is known about a newer one: off (nothing yet), checking, current, ready (it can be downloaded) or error. */
   version: string; update: { state: string; version: string; text: string }
 }
 export const fresh = (): Board => ({

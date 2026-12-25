@@ -26,7 +26,9 @@ export interface World {
   /** Points on the page for a point on the screen, as the hands count. */
   page(x: number, y: number): { x: number; y: number }
   mic(): boolean
-  open(what: 'mic' | 'link', url?: string): void
+  open(what: 'mic' | 'link' | 'update', url?: string): void
+  /** Which version is the newest one. */
+  newest(): Promise<Board['update']>
   copy(text: string): void
   shortcut(keys: string): boolean
   tray(working: boolean): void
@@ -138,7 +140,7 @@ export class Panel {
   private event(event: string, o: Json = {}) { this.w.engine({ ...o, event }) }
   /** It ended without being asked to. `why` is for you, if starting again is no use. */
   engineEnded(why = '') {
-    this.set({ connected: false, status: 'idle', doing: '', ask: null, you: false, ...(['checking', 'getting', 'restarting'].includes(this.b.update.state) ? { update: { state: 'idle', version: '', text: '' } } : {}) })
+    this.set({ connected: false, status: 'idle', doing: '', ask: null, you: false, })
     this.halt(); this.endReview(false); this.listen(false, false)
     if (why) { this.say(why); this.set({ stuck: true }) } else setTimeout(() => this.begin(), 700)
   }
@@ -197,7 +199,6 @@ export class Panel {
         if (question(this.b)) this.show()
         return {}
       }
-      case 'update': { const u = { state: String(o.state), version: String(o.version ?? ''), text: String(o.text ?? '') }; this.set({ update: u }); return {} }
       case 'resume': if (Number(o.n) >= this.stops) { this.halted = false; hands.send({ op: 'resume' }) } return {}
       case 'halt': this.halt(); this.endReview(false); return {}
 
@@ -388,7 +389,7 @@ export class Panel {
       case 'confirm': return this.set({ confirm: v })
       // "claude console": whose account, and which kind.
       case 'signin': case 'signout': case 'install': case 'cancel': { const [id, way = ''] = v.split(' '); return this.event('account', { do: what, id, way }) }
-      case 'update': if (v === 'check' || (b.update.state === 'ready' && !working(b))) this.event('update', { do: v }); return
+      case 'update': if (v === 'get') return w.open('update'); return void this.lookForUpdate(true)
       case 'copy': return w.copy(v)
       case 'link': return w.open('link', v)
       case 'menu': return w.menu(v)
@@ -428,6 +429,13 @@ export class Panel {
   escape() { this.endReview(false); const now = uptime(); if (now - this.lastEsc < 1) { this.lastEsc = -10; this.stopNow() } else this.lastEsc = now }
   /** On a locked or sleeping PC nobody is there: it does not listen, and it types nothing into the lock screen. */
   locked(on: boolean) { this.set({ seen: !on }); if (on) { this.listen(false, false); this.w.voice(''); if (working(this.b)) this.stopNow() } }
+  /** `asked`: you pressed the button, so you are told how it went. */
+  async lookForUpdate(asked: boolean) {
+    if (this.b.update.state === 'checking') return
+    if (asked) this.set({ update: { state: 'checking', version: '', text: '' } })
+    const u = await this.w.newest()
+    if (asked || u.state !== 'error') this.set({ update: u })
+  }
   /** How the ears are doing. */
   speech(s: Partial<Board['speech']>) { this.set({ speech: { ...this.b.speech, ...s } }) }
 

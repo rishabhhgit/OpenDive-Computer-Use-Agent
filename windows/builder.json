@@ -11,5 +11,5 @@
   "extraResources": [{ "from": "../hands", "to": "hands", "filter": ["*.exe", "*.config"] }],
   "electronLanguages": ["en-US", "en-GB", "hi"],
   "win": { "target": ["nsis"], "icon": "windows/ui/art/icon.png", "executableName": "OpenDive", "signAndEditExecutable": true, "legalTrademarks": "OpenDive" },
-  "nsis": { "oneClick": true, "perMachine": false, "runAfterFinish": true, "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "OpenDive", "uninstallDisplayName": "OpenDive", "artifactName": "OpenDive-Setup-${version}.exe", "deleteAppDataOnUninstall": false, "warningsAsErrors": false }
+  "nsis": { "oneClick": true, "perMachine": false, "runAfterFinish": true, "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "OpenDive", "uninstallDisplayName": "OpenDive", "artifactName": "OpenDive-Setup.exe", "deleteAppDataOnUninstall": false, "warningsAsErrors": false }
 }

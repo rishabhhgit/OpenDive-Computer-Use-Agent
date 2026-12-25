@@ -141,8 +141,10 @@ export class Life {
     const looks = abs(to - this.gaze) > 0.02; this.gaze = to
     // Into another mood it glides, and that takes more pictures than being in it.
     if (mood !== this.felt) { this.felt = mood; this.changedAt = now }
-    const lively = this.act || now - this.changedAt < 0.8 || now - this.loved < 1.4 || now - this.strokedAt < 0.6 || mood === 'hearing' || mood === 'swimming'
-    this.pace = lively ? 0 : mood === 'busy' ? 1 / 30 : mood !== 'asleep' && (looks || this.bits.length) ? 1 / 20 : 1 / 6
+    const lively = this.act || now - this.changedAt < 0.8 || now - this.loved < 1.4 || now - this.strokedAt < 0.6 || mood === 'swimming'
+    // Looking around and yawning are slow. For those half the pictures are enough.
+    const slow = this.act === 'look' || this.act === 'yawn'
+    this.pace = lively ? (slow ? 1 / 30 : 0) : mood !== 'asleep' && (mood === 'busy' || mood === 'hearing' || looks || this.bits.length) ? 1 / 20 : 1 / 6
   }
   /** The one thing it is doing right now, on top of its mood. */
   private perform(now: number, o: Moment) {

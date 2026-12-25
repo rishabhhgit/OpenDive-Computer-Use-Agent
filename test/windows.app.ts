@@ -95,6 +95,13 @@ test('what you say is understood on this PC and done', { ...only, skip: only.ski
   const said = await bar.run(() => document.querySelector('.card .blocks')!.textContent!); console.log(`heard after ${((Date.now() - from) / 1000).toFixed(1)} s: ${said}`)
   assert.match(said, /open the calendar and show me tomorrow/i); await bar.run(() => (window as any).opendive.send('mic', 'off'))
 })
+test('it costs little, at rest and while it works', only, async () => {
+  const now = () => { const [cpu, mb] = spawnSync('powershell', ['-NoProfile', '-Command', "$p = Get-Process OpenDive, opendive-hands -ErrorAction SilentlyContinue; ($p | Measure-Object CPU -Sum).Sum; ($p | Measure-Object WorkingSet64 -Sum).Sum / 1MB"], { encoding: 'utf8' }).stdout.trim().split(/\s+/).map(Number); return { cpu, mb, at: Date.now() } }
+  const cost = async (when: string) => { const a = now(); await sleep(8000); const z = now(); console.log(`${when}: ${((z.cpu - a.cpu) / ((z.at - a.at) / 1000) * 100).toFixed(1)} % of one core, ${Math.round(z.mb)} MB`) }
+  for (const pet of ['otter', '']) { await bar.run((pet: string) => (window as any).opendive.send('me', { pet }), pet); await sleep(2500); await cost(`at rest ${pet ? 'with' : 'without'} a pet`) }
+  await bar.run(() => { const send = (window as any).opendive.send; send('me', { pet: 'otter' }); send('typed', 'HANG') }); await until(async () => /Stop/.test(await bar.run(() => document.querySelector('.bar')?.innerHTML ?? '')), 'the task'); await sleep(1500); await cost('at work with a pet')
+  await bar.run(() => (window as any).opendive.send('stop')); await sleep(600)
+})
 test('the shortcut hides it and brings it back', only, async () => {
   spawnSync(PAD, ['shortcut']); await until(() => bar.run(() => !document.getElementById('body')!.classList.contains('up')), 'it to hide'); spawnSync(PAD, ['shortcut']); await until(() => bar.run(() => document.getElementById('body')!.classList.contains('up')), 'it to come back')
 })

@@ -230,7 +230,7 @@ test('"stop" counts at once, and after Stop the rest of the sentence is forgotte
 test('of two listeners the careful one counts, and nobody waits for it when it is slow', async () => {
   const a = listen(reader(['Open the male from Asha.']), reader(['Open the mail from Asha.'], false)); await play(a.l, noise(0.5), voice(1.5), noise(1.2)); assert.deepEqual(a.finals(), [{ final: 'Open the mail from Asha.', other: 'Open the male from Asha.' }])
   const b = listen(reader(['Same words.']), reader(['Same words.'], false)); await play(b.l, noise(0.5), voice(1.5), noise(1.2)); assert.deepEqual(b.finals(), [{ final: 'Same words.' }])
-  const c = listen(reader(['Open the mail.']), reader(['Too late.'], false, 60_000)); await play(c.l, noise(0.5), voice(1), noise(1.5)); await until(() => c.finals().length, 'the quick one', 4000); assert.deepEqual(c.finals(), [{ final: 'Open the mail.' }])
+  const c = listen(reader(['Open the mail.']), reader(['Too late.'], false, 9000)); await play(c.l, noise(0.5), voice(1), noise(1.5)); await until(() => c.finals().length, 'the quick one', 4000); assert.deepEqual(c.finals(), [{ final: 'Open the mail.' }])
   let again = 0
   const d = listen({ async read() { again++; return 'read again' }, async live() { return { async feed() { return 'open' }, async end() { return 'Open the mail.' } } } }); await play(d.l, noise(0.5), voice(1), noise(1.2)); assert.deepEqual([d.finals(), again], [[{ final: 'Open the mail.' }], 0])
   assert.ok(recites('Send Delete Archive', ['Send', 'Delete', 'Archive', 'Reply'])); assert.ok(!recites('Archive the mail and send a reply', ['Send', 'Delete', 'Archive', 'Reply']))

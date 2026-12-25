@@ -16,7 +16,8 @@ function beat(ms: number) {
     const next = f(ms / 1000)
     if (next === true) continue
     live.delete(f)
-    if (next) naps.set(f, setTimeout(() => animate(f), next * 1000) as unknown as number)
+    // It wakes half a picture early, and then draws with the next one. Otherwise it would always come one picture late.
+    if (next) naps.set(f, setTimeout(() => animate(f), next * 1000 - 8) as unknown as number)
   }
   going = live.size ? requestAnimationFrame(beat) : 0
 }
@@ -41,6 +42,8 @@ export class Spirit {
   /** Called when something begins to move. */
   wakes: () => void = () => {}
   awake = true
+  /** Seconds to the next picture, 0 for the very next. Leaps and waves need every picture. For listening, working and looking around half of them do. */
+  pace = 0
   /** Moments. 0: with the next picture. Less than that: not for a long time. */
   private m = Object.fromEntries(MOMENTS.map(k => [k, -1])) as Record<(typeof MOMENTS)[number], number>
   private last = 0; private run = 0; private held = false; private near: Way | null = null; private pushed = 0; private stroked = 0; private strokedAt = 0; private side = 1; private seen = true; private nap = 0
@@ -146,6 +149,7 @@ export class Spirit {
     }
     if (no < 0.6) p.x = 5.5 * sin(no * 32) * (1 - no / 0.6)
     p.high = 1 + tall; p.wide = 1 - tall * 0.55
+    this.pace = this.held || loved || up < 1.9 || jump < 1 || party < 2 || no < 0.7 || since('pushedAt') < 0.3 ? 0 : 1 / 30
     const quiet = ['rest', 'asleep', 'sad'].includes(mood) && !this.held && !loved && up > 1.8 && jump > 1 && party > 2 && no > 1.3 && peek > 1.8 && since('winked') > 0.2 && since('pushedAt') > 0.1
     if (quiet && s.x.rests(toX) && s.y.rests(toY) && [s.size, s.mask, s.under, s.glow, s.joy, s.open, s.awe].every(v => v.rests(0)) && s.eyes.rests(sleeps ? 0 : sad ? 0.82 : 1) && s.smile.rests(sad ? -0.9 : 1)
       && abs(s.lean.at - leans) < 0.05 && abs(s.lean.speed) < 0.3 && abs(s.left.at - toLeft) + abs(s.right.at - toRight) < 0.4 && abs(s.curl.speed) < 0.6) this.sleep(mood)
@@ -197,6 +201,6 @@ export class Logo {
       g.globalAlpha = glow; g.fillStyle = shade(g, x, y, side * 0.2, r, [[0, rgba(c, 0.75)], [0.5, rgba(c, 0.34)], [1, rgba(c, 0)]]); g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fill(); g.globalAlpha = 1
     }
     g.translate(side * AIR, side * AIR); draw(g, side, p, this.dyed)
-    return !quiet && this.spirit.awake
+    return !quiet && this.spirit.awake && (this.spirit.pace || true)
   }
 }

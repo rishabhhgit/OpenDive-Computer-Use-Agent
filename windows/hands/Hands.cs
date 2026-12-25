@@ -54,7 +54,7 @@ namespace OpenDive {
     static double Pen => (Speed == "deliberate" ? 700 : Speed == "fast" ? 2600 : 1600) * Win.Scale;
     static void Rest(double s) => Thread.Sleep(Math.Max(1, (int)Math.Round(s * 1000)));
     /// Windows usually sleeps in steps of 16 ms, which would make every movement stutter.
-    static T Smoothly<T>(Func<T> f) { Win.timeBeginPeriod(1); try { return f(); } finally { Win.timeEndPeriod(1); } }
+    static T Smoothly<T>(Func<T> f) { Win.timeBeginPeriod(1); OpenDive.You.Working(true); try { return f(); } finally { OpenDive.You.Working(false); Win.timeEndPeriod(1); } }
 
     // MARK: Events
     static readonly int size = Marshal.SizeOf(typeof(Win.Input));

@@ -25,7 +25,7 @@ namespace OpenDive {
     }
     void Begin() {
       // A window that only gets messages and is never shown.
-      CreateHandle(new CreateParams { Parent = (IntPtr)(-3) });
+      CreateHandle(new CreateParams { Parent = (IntPtr)(-3) }); window = Handle;
       RawInput(1, 2); RawInput(1, 6);
       // A finger on a touch screen.
       RawInput(0x0D, 4);
@@ -44,6 +44,10 @@ namespace OpenDive {
         var size = (uint)data.Length;
         var got = Win.GetRawInputData(m.LParam, 0x10000003, data, ref size, (uint)head);
         if (got != uint.MaxValue && got >= head) Read();
+      }
+      if (m.Msg == 0x8000) {
+        if (m.WParam != IntPtr.Zero && hook == IntPtr.Zero) { hook = Win.SetWindowsHookEx(14, heard, Win.GetModuleHandle(null), 0); if (hook == IntPtr.Zero) Program.Log($"Windows does not tell who moves the mouse, error {Marshal.GetLastWin32Error()}"); }
+        else if (m.WParam == IntPtr.Zero && hook != IntPtr.Zero) { Win.UnhookWindowsHookEx(hook); hook = IntPtr.Zero; }
       }
       base.WndProc(ref m);
     }
@@ -75,18 +79,32 @@ namespace OpenDive {
     /// A click on OpenDive itself changes nothing in the app in front.
     static bool Inside() => Win.GetCursorPos(out var p) && Where.Own(Win.GetAncestor(Win.WindowFromPoint(p), 2));
     static void Escape() => Program.Tell(new Dictionary<string, object> { ["event"] = "esc", ["inside"] = Where.Own(Win.GetForegroundWindow()) });
-    static void Used(double n, bool touch) {
+    static void Used(double n, bool touch) => Used(n, touch, ref moved, ref movedAt);
+    /// Slow movement adds up, for each way of noticing it by itself.
+    static void Used(double n, bool touch, ref double moved, ref double movedAt) {
       var now = Clock.Now; bool you;
       lock (gate) {
-        // Slow movement adds up.
         moved = now - movedAt > 0.5 ? n : moved + n; movedAt = now; you = touch || moved > Nudge * Win.Scale;
         moving = true; if (you) far = 1; if (touch) touched = true;
       }
       if (you) Hands.You(touch);
       news.Set();
     }
+    static IntPtr window, hook; static double jogged, joggedAt; static readonly Win.Hook heard = Heard;
+    /// While the agent uses the mouse, every event of the mouse comes through here with its mark, so that yours are noticed in the middle of its movement too. At any other time this would only make your mouse slower.
+    public static void Working(bool on) => Win.PostMessage(window, 0x8000, (IntPtr)(on ? 1 : 0), IntPtr.Zero);
+    static IntPtr Heard(int code, IntPtr what, IntPtr about) {
+      if (code >= 0) {
+        var e = Marshal.PtrToStructure<Win.MouseEvent>(about); var kind = (int)what;
+        if ((int)e.Extra.ToInt64() != Hands.Ours) {
+          if (kind == 0x200) { if (Win.GetCursorPos(out var p)) Used(Math.Abs(e.At.X - p.X) + Math.Abs(e.At.Y - p.Y), false, ref jogged, ref joggedAt); }
+          else Used(100, (kind == 0x201 || kind == 0x204 || kind == 0x207 || kind == 0x20B) && !Inside(), ref jogged, ref joggedAt);
+        }
+      }
+      return Win.CallNextHookEx(hook, code, what, about);
+    }
     /// Not every PC delivers those copies, and stopping when you take over must not depend on them. So this also looks when the last input of all came.
-    /// If that was clearly after the last event from here, and no copy of it has come, it was you. While the agent itself moves or types, only Esc is noticed this way.
+    /// If that was clearly after the last event from here, and no copy of it has come, it was you. While the agent itself is typing, only Esc is noticed this way.
     static void Look() {
       int last = Win.LastInput(), before = last, escaped = 0; Win.GetCursorPos(out var was); Win.GetAsyncKeyState(0x1B);
       while (true) {

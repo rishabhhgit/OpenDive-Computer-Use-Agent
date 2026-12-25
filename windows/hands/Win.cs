@@ -25,6 +25,13 @@ namespace OpenDive {
     [DllImport("user32", SetLastError = true)] public static extern uint SendInput(uint count, Input[] what, int size);
     [DllImport("user32")] public static extern bool GetCursorPos(out Spot p);
     [DllImport("user32")] public static extern short GetAsyncKeyState(int key);
+    public delegate IntPtr Hook(int code, IntPtr what, IntPtr about);
+    [StructLayout(LayoutKind.Sequential)] public struct MouseEvent { public Spot At; public uint Data, Flags, Time; public IntPtr Extra; }
+    [DllImport("user32", SetLastError = true)] public static extern IntPtr SetWindowsHookEx(int which, Hook f, IntPtr module, uint thread);
+    [DllImport("user32")] public static extern bool UnhookWindowsHookEx(IntPtr hook);
+    [DllImport("user32")] public static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr what, IntPtr about);
+    [DllImport("user32")] public static extern bool PostMessage(IntPtr w, uint what, IntPtr a, IntPtr b);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern IntPtr GetModuleHandle(string name);
     [StructLayout(LayoutKind.Sequential)] struct Latest { public int Size, Time; }
     [DllImport("user32")] static extern bool GetLastInputInfo(ref Latest l);
     /// When the last input of all came, on the clock of Environment.TickCount.

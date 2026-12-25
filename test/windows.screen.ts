@@ -87,6 +87,15 @@ test('you come first: your mouse and keys interrupt it, and stop is quick', only
   assert.match(why, /already typed|not finished/); assert.ok(events.some(e => e.event === 'esc'))
   await until(async () => (await hands.call<any>('free')).ago > 1, 'quiet'); const long = fails('type', { text: 'b'.repeat(4000), bundle: b }); await sleep(250); const from = Date.now(); await hands.call('halt'); assert.equal(await long, 'STOPPED'); assert.ok(Date.now() - from < 250, `${Date.now() - from} ms`); await hands.call('resume')
 })
+test('its own quick movements are never taken for yours, and yours are noticed in the middle of them', only, async () => {
+  const [l, t, r, d] = spots.sheet, free = () => hands.call<{ ago: number; used: boolean }>('free'); await until(async () => (await free()).ago > 1.2, 'quiet')
+  hands.send({ op: 'speed', speed: 'fast' }); events.length = 0; const from = Date.now()
+  for (let i = 0; i < 8; i++) { await free(); await hands.call(i % 2 ? 'drag' : 'click', { x: i % 4 ? l + 20 : r - 20, y: i % 3 ? t + 20 : d - 20, x2: i % 4 ? r - 30 : l + 30, y2: d - 30, bundle: b }, 20_000) }
+  await sleep(250); assert.deepEqual(events.filter(e => e.event === 'you' && e.used), []); assert.ok((await free()).ago > (Date.now() - from) / 1000, 'it takes its own mouse for yours')
+  hands.send({ op: 'speed', speed: 'deliberate' }); const line = Array.from({ length: 9 }, (_, i) => [i % 2 ? r - 20 : l + 20, t + 20 + Math.round((d - t - 40) * i / 8)]); let over = false
+  const long = fails('drag', { x: line[0][0], y: line[0][1], path: line, bundle: b }).finally(() => { over = true }); await sleep(900); assert.ok(!over, 'the stroke is still going on'); begin('you', 'move'); assert.match(await long, /using the mouse/)
+  hands.send({ op: 'speed', speed: 'balanced' })
+})
 test('it finds the apps of this PC, opens them and brings them to the front', only, async () => {
   const names = (await hands.call<any>('names')).names; console.log(names.length, names.slice(0, 40).join(', ')); assert.ok(names.length > 10)
   assert.deepEqual((await hands.call<any>('find', { app: 'File Explorer' })).bundle, 'explorer'); assert.match(await fails('find', { app: 'Nothing like this' }), /There is no app called/)

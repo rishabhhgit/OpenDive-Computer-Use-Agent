@@ -1,0 +1,34 @@
+# As soon as a version is out for everybody, the version before it is installed from GitHub on a real Windows. It has to find the new one by itself and update.
+name: Update
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      from: { description: 'The version that is installed first. Empty: the one before the newest', default: '' }
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env: { GH_TOKEN: '${{ github.token }}', FROM: '${{ inputs.from }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: Install the version before, like somebody who has it already
+        run: |
+          $out = gh release list --exclude-drafts --exclude-pre-releases --limit 20 --json tagName,isLatest | ConvertFrom-Json
+          $next = ($out | Where-Object isLatest).tagName.TrimStart('v')
+          $from = if ($env:FROM) { $env:FROM } else { ($out.tagName.TrimStart('v') | Where-Object { [version]$_ -lt [version]$next } | Sort-Object { [version]$_ } -Descending)[0] }
+          if ($from -notmatch '^\d+\.\d+\.\d+$' -or [version]$from -lt [version]'1.0.9') { throw "$from cannot update itself" }
+          "From $from to $next"
+          gh release download "v$from" --pattern OpenDive-Setup.exe --dir before
+          Start-Process before/OpenDive-Setup.exe -ArgumentList /S -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter OpenDive.exe | Select-Object -First 1
+          if (!$app) { throw 'It was not installed' }
+          "OPENDIVE_APP=$($app.FullName)" >> $env:GITHUB_ENV
+          "OPENDIVE_NEXT=$next" >> $env:GITHUB_ENV
+      - name: It updates itself over the internet
+        run: node --test --test-timeout=840000 test/windows.real.ts

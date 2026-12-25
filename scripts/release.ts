@@ -74,6 +74,9 @@ async function finish(repo: string, version: string, own: KeyObject, windows: bo
   }
   run('gh', 'release', 'edit', tag, '--repo', repo, '--prerelease=false', '--latest')
   const link = `https://github.com/${repo}/releases/latest/download`
+  // GitHub needs up to two minutes until its links lead to the new version, and each file has its own delay.
+  const there = async (file: string) => { try { return ((await fetch(`${link}/${file}`, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(10_000) })).headers.get('location') ?? '').includes(`/${tag}/`) } catch { return false } }
+  for (let wait = 36; wait > 0 && !(await Promise.all(['latest.json', 'OpenDive.dmg', ...(windows ? ['windows.json', 'OpenDive-Setup.exe'] : [])].map(there))).every(Boolean); wait--) await new Promise(r => setTimeout(r, 5000))
   console.log(`\nVersion ${version} is out${windows ? ', for Mac and Windows at the same time' : ' for the Mac'}. The apps of the others look for it every five minutes.\nWhoever does not have the app yet:\n  Mac      ${link}/OpenDive.dmg\n${windows ? `  Windows  ${link}/OpenDive-Setup.exe\n` : ''}`)
 }
 

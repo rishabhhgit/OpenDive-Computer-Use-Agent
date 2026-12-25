@@ -6,7 +6,7 @@
   "description": "Say or type what you want, and Claude, ChatGPT or Gemini does it on your Mac with the mouse and keyboard",
   "license": "MIT",
   "engines": { "node": ">=24" },
-  "updates": { "from": "https://github.com/rishabhhgit/OpenDive-Computer-Use-Agent/releases", "key": "" },
+  "updates": { "from": "https://github.com/rishabhhgit/OpenDive-Computer-Use-Agent/releases", "key": "MCowBQYDK2VwAyEAQPJxo20hkcFxqWQNAol2ADD2CAcbBPt/tGDB4DfBaWg=" },
   "scripts": {
     "start": "node scripts/app.ts open",
     "stop": "node scripts/app.ts stop",

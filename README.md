@@ -13,18 +13,16 @@ It runs [on a Mac](#start-on-a-mac) and [on Windows](#start-on-windows), where i
 
 ## Start on a Mac
 
-Run this in the Terminal:
+1. Download [OpenDive.dmg](https://github.com/rishabhhgit/OpenDive-Computer-Use-Agent/releases/latest/download/OpenDive.dmg), open it and drag OpenDive onto Applications.
+2. Open it. macOS says that it could not check the app, because this project is not registered with Apple. If you trust it, choose **Done**, open System Settings > Privacy & Security, scroll down and choose **Open Anyway**. You do this once. Otherwise build it yourself, see below.
+
+You need macOS 26 or later, a Mac with Apple's own processor (M1 or later), and one of the three AI programs below, or let OpenDive install one for you.
+
+Or build it on your own Mac, so that there is no finished program to trust. For that you need Node.js 24 or later and Apple's command line tools (`xcode-select --install`). Then run this in the Terminal:
 
     curl -fL https://github.com/rishabhhgit/OpenDive-Computer-Use-Agent/releases/latest/download/opendive.tar.gz | tar xz && cd opendive && npm start
 
-If you already have this folder, `npm start` in it is enough. The first start builds the app on this Mac, which takes about a minute, and puts **OpenDive** into the Applications folder of your home folder.
-After that you open it like any other app, and it does not need the terminal.
-
-You need:
-
-* macOS 26 or later, and Apple's command line tools (`xcode-select --install`)
-* Node.js 24 or later
-* one of the three AI programs below, or let OpenDive install one for you
+If you already have this folder, `npm start` in it is enough. This takes about a minute and puts OpenDive into the Applications folder of your home folder. Use one of the two ways, not both: macOS would take them for two different apps and ask for its permissions each time.
 
 The first page of the window shows what is still missing: your AI account, how much it may do, and what macOS has to allow, which is Screen Recording, Accessibility and, if you want to talk, the Microphone.
 You do this once. macOS may close the app when you allow something. It then comes back to this page by itself.
@@ -46,11 +44,11 @@ Every change is built and tested on a real Windows on GitHub: clicking, typing, 
 
 ## Updates
 
-On a Mac, OpenDive looks for a new version when it starts and every five minutes. It downloads it and builds it while you go on working. Then a dot appears on the tab of the settings, and a button there says **Restart to Update**. It takes a few seconds, and your settings and what you allowed in macOS stay as they are.
+On a Mac, OpenDive looks for a new version when it starts and every five minutes. It downloads it, and builds it if you have built the app yourself, while you go on working. Then a dot appears on the tab of the settings, and a button there says **Restart to Update**. It takes a few seconds, and your settings and what you allowed in macOS stay as they are.
 Nothing is replaced before you press the button, and never during a task. Only versions signed by the maker of your copy are taken.
 
 To publish a version, commit your changes and run `npm run release` (or `npm run release 1.2.0`). It tests the engine, builds the app once the way the others will, signs it and puts it on GitHub. There the installer for Windows is built and added to it a few minutes later.
-The key that signs updates is in `~/.config/opendive/release-key.pem`. Keep a copy of it: without it, the apps that are out there cannot be updated any more. If you publish your own version of OpenDive, change `updates` in `package.json` to your repository and empty its `key`.
+The key that signs updates is in `~/.config/opendive/release-key.pem`, and the certificate of the finished Mac app in the folder `mac` beside it. Keep a copy of the whole folder `~/.config/opendive`: without the key, the apps that are out there cannot be updated any more, and without the certificate everybody has to allow the app everything again. If you publish your own version of OpenDive, change `updates` in `package.json` to your repository and empty its `key`.
 
 ## Use
 

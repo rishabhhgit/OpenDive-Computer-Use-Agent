@@ -44,16 +44,16 @@ const swift = (dir: string) => readdirSync(dir).filter(f => f.endsWith('.swift')
  * It lies in a keychain of its own next to the app's data. Your other keychains are not touched, and nothing is told to trust it.
  */
 const SIGNER = `${NAME} on this Mac`
-async function certificate(): Promise<string[]> {
-  const dir = join(DATA, 'signing'), chain = join(dir, 'signing.keychain'), word = join(dir, 'password'), at = (f: string) => join(dir, f)
+async function certificate(dir = join(DATA, 'signing'), signer = SIGNER, keep = false): Promise<string[]> {
+  const chain = join(dir, 'signing.keychain'), word = join(dir, 'password'), at = (f: string) => join(dir, f)
   const must = async (cmd: string, ...args: string[]) => { const r = await run(cmd, args); if (r.code) throw new Error(r.err) }
-  // One that cannot be used any more is made anew.
-  for (const fresh of existsSync(at('ready')) ? [false, true] : [true]) try {
+  // One that cannot be used any more is made anew. But never the one that others know the app by: `keep`.
+  for (const fresh of !existsSync(at('ready')) ? [true] : keep ? [false] : [false, true]) try {
     if (fresh) {
       rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true, mode: 0o700 })
       const secret = randomBytes(24).toString('hex')
       writeFileSync(word, secret, { mode: 0o600 })
-      writeFileSync(at('cert.cnf'), `[req]\ndistinguished_name = dn\nx509_extensions = ext\nprompt = no\n[dn]\nCN = ${SIGNER}\n[ext]\nbasicConstraints = critical,CA:false\nkeyUsage = critical,digitalSignature\nextendedKeyUsage = critical,codeSigning\n`)
+      writeFileSync(at('cert.cnf'), `[req]\ndistinguished_name = dn\nx509_extensions = ext\nprompt = no\n[dn]\nCN = ${signer}\n[ext]\nbasicConstraints = critical,CA:false\nkeyUsage = critical,digitalSignature\nextendedKeyUsage = critical,codeSigning\n`)
       // The openssl of macOS, because the keychain cannot read what newer ones write.
       await must('/usr/bin/openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '7300', '-config', at('cert.cnf'), '-keyout', at('key.pem'), '-out', at('cert.pem'))
       await must('/usr/bin/openssl', 'pkcs12', '-export', '-inkey', at('key.pem'), '-in', at('cert.pem'), '-out', at('both.p12'), '-passout', `file:${word}`)
@@ -67,25 +67,26 @@ async function certificate(): Promise<string[]> {
     }
     // It is locked after a restart of the Mac. Signing would then ask for its password in a window.
     await must('security', 'unlock-keychain', '-p', readFileSync(word, 'utf8'), chain)
-    return ['-s', SIGNER, '--keychain', chain]
-  } catch { rmSync(at('ready'), { force: true }) }
+    return ['-s', signer, '--keychain', chain]
+  } catch (e) { if (keep) throw new Problem(`The certificate in ${dir} cannot be used. Put your copy of that folder there. With another one, everybody would have to allow the app everything again.\n${e}`); rmSync(at('ready'), { force: true }) }
   return ['-s', '-']
 }
 /** Whom macOS takes an app for. */
 const rule = async (app: string) => existsSync(app) ? (await run('codesign', ['-d', '-r-', app])).out.trim() : ''
 
 /** Builds the app into `dir`, without installing it. Without a certificate the signature fits only this one build. */
-async function compile(dir: string, signer = ['-s', '-']) {
+async function compile(dir: string, signer = ['-s', '-'], more: { target?: string[]; add?(inside: string): void } = {}) {
   const inside = join(dir, `${NAME}.app/Contents`), set = join(dir, 'icon.iconset')
   for (const d of [join(inside, 'MacOS'), join(inside, 'Resources'), set]) mkdirSync(d, { recursive: true })
   writeFileSync(join(inside, 'Info.plist'), PLIST)
   cpSync(ART, join(inside, 'Resources/art'), { recursive: true })
   const base = ['-swift-version', '5', '-parse-as-library'], drawer = join(dir, 'drawer')
   const [app] = await Promise.all([
-    run('swiftc', [...base, '-O', ...swift(join(ROOT, 'native')), '-o', join(inside, 'MacOS', NAME)], 400_000),
+    run('swiftc', [...base, ...more.target ?? [], '-O', ...swift(join(ROOT, 'native')), '-o', join(inside, 'MacOS', NAME)], 400_000),
     run('swiftc', [...base, join(ROOT, 'scripts/icon.swift'), join(ROOT, 'native/Figure.swift'), '-o', drawer], 200_000).then(() => run(drawer, [ART, set])).then(() => run('iconutil', ['-c', 'icns', set, '-o', join(inside, 'Resources/icon.icns')])),
   ])
   if (app.code) throw new Problem(`The app could not be built. It needs Apple's command line tools: xcode-select --install${app.err.includes('error:') ? `\n${app.err.slice(app.err.indexOf('error:')).slice(0, 600)}` : ''}`)
+  more.add?.(inside)
   // The hardened runtime keeps other programs from loading their code into the app and using its permissions. It then has to say that it uses the microphone.
   const rights = join(dir, 'rights.plist')
   writeFileSync(rights, '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>com.apple.security.device.audio-input</key><true/></dict></plist>\n')
@@ -158,6 +159,20 @@ async function engine() {
   const changed = !same || !existsSync(at) || readFileSync(at, 'utf8') !== config
   if (changed) { await stop(); rmSync(engine, { recursive: true, force: true }); renameSync(fresh, engine); writeFileSync(at, config, { mode: 0o600 }) } else rmSync(fresh, { recursive: true, force: true })
 }
+/**
+ * The app for the disk image, see scripts/dmg.ts. It has the engine and Node inside, so nothing else is needed, and it runs on every Mac with Apple's own processor from macOS 26 on.
+ * It is signed with a certificate of the maker and not of one Mac. macOS ties its permissions to it, so they last when the app updates itself.
+ */
+async function whole(dir: string, node: string) {
+  await compile(dir, await certificate(join(homedir(), '.config/opendive/mac'), NAME, true), {
+    target: ['-target', 'arm64-apple-macosx26.0'],
+    add(inside) {
+      mkdirSync(join(inside, 'Helpers')); cpSync(node, join(inside, 'Helpers/node'))
+      cpSync(join(ROOT, 'engine'), join(inside, 'Resources/engine'), { recursive: true, filter: f => !f.endsWith('.DS_Store') })
+      writeFileSync(join(inside, 'Resources/engine/package.json'), `${JSON.stringify({ type: 'module', version: VERSION, updates: UPDATES, whole: true }, null, 2)}\n`)
+    },
+  })
+}
 /** Builds this version next to the running app, which goes on meanwhile. */
 async function prepare(dir: string) {
   // Whatever you are doing on the Mac comes first.
@@ -179,6 +194,7 @@ async function swap(dir: string) {
 const what = process.argv[2] ?? 'open'
 try {
   if (what === 'build') await compile(process.argv[3])
+  else if (what === 'whole') await whole(process.argv[3], process.argv[4])
   else if (what === 'install') await install()
   else if (what === 'prepare') await prepare(process.argv[3])
   else if (what === 'swap') await swap(process.argv[3])

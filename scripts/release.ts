@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { newer, signed } from '../engine/update.ts'
+import { dmg } from './dmg.ts'
 
 /**
  * Publishes a new version. Everybody who has the app gets it by itself within minutes, and sees "Restart to Update".
@@ -17,7 +18,7 @@ const PARTS = ['engine', 'native', 'scripts', 'art', 'package.json', 'README.md'
 const KEY = join(homedir(), '.config/opendive/release-key.pem')
 
 class Problem extends Error {}
-const read = () => JSON.parse(readFileSync(FILE, 'utf8')) as { version: string; updates: { from: string; key: string } }
+const read = () => JSON.parse(readFileSync(FILE, 'utf8')) as { version: string; updates: { from: string; key: string; signer?: string } }
 const run = (cmd: string, ...args: string[]) => execFileSync(cmd, args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 const works = (cmd: string, ...args: string[]) => { try { run(cmd, ...args); return true } catch { return false } }
 const show = (cmd: string, ...args: string[]) => { execFileSync(cmd, args, { cwd: ROOT, stdio: 'inherit' }) }
@@ -77,14 +78,20 @@ try {
   show(process.execPath, join(there, 'scripts/app.ts'), 'build', join(dir, 'built'))
   const sha256 = createHash('sha256').update(readFileSync(pack)).digest('hex'), signature = sign(null, signed(version, sha256), own)
   if (!verify(null, signed(version, sha256), check, signature)) throw new Problem('The signature does not fit.')
+  // The finished app, for everybody who has no tools to build with.
+  console.log('Making the disk image for the Mac.')
+  const mac = await dmg(join(dir, 'mac')), known = read().updates.signer
+  if (!mac.signer || known && known !== mac.signer) throw new Problem('The app is not signed with the certificate that everybody knows it by. After such an update they would have to allow it everything again.')
+  if (!known) writeFileSync(FILE, readFileSync(FILE, 'utf8').replace(/("updates": \{[^}]*"key": "[^"]*")/, `$1, "signer": "${mac.signer}"`))
+  const whole = createHash('sha256').update(readFileSync(mac.zip)).digest('hex')
   const latest = join(dir, 'latest.json')
-  writeFileSync(latest, JSON.stringify({ version, sha256, signature: signature.toString('base64') }))
+  writeFileSync(latest, JSON.stringify({ version, sha256, signature: signature.toString('base64'), app: { sha256: whole, signature: sign(null, signed(version, whole, true), own).toString('base64') } }))
 
   if (run('git', 'status', '--porcelain')) run('git', 'commit', '-am', `Version ${version}`)
   undo = () => {}
   show('git', 'push', 'origin', 'HEAD')
   const get = `curl -fL https://github.com/${repo}/releases/latest/download/opendive.tar.gz | tar xz && cd opendive && npm start`
-  show('gh', 'release', 'create', `v${version}`, pack, latest, '--repo', repo, '--target', run('git', 'rev-parse', 'HEAD'), '--title', `OpenDive ${version}`, '--latest',
-    '--notes', `If you already have OpenDive on a Mac, it updates itself.\n\n**Mac:** you need macOS 26, [Node.js 24](https://nodejs.org) and Apple's command line tools (\`xcode-select --install\`). Then run this in the Terminal:\n\n\`\`\`\n${get}\n\`\`\`\n\n**Windows:** download OpenDive-Setup.exe below and open it. It is added about ten minutes after the release, once its tests have passed. Windows warns because the file is not signed: choose "More info", then "Run anyway".`)
-  console.log(`\nVersion ${version} is out. The apps of the others look for it every five minutes.\nWhoever does not have the app yet runs this in the Terminal:\n\n  ${get}\n`)
+  show('gh', 'release', 'create', `v${version}`, mac.image, pack, mac.zip, latest, '--repo', repo, '--target', run('git', 'rev-parse', 'HEAD'), '--title', `OpenDive ${version}`, '--latest',
+    '--notes', `If you already have OpenDive on a Mac, it updates itself.\n\n**Mac:** download OpenDive.dmg below, open it and drag OpenDive onto Applications. It needs macOS 26 and a Mac with Apple's own processor (M1 or later). The first time, macOS says that it could not check the app, because it is not registered with Apple. Choose "Done", then open System Settings > Privacy & Security, scroll down and choose "Open Anyway".\n\nIf you would rather build it on your own Mac, with [Node.js 24](https://nodejs.org) and Apple's command line tools (\`xcode-select --install\`), run this in the Terminal:\n\n\`\`\`\n${get}\n\`\`\`\n\n**Windows:** download OpenDive-Setup.exe below and open it. It is added about ten minutes after the release, once its tests have passed. Windows warns because the file is not signed: choose "More info", then "Run anyway".`)
+  console.log(`\nVersion ${version} is out. The apps of the others look for it every five minutes.\nWhoever does not have the app yet: https://github.com/${repo}/releases/latest/download/OpenDive.dmg\n`)
 } catch (e) { undo(); console.error(e instanceof Problem ? e.message : e); process.exitCode = 1 } finally { rmSync(dir, { recursive: true, force: true }) }

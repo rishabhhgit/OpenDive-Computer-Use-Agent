@@ -24,22 +24,27 @@ let prefs = UserDefaults.standard
   #endif
 
   /// Written when the app was installed: where the engine is, and the PATH that finds node and the programs of the AIs. Apps opened from the Finder do not get it.
-  private static func setup() -> (engine: String, env: [String: String])? {
+  private static func setup() -> (engine: String, env: [String: String], node: String?)? {
+    // An app from the disk image has all of it inside. Where that app is, the engine has to know to update it.
+    let own = Bundle.main.bundlePath, node = own + "/Contents/Helpers/node", main = own + "/Contents/Resources/engine/main.ts"
+    if FileManager.default.isExecutableFile(atPath: node), FileManager.default.fileExists(atPath: main) { return (main, ["OPENDIVE_APP": own], node) }
     guard let d = FileManager.default.contents(atPath: folder + "/app.json"), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let e = o["engine"] as? String else { return nil }
-    return (e, o["env"] as? [String: String] ?? [:])
+    return (e, o["env"] as? [String: String] ?? [:], nil)
   }
   func start() {
-    guard let (engine, extra) = Engine.setup() else { return ended("It is not installed completely. Run \u{201C}npm start\u{201D} in its folder once.") }
+    guard let (engine, extra, inside) = Engine.setup() else { return ended("It is not installed completely. Run \u{201C}npm start\u{201D} in its folder once.") }
     var env = ProcessInfo.processInfo.environment.merging(extra) { $1 }
     env["OPENDIVE_DATA"] = Engine.folder
     let places = (env["PATH"] ?? "").split(separator: ":").map(String.init) + ["/opt/homebrew/bin", "/usr/local/bin"]
-    guard let node = places.map({ $0 + "/node" }).first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return ended("Node.js was not found. Install it from nodejs.org, then open the app again.") }
+    guard let node = inside ?? places.map({ $0 + "/node" }).first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return ended("Node.js was not found. Install it from nodejs.org, then open the app again.") }
     // Trying again and again would only heat the Mac.
     let now = uptime(); starts = starts.filter { now - $0 < 60 } + [now]
     if starts.count > 5 { return ended("Something keeps going wrong. Details are in engine.log in \(Engine.folder.replacingOccurrences(of: NSHomeDirectory(), with: "~")).") }
 
     var toChild: [Int32] = [0, 0], fromChild: [Int32] = [0, 0]
     guard pipe(&toChild) == 0, pipe(&fromChild) == 0 else { return ended("The engine could not be started.") }
+    // At the very first start of an app from the disk image there is no such folder yet.
+    try? FileManager.default.createDirectory(atPath: Engine.folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     let log = Engine.folder + "/engine.log"
     if let size = (try? FileManager.default.attributesOfItem(atPath: log))?[.size] as? Int, size > 1_000_000 { try? FileManager.default.removeItem(atPath: log) }
     var files: posix_spawn_file_actions_t?, how: posix_spawnattr_t?

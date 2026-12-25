@@ -29,15 +29,12 @@ jobs:
           dotnet build windows/hands -c Release -o windows/dist/hands --artifacts-path windows/dist/hands-build -v quiet
           dotnet build test/pad -c Release -o windows/dist/pad --artifacts-path windows/dist/pad-build -v quiet
       - name: At 100 %
-        run: |
-          windows/dist/pad/opendive-pad.exe probe | Out-String
-          node --test --test-timeout=60000 test/windows.screen.ts
+        run: node --test --test-timeout=60000 test/windows.screen.ts
       - name: At 150 %, as on many laptops
         if: always()
         env: { OPENDIVE_SHOTS: '${{ github.workspace }}/windows/dist/shots/large' }
         run: |
           ./test/large.ps1
-          windows/dist/pad/opendive-pad.exe probe | Out-String
           node --test --test-timeout=60000 test/windows.screen.ts
       - uses: actions/upload-artifact@v5
         if: always()

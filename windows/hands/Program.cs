@@ -46,7 +46,8 @@ namespace OpenDive {
 
     static bool At_once(Dictionary<string, object> o) {
       switch (Str(o, "op")) {
-        case "halt": Hands.Halt(); break;
+        // A task leaves pictures of the screen behind, which would take memory until the next one.
+        case "halt": Hands.Halt(); Task.Run(() => GC.Collect()); break;
         case "resume": Hands.Resume(); break;
         // Another screen, or another size of it: the agent has to look again.
         case "changed": Hands.You(true); break;
@@ -95,7 +96,7 @@ namespace OpenDive {
           j["label"] = l.name; j["kind"] = l.kind; j["text"] = l.text;
           return j;
         }
-        case "free": { var f = Hands.Free(); return new Dictionary<string, object> { ["ago"] = f.ago, ["used"] = f.used, ["copies"] = You.Copies }; }
+        case "free": { var f = Hands.Free(); return new Dictionary<string, object> { ["ago"] = f.ago, ["used"] = f.used }; }
         case "click": Hands.Click(At(o), bundle, Str(o, "button") == "right", (int)Num(o, "count"), Str(o, "hold")); return null;
         case "hover": Hands.Hover(At(o), bundle); return null;
         case "drag":

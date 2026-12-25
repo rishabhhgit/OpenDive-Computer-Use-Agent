@@ -54,17 +54,13 @@ namespace OpenDive {
     static double Pen => (Speed == "deliberate" ? 700 : Speed == "fast" ? 2600 : 1600) * Win.Scale;
     static void Rest(double s) => Thread.Sleep(Math.Max(1, (int)Math.Round(s * 1000)));
     /// Windows usually sleeps in steps of 16 ms, which would make every movement stutter.
-    static T Smoothly<T>(Func<T> f) { Win.timeBeginPeriod(1); OpenDive.You.Working(true); try { return f(); } finally { OpenDive.You.Working(false); Win.timeEndPeriod(1); } }
+    static T Smoothly<T>(Func<T> f) { Win.timeBeginPeriod(1); try { return f(); } finally { Win.timeEndPeriod(1); } }
 
     // MARK: Events
     static readonly int size = Marshal.SizeOf(typeof(Win.Input));
     /// Replaced in tests, so that nothing real is clicked or typed.
     public static Action<Win.Input[]> Deliver = l => { if (Win.SendInput((uint)l.Length, l, size) != l.Length) throw new Failure("Windows did not accept the mouse or keyboard. It may be locked, or asking something itself."); };
-    /// When the last event of ours went out, on the clock of Environment.TickCount.
-    public static volatile int Sent = Environment.TickCount - 10000;
-    /// When the agent has pressed Esc itself.
-    public static volatile int Escaped = Environment.TickCount - 10000;
-    public static void Send(params Win.Input[] list) { Sent = Environment.TickCount; Deliver(list); Sent = Environment.TickCount; }
+    public static void Send(params Win.Input[] list) => Deliver(list);
     static Win.Input Mouse(uint flags, int data = 0, Spot? to = null) {
       var i = new Win.Input { Type = 0 };
       i.With.Mouse = new Win.Mouse { Flags = flags, Data = data, Extra = (IntPtr)Ours };
@@ -107,8 +103,7 @@ namespace OpenDive {
       var down = new Stack<ushort>();
       try { foreach (var k in keys) { Send(Key(k, true)); down.Push(k); Rest(0.006); } f(); } finally { while (down.Count > 0) { Rest(0.004); Send(Key(down.Pop(), false)); } }
     }
-    static void Press(ushort key, List<ushort> hold = null) { if (key == 0x1B) Escaped = Environment.TickCount; Push(key, hold); }
-    static void Push(ushort key, List<ushort> hold) => Holding(hold ?? new List<ushort>(), () => { Send(Key(key, true)); Rest(0.012); Send(Key(key, false)); Rest(0.012); });
+    static void Press(ushort key, List<ushort> hold = null) => Holding(hold ?? new List<ushort>(), () => { Send(Key(key, true)); Rest(0.012); Send(Key(key, false)); Rest(0.012); });
 
     // MARK: Steps
     const double Beat = 1.0 / 90;

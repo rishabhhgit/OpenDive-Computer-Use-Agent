@@ -38,27 +38,26 @@ struct Personal: Equatable {
 struct Coat { let main: UInt32, light: UInt32, dark: UInt32, inner: UInt32; var iris: UInt32? }
 struct Species: Identifiable {
   let id: String, title: String, food: String
-  /// The first coat is the one it has until you choose another. It is always a light one: white or the colour of cream.
   let head: CGSize, eyes: Double, coats: [Coat]
   /// Its ears or gills reach out so far to the sides that it needs that much more room.
   var wide: CGFloat = 0
   static let all = [
     Species(id: "otter", title: "Otter", food: "🐟", head: CGSize(width: 64, height: 53), eyes: 13.5, coats: [
-      Coat(main: 0xF0D2B4, light: 0xFFF8EF, dark: 0xA67A58, inner: 0xD9A583), Coat(main: 0x9A6B4B, light: 0xF0D9BC, dark: 0x5D3C28, inner: 0x6B4630), Coat(main: 0x6E7787, light: 0xE4E8EE, dark: 0x3C4352, inner: 0x4A5161), Coat(main: 0x5A4238, light: 0xD9BFA6, dark: 0x2E1F19, inner: 0x3C2A22)]),
+      Coat(main: 0x9A6B4B, light: 0xF0D9BC, dark: 0x5D3C28, inner: 0x6B4630), Coat(main: 0x6E7787, light: 0xE4E8EE, dark: 0x3C4352, inner: 0x4A5161), Coat(main: 0xC99B6A, light: 0xFBEBD3, dark: 0x7E5732, inner: 0x94683F), Coat(main: 0x5A4238, light: 0xD9BFA6, dark: 0x2E1F19, inner: 0x3C2A22)]),
     Species(id: "cat", title: "Cat", food: "🐟", head: CGSize(width: 64, height: 51), eyes: 13.5, coats: [
-      Coat(main: 0xF9EBDC, light: 0xFFFFFF, dark: 0xC79E7F, inner: 0xF3B2AE), Coat(main: 0xF2A65A, light: 0xFFF1DE, dark: 0xC46F28, inner: 0xF7A9A0), Coat(main: 0x9BA3B0, light: 0xF3F5F8, dark: 0x5E6674, inner: 0xEFA9B4), Coat(main: 0x3B3D4A, light: 0x6A6D7E, dark: 0x1D1E27, inner: 0x8B6B7D, iris: 0xF2D65C)]),
+      Coat(main: 0xF2A65A, light: 0xFFF1DE, dark: 0xC46F28, inner: 0xF7A9A0), Coat(main: 0x9BA3B0, light: 0xF3F5F8, dark: 0x5E6674, inner: 0xEFA9B4), Coat(main: 0x3B3D4A, light: 0x6A6D7E, dark: 0x1D1E27, inner: 0x8B6B7D, iris: 0xF2D65C), Coat(main: 0xF7ECDD, light: 0xFFFFFF, dark: 0x8A6A55, inner: 0xF3B2AE, iris: 0x63B8E8)]),
     Species(id: "dog", title: "Dog", food: "🦴", head: CGSize(width: 62, height: 53), eyes: 13, coats: [
-      Coat(main: 0xFBF1E6, light: 0xFFFFFF, dark: 0xD3A27C, inner: 0xF0A79E), Coat(main: 0xD9A066, light: 0xFFF3E0, dark: 0x8A5A32, inner: 0xF0A79E), Coat(main: 0x4A4552, light: 0xE9DCCB, dark: 0x262330, inner: 0xD98F8F), Coat(main: 0x8C5B3F, light: 0xEBCFB2, dark: 0x4F2F1E, inner: 0xDE9A8E)], wide: 2),
+      Coat(main: 0xD9A066, light: 0xFFF3E0, dark: 0x8A5A32, inner: 0xF0A79E), Coat(main: 0xF6F1EA, light: 0xFFFFFF, dark: 0x8B5E3C, inner: 0xF0A79E), Coat(main: 0x4A4552, light: 0xE9DCCB, dark: 0x262330, inner: 0xD98F8F), Coat(main: 0x8C5B3F, light: 0xEBCFB2, dark: 0x4F2F1E, inner: 0xDE9A8E)], wide: 2),
     Species(id: "fox", title: "Fox", food: "🍇", head: CGSize(width: 66, height: 50), eyes: 14, coats: [
-      Coat(main: 0xFAF3EC, light: 0xFFFFFF, dark: 0xD0AE96, inner: 0xEFB9AC), Coat(main: 0xF0803C, light: 0xFFF6EC, dark: 0x4A2A22, inner: 0x5B3228), Coat(main: 0x68707F, light: 0xEDF0F4, dark: 0x2B303B, inner: 0x3A404D), Coat(main: 0xE3BF86, light: 0xFFF7E8, dark: 0x7A5A38, inner: 0x8F6D49)]),
+      Coat(main: 0xF0803C, light: 0xFFF6EC, dark: 0x4A2A22, inner: 0x5B3228), Coat(main: 0xF1F4F8, light: 0xFFFFFF, dark: 0x9AA8B8, inner: 0xE9B9C2), Coat(main: 0x68707F, light: 0xEDF0F4, dark: 0x2B303B, inner: 0x3A404D), Coat(main: 0xE3BF86, light: 0xFFF7E8, dark: 0x7A5A38, inner: 0x8F6D49)]),
     Species(id: "bunny", title: "Bunny", food: "🥕", head: CGSize(width: 60, height: 51), eyes: 13.5, coats: [
       Coat(main: 0xFBF8F5, light: 0xFFFFFF, dark: 0xC9BDB6, inner: 0xF9B4BE), Coat(main: 0xB9A796, light: 0xF6EEE5, dark: 0x7D6B5C, inner: 0xF0A9AE), Coat(main: 0x8F98A8, light: 0xF1F3F6, dark: 0x596172, inner: 0xF0AFBD), Coat(main: 0xE9C6DC, light: 0xFFF6FB, dark: 0xB283A0, inner: 0xF78FB3)]),
     Species(id: "panda", title: "Panda", food: "🎋", head: CGSize(width: 66, height: 54), eyes: 14, coats: [
-      Coat(main: 0xFCF6EF, light: 0xFFFFFF, dark: 0xB98A6A, inner: 0xD3A98C), Coat(main: 0xFAFAF8, light: 0xFFFFFF, dark: 0x2B2D36, inner: 0x4A4D59), Coat(main: 0xEEF3FA, light: 0xFFFFFF, dark: 0x3D5A86, inner: 0x5C7BAA), Coat(main: 0xFDEFF4, light: 0xFFFFFF, dark: 0x9A5478, inner: 0xBC7699)]),
+      Coat(main: 0xFAFAF8, light: 0xFFFFFF, dark: 0x2B2D36, inner: 0x4A4D59), Coat(main: 0xF9EFE3, light: 0xFFFFFF, dark: 0x7B4A33, inner: 0x9A6248), Coat(main: 0xEEF3FA, light: 0xFFFFFF, dark: 0x3D5A86, inner: 0x5C7BAA), Coat(main: 0xFDEFF4, light: 0xFFFFFF, dark: 0x9A5478, inner: 0xBC7699)]),
     Species(id: "penguin", title: "Penguin", food: "🦐", head: CGSize(width: 58, height: 54), eyes: 10.5, coats: [
-      Coat(main: 0xEBC9A8, light: 0xFFFFFF, dark: 0xA97D5B, inner: 0xFFB03B), Coat(main: 0x3E4C6B, light: 0xFFFFFF, dark: 0x232D45, inner: 0xFFB03B), Coat(main: 0x2E3038, light: 0xFDFBF6, dark: 0x17181D, inner: 0xFF9D3B), Coat(main: 0xB77FA8, light: 0xFFF8FC, dark: 0x82507A, inner: 0xFFB24A)]),
+      Coat(main: 0x3E4C6B, light: 0xFFFFFF, dark: 0x232D45, inner: 0xFFB03B), Coat(main: 0x2E3038, light: 0xFDFBF6, dark: 0x17181D, inner: 0xFF9D3B), Coat(main: 0x6C9BC4, light: 0xFFFFFF, dark: 0x3F6A92, inner: 0xFFB84D), Coat(main: 0xB77FA8, light: 0xFFF8FC, dark: 0x82507A, inner: 0xFFB24A)]),
     Species(id: "axolotl", title: "Axolotl", food: "🦐", head: CGSize(width: 68, height: 47), eyes: 19, coats: [
-      Coat(main: 0xFFF0E4, light: 0xFFFFFF, dark: 0xEFA58C, inner: 0xEFA58C), Coat(main: 0xFFC2CF, light: 0xFFE8EC, dark: 0xF0668C, inner: 0xF0668C), Coat(main: 0xFFE08A, light: 0xFFF5D1, dark: 0xF29B3E, inner: 0xF29B3E), Coat(main: 0xA6E6D3, light: 0xE2FBF3, dark: 0x3FAE9A, inner: 0x3FAE9A)], wide: 8),
+      Coat(main: 0xFFC2CF, light: 0xFFE8EC, dark: 0xF0668C, inner: 0xF0668C), Coat(main: 0xFFE08A, light: 0xFFF5D1, dark: 0xF29B3E, inner: 0xF29B3E), Coat(main: 0xA6E6D3, light: 0xE2FBF3, dark: 0x3FAE9A, inner: 0x3FAE9A), Coat(main: 0xC9BBF7, light: 0xEFEAFF, dark: 0x8468DB, inner: 0x8468DB)], wide: 8),
   ]
 }
 
@@ -485,7 +484,7 @@ struct Portrait {
       c.fill(lower, with: .color(mix(k.inner, 0x000000, 0.25))); c.fill(points([(x - 7, y + 1.5), (x, y - 4), (x + 7, y + 1.5), (x, y + 5.5)], round: 1.6), with: fur(k.inner, x, y, 12, 9))
       return
     }
-    let my = id == "axolotl" ? y - 1 : y + 3.4, night = id == "cat" && me.coat == 3
+    let my = id == "axolotl" ? y - 1 : y + 3.4, night = id == "cat" && me.coat == 2
     if open > 0.08 {
       let m = Path { $0.move(to: CGPoint(x: x - 5.4, y: my)); $0.addQuadCurve(to: CGPoint(x: x + 5.4, y: my), control: CGPoint(x: x, y: my + 1.6)); $0.addCurve(to: CGPoint(x: x - 5.4, y: my), control1: CGPoint(x: x + 5, y: my + 15 * open), control2: CGPoint(x: x - 5, y: my + 15 * open)) }
       c.fill(m, with: .color(Color(0x7A2233))); var t = c; t.clip(to: m); t.fill(oval(x, my + 11.5 * open + 1, 7.5, 7), with: .color(Color(0xFF8FA3)))
@@ -502,7 +501,7 @@ struct Portrait {
     }
   }
   /// Closed eyes have to be seen on dark fur too.
-  private func eyeLine(_ ink: Color) -> Color { species.id == "panda" ? .white : coat.iris != nil && me.coat == 3 ? Color(coat.iris!) : ink }
+  private func eyeLine(_ ink: Color) -> Color { species.id == "panda" ? .white : coat.iris != nil && me.coat == 2 ? Color(coat.iris!) : ink }
 
   // MARK: What it wears
 

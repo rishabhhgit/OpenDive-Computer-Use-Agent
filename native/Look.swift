@@ -63,7 +63,7 @@ struct Theme: Identifiable, Equatable {
     base = .on(white: Color(pale), dark: Color(deep)); depth = .on(white: Color(light[1]), dark: Color(deep))
   }
   static let all = [
-    Theme("Cream", light: [0xFFD9B8, 0xE3A678, 0xFFF1DF], deep: 0x23150D, glass: 0x3A2214, bold: [0x98502C, 0xCF8656, 0xE9B58C], pale: 0xFFFAF4, wear: Figure.cream),
+    Theme("Cream", light: [0x74CBFF, 0x5B86FF, 0x7FF3E4], deep: 0x05162B, glass: 0x021F4C, bold: [0x1167EC, 0x5A5CF5, 0x12B5CB], pale: 0xF4F9FF, wear: Figure.cream),
     Theme("Snow", light: [0xF6F1EC, 0xCFC3B9, 0xFFFFFF], deep: 0x151210, glass: 0x1E1916, bold: [0x75604F, 0xA69183, 0xCDBDB1], pale: 0xFCFBFA, wear: Figure.snow),
     Theme("Lagoon", light: [0x6FF2D0, 0x2FC4D6, 0xD2FFE9], deep: 0x03201F, glass: 0x003836, bold: [0x0A7B82, 0x12A5C4, 0x22C293], pale: 0xF1FBFA, wear: Figure.lagoon),
     Theme("Violet", light: [0xBEA6FF, 0x7F78FF, 0xFFA9F1], deep: 0x140B2E, glass: 0x230C58, bold: [0x6A45E4, 0x4F6BF2, 0xD84FCB], pale: 0xF8F6FF, wear: Figure.violet),
@@ -183,35 +183,18 @@ struct Box: View {
   }
 }
 
-/// A sign on a small tile, in the colour you chose.
-struct Emblem: View {
-  let symbol: String
-  var side: CGFloat = 32
-  @Environment(\.theme) private var theme
-  var body: some View {
-    Image(systemName: symbol).font(.system(size: side * 0.44, weight: .semibold)).foregroundStyle(theme.accent)
-      .frame(width: side, height: side).background { Soft(radius: side * 0.31).fill(theme.accent.opacity(0.13)) }.accessibilityHidden(true)
-  }
-}
 /// The logo of a company whose AI you can use, in its own colours. The tile is white on dark glass too, because the logo of ChatGPT is black.
 struct Brand: View {
   let id: String
-  var side: CGFloat = 42
+  var side: CGFloat = 32
   private static let logos: [String: NSImage] = ["claude": "claude", "codex": "chatgpt", "gemini": "gemini"].compactMapValues { NSImage(contentsOf: Figure.folder.appendingPathComponent("\($0).svg")) }
   var body: some View {
     if let logo = Brand.logos[id] {
       Image(nsImage: logo).resizable().interpolation(.high).scaledToFit().frame(width: side * 0.6, height: side * 0.6)
         .frame(width: side, height: side).background { Soft(radius: side * 0.31).fill(.white).overlay { Soft(radius: side * 0.31).strokeBorder(.black.opacity(0.09), lineWidth: 0.75) } }.accessibilityHidden(true)
-    } else { Emblem(symbol: "sparkles", side: side) }
+    }
   }
 }
-/// A word that tells how something is.
-struct Badge: View {
-  let title: String, color: Color
-  init(_ title: String, _ color: Color) { self.title = title; self.color = color }
-  var body: some View { Text(title).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).fixedSize().foregroundStyle(color).padding(.horizontal, 8).frame(height: 20).background { Capsule(style: .circular).fill(color.opacity(0.08)) } }
-}
-
 // MARK: Buttons
 
 struct Press: ButtonStyle {

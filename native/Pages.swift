@@ -128,8 +128,8 @@ struct SetupPage: View {
 struct AccountsPage: View {
   @ObservedObject var b: Board
   var body: some View {
-    Page(title: "Accounts", about: "Whose AI does the thinking. You can change it at any time.") {
-      Accounts(b: b, first: false)
+    Page(title: "Accounts", about: "Whose AI does the thinking. Each one signs in with its company’s own program.") {
+      Accounts(b: b, first: false).padding(.vertical, 6).background { Box() }
       if !b.notice.isEmpty { Notice(text: b.notice, problem: false).padding(.horizontal, 4).padding(.top, 16) }
     }
   }
@@ -139,7 +139,7 @@ struct Accounts: View {
   @ObservedObject var b: Board
   /// Before anything else can happen, signing in is the main thing on the page.
   let first: Bool
-  var body: some View { VStack(spacing: first ? 0 : 10) { ForEach(b.accounts) { a in AccountRow(b: b, a: a, first: first) } } }
+  var body: some View { VStack(spacing: 0) { ForEach(b.accounts) { a in AccountRow(b: b, a: a, first: first) } } }
 }
 
 private struct AccountRow: View {
@@ -149,13 +149,11 @@ private struct AccountRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: first ? 12 : 14) {
-        if first { mark.frame(width: 20, height: 20) } else { Brand(id: a.id) }
-        VStack(alignment: .leading, spacing: first ? 1 : 3) {
-          HStack(spacing: 8) {
-            Text(a.title).font(.system(size: first ? 14 : 15, weight: .semibold))
-            if !first { if a.busy { Ring(tint: b.theme.accent, turning: true).frame(width: 13, height: 13).transition(.opacity) } else if used { Badge("In use", Tone.mint).transition(.opacity) } }
-          }
+      HStack(spacing: 12) {
+        mark.frame(width: 20, height: 20)
+        if !first { Brand(id: a.id) }
+        VStack(alignment: .leading, spacing: 1) {
+          Text(a.title).font(.system(size: 14, weight: .semibold))
           Text(a.detail).font(.system(size: 13)).foregroundStyle(a.problem ? Tone.amber : Tone.soft).lineLimit(2).fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -174,20 +172,17 @@ private struct AccountRow: View {
             }
           }
         }
-        .padding(.leading, first ? 32 : 0).padding(.top, first ? 8 : 12).padding(.bottom, first ? 8 : 2)
+        .padding(.leading, first ? 32 : 76).padding(.top, 8).padding(.bottom, 8)
         .transition(.opacity)
       }
     }
-    .padding(.horizontal, first ? 8 : 14).padding(.vertical, first ? 7 : 13)
-    .background { if !first { Box(radius: 18).overlay { Soft(radius: 18).strokeBorder(b.theme.accent.opacity(used ? 0.75 : 0), lineWidth: 1.5) } } }
+    .padding(.horizontal, first ? 8 : 14).padding(.vertical, 7)
     .animation(.easeOut(duration: 0.18), value: b.confirm)
     .accessibilityElement(children: .contain).accessibilityLabel("\(a.title), \(a.detail)")
     .accessibilityAddTraits(chosen && a.ready ? .isSelected : [])
   }
 
   private var chosen: Bool { a.id == b.agent }
-  /// It is chosen, and you are signed in there.
-  private var used: Bool { chosen && a.state == "in" }
 
   @ViewBuilder private var mark: some View {
     if a.busy {

@@ -11,4 +11,5 @@ process.on('message', async ({ n, sound, first, small }: { n: number; sound: Uin
   const from = new DataView(sound.buffer, sound.byteOffset, sound.byteLength), all = Float32Array.from({ length: sound.byteLength >> 1 }, (_, i) => from.getInt16(i * 2, true) / 32768)
   process.send!({ n, ...await ear.then(async e => understand(e, all, await which, first || 'hi')).catch(e => { console.error('ears:', e); return { text: '', foreign: false } }) })
 })
-process.on('disconnect', () => process.exit(0))
+// Nobody needs it any more. An ordinary end would wait for the library, which may be waiting for this program just then, and it would stay behind for ever.
+process.on('disconnect', () => process.kill(process.pid, 'SIGKILL'))

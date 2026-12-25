@@ -7,8 +7,9 @@ export const RATE = 16_000
 export type Said = { level: number } | { hearing: boolean } | { final: string; other?: string }
 
 /** One stretch of speech. `text`: what the quick listener has understood so far, `at`: when that last changed, and `reached`: how far it has listened.
- * `ended`: when its last sound was, and `silence`: for how long it was quiet after it before somebody went on. */
-interface Piece { sound: Float32Array[]; began: number; ended: number; silence: number; era: number; text: string; at: number; reached: number; over: boolean; todo: Float32Array[]; live: Promise<Live | null>; busy: Promise<void> }
+ * `ended`: when its last sound was, and `silence`: for how long it was quiet after it before somebody went on.
+ * `early`: what the slower listener makes of it, begun as soon as you may be done, and up to which sound. */
+interface Piece { early: { upTo: number; read: Promise<string | null> } | null; reading: boolean; sound: Float32Array[]; began: number; ended: number; silence: number; era: number; text: string; at: number; reached: number; over: boolean; todo: Float32Array[]; live: Promise<Live | null>; busy: Promise<void> }
 const some = (t: string) => /[\p{L}\p{N}]/u.test(t), size = (l: Float32Array[]) => l.reduce((n, s) => n + s.length, 0)
 export function join(l: Float32Array[]) { const all = new Float32Array(size(l)); let at = 0; for (const s of l) { all.set(s, at); at += s.length } return all }
 
@@ -69,7 +70,7 @@ export class Listener {
   }
   private begin(): Piece {
     if (this.closed) { this.closed.silence = this.t - this.closed.ended; this.closed = null }
-    const p: Piece = { sound: [], began: this.t, ended: this.t, silence: 0, era: this.era, text: '', at: this.t, reached: this.t, over: false, todo: [], live: this.first.live ? this.first.live().catch(() => null) : Promise.resolve(null), busy: Promise.resolve() }
+    const p: Piece = { early: null, reading: false, sound: [], began: this.t, ended: this.t, silence: 0, era: this.era, text: '', at: this.t, reached: this.t, over: false, todo: [], live: this.first.live ? this.first.live().catch(() => null) : Promise.resolve(null), busy: Promise.resolve() }
     for (const s of this.recent) this.hear(p, s)
     this.recent = []
     return p
@@ -97,6 +98,10 @@ export class Listener {
       const short = this.loudAt - p.began < 1.2, gone = p.era !== this.era
       // In a noisy room there is never silence, so words that stopped changing also count.
       const stuck = (gone || !!p.text) && p.reached - p.at > (gone ? 2 : this.urgent(p.text) ? 0.5 : 2.5)
+      // If you go on after all, that was for nothing, and it reads again at the end. In a long speech it waits for the end.
+      if (this.second && this.late < 3 && quiet > 0.2 && !p.reading && !gone && p.early?.upTo !== this.loudAt && this.t - p.began < 15 && !this.urgent(p.text)) {
+        p.reading = true; p.early = { upTo: this.loudAt, read: this.second.read(join(p.sound), this.names).catch(() => null).finally(() => { p.reading = false }) }
+      }
       if (quiet > (short ? 0.28 : 0.5) || stuck || this.t - p.began > 40) this.close(p)
     }
     if (this.closing || !this.said.a) return
@@ -110,7 +115,7 @@ export class Listener {
     // What it has understood while you spoke is as good as reading everything again, and it is there sooner. Only if it went astray it is read once more.
     const a = p.busy.then(() => p.live).then(l => l?.end() ?? '').catch(() => '').then(async t => (p.era !== this.era || !astray(t) ? t : some(t) ? (await this.first.read(sound, [], 'en')) || t : this.first.read(sound))).catch(() => p.text)
     // The second one may take its time, but you should not have to wait for it.
-    const b = this.second && p.era === this.era && this.late < 3 ? Promise.race([this.second.read(sound, this.names).catch(() => null), new Promise<null>(ok => setTimeout(ok, 1200 + seconds * 300, null))]) : Promise.resolve(null)
+    const b = this.second && p.era === this.era && this.late < 3 ? Promise.race([p.early?.upTo === p.ended ? p.early.read : this.second.read(sound, this.names).catch(() => null), new Promise<null>(ok => setTimeout(ok, 1200 + seconds * 300, null))]) : Promise.resolve(null)
     this.last = Promise.all([a, b, before]).then(([a, b]) => {
       this.closing--
       if (this.ended || p.era !== this.era) return

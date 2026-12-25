@@ -229,7 +229,10 @@ test('"stop" counts at once, and after Stop the rest of the sentence is forgotte
   await play(l, noise(0.6), voice(0.7)); l.forget(); assert.equal(l.unsent, ''); await play(l, voice(0.6), noise(1.5)); assert.equal(finals().length, 1); await play(l, voice(1.2), noise(1.2)); assert.equal(finals()[1].final, 'and one more thing')
 })
 test('of two listeners the careful one counts, and nobody waits for it when it is slow', async () => {
-  const a = listen(reader(['Open the male from Asha.']), reader(['Open the mail from Asha.'], false)); await play(a.l, noise(0.5), voice(1.5), noise(1.2)); assert.deepEqual(a.finals(), [{ final: 'Open the mail from Asha.', other: 'Open the male from Asha.' }])
+  const careful = reader(['Open the mail from Asha.'], false), a = listen(reader(['Open the male from Asha.']), careful); await play(a.l, noise(0.5), voice(1.5), noise(1.2)); assert.deepEqual(a.finals(), [{ final: 'Open the mail from Asha.', other: 'Open the male from Asha.' }])
+  // It begins during the pause, and does not read the same again after it. If you go on, it reads all of it.
+  assert.equal(careful.heard.length, 1)
+  const late = reader(['Open the', 'Open the mail from Asha.'], false), e = listen(reader(['Open the male from Asha.']), late); await play(e.l, noise(0.5), voice(1.4), noise(0.4), voice(1.4), noise(1.2)); assert.equal(e.finals().at(-1)?.final, 'Open the mail from Asha.'); assert.ok(late.heard[1] > 3, 'all of it')
   const b = listen(reader(['Same words.']), reader(['Same words.'], false)); await play(b.l, noise(0.5), voice(1.5), noise(1.2)); assert.deepEqual(b.finals(), [{ final: 'Same words.' }])
   const c = listen(reader(['Open the mail.']), reader(['Too late.'], false, 9000)); await play(c.l, noise(0.5), voice(1), noise(1.5)); await until(() => c.finals().length, 'the quick one', 4000); assert.deepEqual(c.finals(), [{ final: 'Open the mail.' }])
   let again = 0

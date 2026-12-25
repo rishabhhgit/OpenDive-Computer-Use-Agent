@@ -39,22 +39,28 @@ test('an instruction ends with a short pause, but not in the middle of a sentenc
     return (await run(join(dir, 'run'), [file, OPEN, STOP, ...more])).stdout.trim().split('\n')
   }
   const said = (l: string[]) => l.filter(x => x.startsWith('said ')).map(x => x.slice(5))
-  const [two, open, stop, pressed, music] = await Promise.all([
+  // Three at a time: each takes two recognizers.
+  const [two, late, open] = await Promise.all([
     hear('two', 'Open the calculator. [[slnc 1300]] Now make the window bigger.'),
+    hear('late', 'Open the calculator. [[slnc 1300]] Now make the window bigger.', 'Samantha', 'slow'),
     hear('open', 'Open the [[slnc 1100]] calculator app.'),
+  ])
+  const [stop, pressed, music] = await Promise.all([
     hear('stop', 'Stop.'),
-    hear('pressed', 'Open the calculator and then make the window as large as the whole screen. [[slnc 1500]] Show me the calendar.', 'Samantha', 'press'),
+    hear('pressed', 'Open the calculator and then make the window as large as the whole screen. [[slnc 5000]] Show me the calendar.', 'Samantha', 'press'),
     hear('music', 'Stop music.'),
   ])
   if (two.some(l => l.startsWith('failed'))) return t.skip(two.join(' '))
   assert.equal(said(two).length, 2, two.join('\n'))
+  // Nothing that is said while no recognizer is ready may be lost.
+  assert.equal(said(late).length, 2, late.join('\n')); assert.match(said(late)[1], /window bigger/i)
   assert.equal(said(open).length, 1, open.join('\n')); assert.match(said(open)[0], /^open the calculator/i)
   assert.equal(said(stop).length, 1, stop.join('\n')); assert.match(said(stop)[0], /^(stop|स्टॉप)\W*$/i)
   // This begins like a stop but is a task, so nothing may be cut off after the first word.
   assert.equal(said(music).length, 1, music.join('\n')); assert.match(said(music)[0], /music/i)
   // Stop was pressed in the middle of the first sentence, so all of it is forgotten, and only what comes after it counts.
   assert.equal(said(pressed).length, 1, pressed.join('\n')); assert.match(said(pressed)[0], /^show me the calendar/i)
-  for (const l of [two, open, stop]) assert.match(l.at(-1)!, /^hearing [1-9]\d* true$/)
+  for (const l of [two, late, open, stop]) assert.match(l.at(-1)!, /^hearing [1-9]\d* true$/)
   if (hindi) assert.match(said(await hear('hindi', 'सफ़ारी खोलो और दिल्ली का मौसम दिखाओ', hindi)).join(), /दिल्ली|delhi/i)
 })
 

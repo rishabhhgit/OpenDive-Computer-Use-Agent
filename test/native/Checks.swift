@@ -27,7 +27,7 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
 
 @main struct Checks {
   static func main() async {
-    if CommandLine.arguments.count > 1 { return await ears(CommandLine.arguments[1], open: CommandLine.arguments[2], stop: CommandLine.arguments[3], press: CommandLine.arguments.contains("press")) }
+    if CommandLine.arguments.count > 1 { return await ears(CommandLine.arguments[1], open: CommandLine.arguments[2], stop: CommandLine.arguments[3], press: CommandLine.arguments.contains("press"), slow: CommandLine.arguments.contains("slow")) }
     async let a: Void = typing(); async let b: Void = mouse(); async let c: Void = drawing(); async let d: Void = long()
     await panel(); await windows()
     _ = await (a, b, c, d)
@@ -243,7 +243,8 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     for s in [Speed.deliberate, .balanced, .fast] { let (h, r) = make(s), t = String(repeating: "ab cd ", count: 833), t0 = uptime(); let e = await fails { try await h.type(t, "n") }; check(e == "" && r.typed == t && uptime() - t0 < 25, "types 5000 characters without making you wait minutes, \(s.rawValue)") }
   }
   /// Prints each instruction it understands in a recording. `press`: Stop is pressed as soon as it understands the first words.
-  @MainActor static func ears(_ file: String, open: String, stop: String, press: Bool) async {
+  /// `slow`: a new recognizer is ready only after the next instruction is over.
+  @MainActor static func ears(_ file: String, open: String, stop: String, press: Bool, slow: Bool) async {
     var heard = 0, v: Voice!
     v = Voice { h in
       switch h {
@@ -253,6 +254,7 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
       default: break
       }
     }
+    if slow { v.delay = 6 }
     v.unfinished = { $0.range(of: open, options: [.regularExpression, .caseInsensitive]) != nil }
     v.urgent = { $0.range(of: stop, options: [.regularExpression, .caseInsensitive]) != nil }
     await v.start(file: URL(fileURLWithPath: file))

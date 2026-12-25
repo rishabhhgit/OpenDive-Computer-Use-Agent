@@ -17,10 +17,10 @@ async function until<T>(f: () => T | Promise<T>, what: string, ms = 15_000): Pro
 /** Runs a program and waits for it, but never for long. PowerShell 7 leaves a list of modules that the older one stumbles over. */
 function go(file: string, ...args: string[]) { const r = spawnSync(file, args, { encoding: 'utf8', timeout: 20_000, env: { ...process.env, PSModulePath: undefined } }); if (r.error) throw new Error(`${args.join(' ').slice(0, 90)}: ${r.error.message}`); return (r.stdout ?? '').trim() }
 const ask = (what: string) => go('powershell', '-NoProfile', '-NonInteractive', '-Command', what)
-/** The running parts of the app that is tested: their name, their own memory in MB, and their number. */
+/** The running parts of the app that is tested, and the program of the made-up AI: their name, their own memory in MB, and their number. */
 function parts() {
-  const all = ask("([wmisearcher]\"SELECT ProcessId, CommandLine, PrivatePageCount FROM Win32_Process WHERE Name='OpenDive.exe' OR Name='opendive-hands.exe'\").Get() | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, [math]::Round($_.PrivatePageCount / 1MB), $_.CommandLine }").split(/\r?\n/).filter(Boolean)
-  return all.map(l => { const [pid, mb, ...rest] = l.split(' '), c = rest.join(' '); return { pid: Number(pid), mb: Number(mb), name: /opendive-hands/.test(c) ? 'hands' : /engine/.test(c) && !/--type/.test(c) ? 'engine' : /sub-type=(?:\w+\.)*(\w+)/.exec(c)?.[1] ?? /--type=([\w-]+)/.exec(c)?.[1] ?? 'app' } })
+  const all = ask("([wmisearcher]\"SELECT ProcessId, CommandLine, PrivatePageCount FROM Win32_Process WHERE Name='OpenDive.exe' OR Name='opendive-hands.exe' OR (Name='node.exe' AND CommandLine LIKE '%test_bin%')\").Get() | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, [math]::Round($_.PrivatePageCount / 1MB), $_.CommandLine }").split(/\r?\n/).filter(Boolean)
+  return all.map(l => { const [pid, mb, ...rest] = l.split(' '), c = rest.join(' '); return { pid: Number(pid), mb: Number(mb), name: /test.bin/.test(c) ? 'the AI' : /opendive-hands/.test(c) ? 'hands' : /engine/.test(c) && !/--type/.test(c) ? 'engine' : /sub-type=(?:\w+\.)*(\w+)/.exec(c)?.[1] ?? /--type=([\w-]+)/.exec(c)?.[1] ?? 'app' } })
 }
 const names = (l: { name: string; mb: number }[]) => l.map(p => `${p.name} ${p.mb}`).join(', ')
 
@@ -67,7 +67,8 @@ before(async () => {
 }, { timeout: 90_000 })
 after(async () => {
   if (only.skip) return
-  // Ended the hard way, as after a crash. None of its parts may stay.
+  // Ended the hard way and in the middle of a task, as in a crash. None of its parts may stay, and not the program of the AI either.
+  await bar?.run(() => (window as any).opendive.send('typed', 'HANG')); await until(() => parts().some(p => p.name === 'the AI'), 'the AI', 8000).catch(e => { console.log(String(e)) })
   app.kill(); hands.stop(); let left = parts()
   for (const end = Date.now() + 12_000; left.length && Date.now() < end; left = parts()) await sleep(700)
   if (left.length) { console.log('still running after the end of the app:', names(left)); for (const p of left) try { process.kill(p.pid) } catch { /* it has ended meanwhile */ } }
@@ -80,7 +81,8 @@ test('the logo comes out at the top of the screen', only, async () => {
   assert.deepEqual(bar.errors, []); assert.deepEqual(desk.errors, [])
 })
 test('clicks beside it go to the app behind, and clicks on it do not', only, async () => {
-  const words = await bar.spot('.words'), under = await hands.call<any>('target', { x: words.x, y: words.y + 400 }); assert.notEqual(under.bundle, 'opendive', 'the sheet of glass lets clicks through')
+  // With the pointer on the logo or its bar, the sheet has to take clicks. So it goes somewhere else first.
+  const words = await bar.spot('.words'); go(PAD, 'to', String(words.x), String(words.y + 500)); await sleep(400); const under = await hands.call<any>('target', { x: words.x, y: words.y + 400 }); assert.notEqual(under.bundle, 'opendive', 'the sheet of glass lets clicks through')
   await click(words); await until(() => bar.run(() => !!document.querySelector('textarea')), 'the field after a click on the words'); await sleep(500); type('hello from windows'); await sleep(200); await shot('app-2-typing')
   assert.equal(await bar.run(() => document.querySelector('textarea')?.value), 'hello from windows')
 })
@@ -99,7 +101,7 @@ test('it can be taken and moved, smoothly', only, async () => {
 test('the window opens, moves, scrolls and closes', only, async () => {
   await bar.run(() => (window as any).opendive.send('page', 'home')); await sleep(1500); await shot('app-5-window')
   for (const [i, tab] of ['Accounts', 'Pet and look', 'Settings'].entries()) { await click(await desk.spot(`.tabs button[title="${tab}"]`)); await sleep(900); await shot(`app-6-${i + 1}-${tab.toLowerCase().replaceAll(' ', '-')}`) }
-  assert.match(await desk.text(), /Reads aloud/)
+  assert.match(await desk.text(), /Brings it from any app/)
   const down = await desk.run(() => { const p = document.querySelector('.page:not(.gone)')!; p.scrollTop = 9999; return p.scrollTop }); assert.ok(down > 0, 'it scrolls')
   await click(await desk.spot('button[title="Close the window"]')); await sleep(400); assert.equal((await hands.call<any>('target')).bundle === 'opendive', false)
 })

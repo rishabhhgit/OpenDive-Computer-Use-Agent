@@ -161,7 +161,6 @@ function settings(): Kid {
       row('Mouse', 'How fast it moves the pointer', segments('Mouse speed', [['deliberate', 'Calm'], ['balanced', 'Balanced'], ['fast', 'Fast']], b.speed, v => act('speed', v))), line(),
       row('Access', b.access === 'full' ? 'It does what you say, in any app' : b.access === 'screen' ? LIMITED : 'It does nothing on this PC', segments('Access', [['full', 'Complete'], ['screen', 'Limited'], ['none', 'Off']], b.access, v => act('access', v))), line(),
       ...(b.speech.twice === 'slow' ? [] : [row('Listens twice', twice(), segments('Listens twice', [['yes', 'On'], ['no', 'Off']], b.speech.twice === 'off' ? 'no' : 'yes', v => act('twice', v))), line()]),
-      row('Reads aloud', 'Answers to what you said, in your language', segments('Reads aloud', [['yes', 'When I speak'], ['no', 'Never']], b.aloud ? 'yes' : 'no', v => act('aloud', v))), line(),
       row('Shortcut', 'Brings it from any app', segments('Shortcut', ['ctrl+space', 'ctrl+alt+space', 'ctrl+shift+space', 'ctrl+shift+k'].map(k => [k, pretty(k)]), b.shortcut, v => act('shortcut', v), 'two')), line(),
       row(`Version ${b.version}`, version, busy ? h('span', { style: { 'margin-right': '6px', display: 'flex' } }, ring(16)) : out ? pill('Download', () => act('update', 'get'), 'strong', true) : pill(u.state === 'error' ? 'Try again' : 'Check for Updates', () => act('update', 'check'), 'soft', true))),
     b.notice && h('div', { key: 'notice', class: 'aside' }, note(b.notice, true, 13)),

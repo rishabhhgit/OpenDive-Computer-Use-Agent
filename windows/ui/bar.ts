@@ -8,7 +8,6 @@ import { Life, species } from './pet.ts'
 import { Diver, party, Perch } from './petviews.ts'
 import { calm, Logo, Spirit } from './spirit.ts'
 import * as mic from './mic.ts'
-import { speak } from './voice.ts'
 
 // The floating part: OpenDive itself, and under it a small bar of glass that says in one line what is going on. That is all there is until there is
 // something to say. Then a card opens at the bar. This page covers the whole screen and is empty everywhere else, where clicks go to the app behind.
@@ -119,10 +118,9 @@ function inner(): Kid[] {
     }
     case 'answer': {
       const copy = copier(b.reply, t => act('copy', t), render), short = b.reply.length < 150 && !b.reply.includes('\n')
-      const quiet = b.aloud && b.speaking && icon('quiet', 'Stop reading', () => act('hush'), 24, { key: 'hush' })
       // One or two lines need no line of their own for the buttons.
-      return [...(short ? [top('Close', dismiss, h('div', { style: { padding: '2px 0', 'min-width': 0 } }, blocks(b.reply)), h('span', { style: { display: 'flex' } }, quiet, copy)), h('div', { style: { height: '14px' } })]
-        : [top('Close', dismiss, h('div', { class: 'title' }, ...(working(b) ? [ring(13), 'Writing'] : [sign('check', 13, 3.2), 'Done'])), h('span', { style: { display: 'flex' } }, quiet, copy)), answer(b.reply, room - 40)]),
+      return [...(short ? [top('Close', dismiss, h('div', { style: { padding: '2px 0', 'min-width': 0 } }, blocks(b.reply)), copy), h('div', { style: { height: '14px' } })]
+        : [top('Close', dismiss, h('div', { class: 'title' }, ...(working(b) ? [ring(13), 'Writing'] : [sign('check', 13, 3.2), 'Done'])), copy), answer(b.reply, room - 40)]),
       b.notice && h('div', { style: { padding: '0 18px 14px' } }, note(b.notice, b.status === 'error', 13))]
     }
     case 'notice': return [top('Close', dismiss, h('div', { style: { 'padding-top': '3px', 'min-width': 0 } }, note(b.notice, b.status === 'error' || phase(b) === 'stuck'))), h('div', { style: { height: '14px' } })]
@@ -297,7 +295,6 @@ bridge.on(m => {
   if (play === 'swim') swim(x, y)
   if (ONLY_INK) return
   if (play === 'tink') tink()
-  if (play === 'speak') speak(m.text ?? '')
 })
 /** A quiet sound before something that is hard to undo. */
 function tink() {

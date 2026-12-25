@@ -23,8 +23,8 @@ export function recites(text: string, names: string[]) {
 /** Nemotron knows dozens of languages. Sometimes it understands nothing, or takes the beginning for a language that nobody spoke, and its letters show that. In our recordings it was English every time, and never Hindi. */
 export const astray = (text: string) => !/[\p{L}\p{N}]/u.test(text) || /\p{L}/u.test(text.normalize('NFC').replace(/[A-Za-zéèêçñï\u0900-\u097f]/g, ''))
 /** Reads speech on this computer, with the graphics card if there is one, and otherwise with the processor. It finds out by itself whether it hears Hindi, English or both.
- * `library`: where the library is. `language`: Nemotron has to be told "auto", and Qwen nothing. */
-export async function open(path: string, { library = 'transcribe-cpp', language = 'auto' as string | undefined } = {}): Promise<Ear & { device: string; close(): void }> {
+ * `library`: where the library is. `language`: Nemotron has to be told "auto", and Qwen nothing, which is ''. */
+export async function open(path: string, { library = 'transcribe-cpp', language = 'auto' } = {}): Promise<Ear & { device: string; close(): void }> {
   const { initialize, TranscribeModel } = (await import(library)) as Library
   await initialize()
   const model = await TranscribeModel.load(path, { backend: 'auto' }), session = model.createSession(), how = language ? { language } : {}

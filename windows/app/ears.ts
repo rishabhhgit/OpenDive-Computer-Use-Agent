@@ -15,10 +15,10 @@ const LIBRARY = pathToFileURL(join(app.isPackaged ? join(process.resourcesPath, 
 /** Looks after everything that listening needs: the model, which is fetched once, the process that reads what you say, and the microphone, which is in the page. */
 export class Ears {
   private dir: string; private log: string; private limited: () => Promise<boolean>; private tell: (m: FromApp) => void; private heard: (h: Heard) => void; private state: (s: Partial<Board['speech']>) => void
-  private child: UtilityProcess | null = null; private on = false; private ready = false; private plain: boolean; private mark: string; private loading: Promise<void> | null = null; private words: ToEars | null = null; private fails = 0; private rest: NodeJS.Timeout | undefined
+  private child: UtilityProcess | null = null; private on = false; private ready = false; private plain: boolean; private mark: string; private never: string; private loading: Promise<void> | null = null; private words: ToEars | null = null; private fails = 0; private rest: NodeJS.Timeout | undefined
   /** What is being said and has not been passed on. */
   private now = { talking: false, unsent: '' }
-  constructor(data: string, twice: boolean, tell: (m: FromApp) => void, heard: (h: Heard) => void, state: (s: Partial<Board['speech']>) => void, limited: () => Promise<boolean>) { this.limited = limited; this.want = twice; this.dir = join(data, 'models'); this.mark = join(data, 'models', 'without-graphics-card.txt'); this.plain = existsSync(this.mark); this.log = join(data, 'ears.log'); this.tell = tell; this.heard = heard; this.state = state }
+  constructor(data: string, twice: boolean, tell: (m: FromApp) => void, heard: (h: Heard) => void, state: (s: Partial<Board['speech']>) => void, limited: () => Promise<boolean>) { this.limited = limited; this.want = twice; this.dir = join(data, 'models'); this.mark = join(data, 'models', 'without-graphics-card.txt'); this.never = join(data, 'models', 'without-second-listener.txt'); this.slow = existsSync(this.never); this.plain = existsSync(this.mark); this.log = join(data, 'ears.log'); this.tell = tell; this.heard = heard; this.state = state }
   /** At the start: whether everything is there. Then it gets ready at once, so that your first word is not lost. */
   begin() { const there = have(this.dir, NEMOTRON); this.state({ ready: there, loading: null, problem: '' }); if (there) this.wake() }
 
@@ -45,14 +45,16 @@ export class Ears {
   private received(m: FromEars) {
     if ('ready' in m) { this.ready = true; this.fails = 0; this.pace = m.pace; void this.again(); if (!this.on) this.later() }
     if ('failed' in m) { this.ready = true; this.fails = 9; this.child?.kill(); if (this.on) { this.stop(); this.heard({ failed: `The speech model could not be started: ${m.failed}` }) } return }
-    if ('second' in m) { this.slow = !m.second; if (this.slow) rmSync(path(this.dir, QWEN), { force: true }); this.show(); return }
+    if ('second' in m) { if (!m.second) this.tooSlow(); return this.show() }
     if ('unsent' in m) this.now = m
     if (!this.on) return
     if ('level' in m || 'hearing' in m || 'final' in m) this.heard(m)
   }
   /** A second, slower model that seldom mishears a name. It comes by itself, but only on a PC that is quick and has room for it: its download is twice as large. */
-  private pace = 9; private slow = false; private want: boolean; private second: AbortController | null = null
+  private pace = 9; private slow: boolean; private want: boolean; private second: AbortController | null = null
   private get able() { return !this.slow && this.pace < 0.46 && totalmem() > 11e9 }
+  /** It goes again, and is not loaded a second time. */
+  private tooSlow() { this.slow = true; rmSync(path(this.dir, QWEN), { force: true }); try { writeFileSync(this.never, 'The second listener was too slow on this PC, so it was removed. Delete this file to try it again.\n') } catch { /* then it finds out again the next time */ } }
   private async again(asked = false) {
     if (!this.want || !this.able) return this.show()
     if (have(this.dir, QWEN)) { this.show(); return this.send({ second: path(this.dir, QWEN) }) }

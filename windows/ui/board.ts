@@ -54,8 +54,6 @@ export interface Board {
   hearing: boolean
   /** True for a moment after an instruction was understood. */
   heard: boolean
-  /** It reads its answer to you. */
-  speaking: boolean
   /** The bar is open for you to write in. */
   writing: boolean
 
@@ -82,8 +80,6 @@ export interface Board {
   /** What was pressed for an account and still needs a yes, for example "gemini signin". */
   confirm: string
   agent: string; model: string; speed: string; access: string; shortcut: string; instructions: string
-  /** It reads answers aloud when you spoke. */
-  aloud: boolean
   /** How far the download of the speech model is, from 0 to 1. Null: nothing is loading. */
   speech: { ready: boolean; loading: number | null; problem: string; /** The second listener: off, waiting, loading (`part` of it), on, or slow (not on this PC). */ twice: string; part: number }
   shapes: Shape[]
@@ -92,9 +88,9 @@ export interface Board {
 }
 export const fresh = (): Board => ({
   connected: false, stuck: false, status: 'idle', doing: '', reply: '', notice: '', you: false, ask: null, review: null,
-  mic: false, hearing: false, heard: false, speaking: false, writing: false, up: false, seen: true, over: false, moved: false,
+  mic: false, hearing: false, heard: false, writing: false, up: false, seen: true, over: false, moved: false,
   screen: true, control: true, micAllowed: true, me: { ...PERSONAL }, asleep: false, page: 'home', deskSeen: false, deskKey: false, log: [],
-  accounts: [], confirm: '', agent: 'claude', model: 'fast', speed: 'balanced', access: 'none', shortcut: 'ctrl+space', instructions: '', aloud: true, speech: { ready: true, loading: null, problem: '', twice: 'waiting', part: 0 }, shapes: [], version: '1.0.0', update: { state: 'off', version: '', text: '' },
+  accounts: [], confirm: '', agent: 'claude', model: 'fast', speed: 'balanced', access: 'none', shortcut: 'ctrl+space', instructions: '', speech: { ready: true, loading: null, problem: '', twice: 'waiting', part: 0 }, shapes: [], version: '1.0.0', update: { state: 'off', version: '', text: '' },
 })
 
 export const ready = (a: Account) => ['checking', 'unknown', 'in'].includes(a.state)
@@ -135,8 +131,8 @@ export function spirit(b: Board): Mood {
     case 'stuck': return 'sad'
     case 'asking': return 'waiting'
     case 'working': return b.you ? 'waiting' : 'working'
-    case 'listening': return b.speaking ? 'speaking' : 'listening'
-    default: return b.speaking ? 'speaking' : b.status === 'error' ? 'sad' : b.asleep ? 'asleep' : 'rest'
+    case 'listening': return 'listening'
+    default: return b.status === 'error' ? 'sad' : b.asleep ? 'asleep' : 'rest'
   }
 }
 /** Stands in the empty text field. */

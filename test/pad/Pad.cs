@@ -32,9 +32,10 @@ static class Pad {
   static void Letter(char c) { if (c == '\n') { Send(1, 0x0D, 0, 0); Send(1, 0x0D, 0, 2); return; } foreach (var up in new[] { 0, 2 }) { var wide = IntPtr.Size == 8; var d = new byte[wide ? 40 : 28]; var at = wide ? 8 : 4; BitConverter.GetBytes(1).CopyTo(d, 0); BitConverter.GetBytes((ushort)c).CopyTo(d, at + 2); BitConverter.GetBytes(4 | up).CopyTo(d, at + 4); SendInput(1, d, d.Length); } }
 
   [STAThread] static void Main(string[] args) {
-    // A person at the mouse and keyboard: at x y (go there and click), drag x y x y, write text, shortcut.
+    // A person at the mouse and keyboard: to x y (go there), at x y (go there and click), drag x y x y, write text, shortcut.
     int N(int i) => int.Parse(args[i]);
     switch (args.Length > 0 ? args[0] : "") {
+      case "to": Go(N(1), N(2)); return;
       case "at": Go(N(1), N(2)); Thread.Sleep(80); Send(0, 0, 0, 2); Thread.Sleep(30); Send(0, 0, 0, 4); return;
       case "drag": Go(N(1), N(2)); Thread.Sleep(80); Send(0, 0, 0, 2); Thread.Sleep(40); Go(N(3), N(4), 60); Thread.Sleep(40); Send(0, 0, 0, 4); return;
       case "write": foreach (var c in args[1]) { Letter(c); Thread.Sleep(12); } return;

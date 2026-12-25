@@ -20,7 +20,7 @@ async function add(file: string) {
   wanted = file
   try {
     await ear
-    const e = await open(file, { library, language: undefined }), long = await pace(e)
+    const e = await open(file, { library, language: '' }), long = await pace(e)
     if (wanted !== file || long > 2.2) { e.close(); if (wanted === file) tell({ second: false }); return }
     second = e; if (listener) listener.second = e
     tell({ second: true })

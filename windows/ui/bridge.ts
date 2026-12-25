@@ -6,7 +6,7 @@ export type FromApp =
   /** The part of the screen this page covers, and in it the free area without the taskbar. */
   | { place: { work: [x: number, y: number, w: number, h: number]; spot: [number, number] | null; /** The agent works on this screen, so it is drawn on here. */ ink: boolean } }
   | { pointer: [number, number] | null }
-  | { play: string; x?: number; y?: number; level?: number; text?: string }
+  | { play: string; x?: number; y?: number; level?: number }
   /** To the part of the page that listens. */
   | { ears: 'start' | 'stop' }
 export interface Bridge {

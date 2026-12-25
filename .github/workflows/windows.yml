@@ -52,6 +52,13 @@ jobs:
         run: |
           node -e "import('./engine/ears/fetch.ts').then(m => m.fetchFile('speech', m.NEMOTRON, () => {})).then(() => process.exit(0))"
           node test/windows.ears.ts
+      - name: The second speech model, for quick PCs
+        if: github.event_name == 'workflow_dispatch'
+        env: { OPENDIVE_MODELS: '${{ github.workspace }}/speech' }
+        run: |
+          node -e "import('./engine/ears/fetch.ts').then(m => m.fetchFile('speech', m.QWEN, () => {})).then(() => process.exit(0))"
+          node test/windows.ears.ts
+          Remove-Item speech/Qwen*
       - name: Install it, like somebody who has downloaded it
         run: |
           Start-Process windows/dist/out/OpenDive-Setup.exe -ArgumentList /S -Wait

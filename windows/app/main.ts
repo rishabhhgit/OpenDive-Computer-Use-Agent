@@ -126,7 +126,7 @@ async function start() {
       away: leave, small: () => desk.minimize(), close() { if (!desk.isVisible()) return; leave(); panel.windowClosed() },
       carry(way) { if (way === 'start') { const [x, y] = desk.getPosition(); from = [x, y]; size = desk.getSize() as [number, number]; return } if (Array.isArray(way)) desk.setBounds({ x: Math.round(from[0] + way[0]), y: Math.round(from[1] + way[1]), width: size[0], height: size[1] }) },
     },
-    ears, voice: t => tell({ play: 'speak', text: t }),
+    ears,
     page(x, y) { const k = scale(); return { x: x / k, y: y / k } },
     mic: () => (WIN || process.platform === 'darwin') && !test('OPENDIVE_TEST') ? systemPreferences.getMediaAccessStatus('microphone') === 'granted' : true,
     open(what, url = '') { if (what === 'mic') void shell.openExternal('ms-settings:privacy-microphone'); else if (what === 'update') void shell.openExternal(DOWNLOAD); else if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url) },
@@ -141,7 +141,6 @@ async function start() {
     if (what === 'here') { const b = BrowserWindow.fromWebContents(e.sender); b?.webContents.send('tell', { board: panel.b }); if (b === bar) { place(); if (panel.b.up) bar.showInactive() } return }
     if (what === 'solid') { solid = value === true; return take() }
     if (what === 'tray') return faces(value)
-    if (what === 'speaking') return panel.speaking(value === true)
     if (what === 'heard') return ears.from(value)
     panel.pressed(what, value)
   })

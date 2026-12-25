@@ -1,7 +1,6 @@
 import { card, fresh, missing, PERSONAL, phase, question, working, type Account, type Board, type Page, type Personal, type Shape } from '../ui/board.ts'
 import type { FromApp } from '../ui/bridge.ts'
 import { SPECIES, EXTRAS } from '../ui/pets.ts'
-import { echoes, plain } from '../ui/words.ts'
 import { Failure } from './link.ts'
 
 type Json = Record<string, any>
@@ -21,8 +20,6 @@ export interface World {
   bar: { show(on: boolean): void; keys(on: boolean): void; focused(): boolean; through(on: boolean): void; hidden(on: boolean): void; home(): void; spot(at: [number, number]): void }
   desk: { visible(): boolean; using(): boolean; show(): boolean; away(): void; close(): void; small(): void; carry(way: 'start' | [number, number]): void }
   ears: { start(): void; stop(): void; forget(): void; unsent(): string; talking(): boolean; listenFor(words: { stop: string; no: string; open: string }): void; review(on: boolean): void; load(): void; names(names: string[]): void; twice(on: boolean): void }
-  /** Reads a text aloud, or is quiet. */
-  voice(text: string): void
   /** Points on the page for a point on the screen, as the hands count. */
   page(x: number, y: number): { x: number; y: number }
   mic(): boolean
@@ -37,7 +34,7 @@ export interface World {
   quit(): void
 }
 /** What the app remembers by itself. */
-export interface Prefs { me: Personal; talks: boolean; aloud: boolean; twice: boolean; setup: boolean; spot: [number, number] | null; screen: number | null; window: [number, number, number, number] | null }
+export interface Prefs { me: Personal; talks: boolean; twice: boolean; setup: boolean; spot: [number, number] | null; screen: number | null; window: [number, number, number, number] | null }
 const text = (v: unknown, n = 24) => (typeof v === 'string' ? v.slice(0, n) : '')
 /** Anything missing or unknown is replaced, so an old or damaged setting never does harm. */
 export function personal(o: any): Personal {
@@ -49,7 +46,7 @@ export function personal(o: any): Personal {
 }
 export function prefs(o: any): Prefs {
   const d = o ?? {}, list = (v: unknown, n: number) => (Array.isArray(v) && v.length === n && v.every(x => Number.isFinite(x)) ? v : null)
-  return { me: personal(d.me), talks: d.talks === true, aloud: d.aloud !== false, twice: d.twice !== false, setup: d.setup === true, spot: list(d.spot, 2) as Prefs['spot'], screen: Number.isFinite(d.screen) ? d.screen : null, window: list(d.window, 4) as Prefs['window'] }
+  return { me: personal(d.me), talks: d.talks === true, twice: d.twice !== false, setup: d.setup === true, spot: list(d.spot, 2) as Prefs['spot'], screen: Number.isFinite(d.screen) ? d.screen : null, window: list(d.window, 4) as Prefs['window'] }
 }
 
 /** What the agent needs the screen for. Before any of it the window gets out of the way. */
@@ -66,12 +63,12 @@ export class Panel {
   private words: Record<string, RegExp> = {}; private shapes = 0
   private reviewing: ((ok: boolean) => void) | null = null; private run = 0; private got: NodeJS.Timeout | undefined
   /** You called the task off, it did something on the screen, and you had spoken: this decides how it ends. */
-  private calledOff = false; private acted = false; private spoke = false
+  private calledOff = false; private acted = false
   private draft = false; private greeted = false; private clock: NodeJS.Timeout
 
   constructor(w: World, p: Prefs, version = '1.0.0') {
     this.w = w; this.p = p
-    this.b = { ...fresh(), me: p.me, aloud: p.aloud, moved: !!p.spot, micAllowed: w.mic(), version }
+    this.b = { ...fresh(), me: p.me, moved: !!p.spot, micAllowed: w.mic(), version }
     this.clock = setInterval(() => this.second(), 1000)
   }
   close() { clearInterval(this.clock); clearTimeout(this.got) }
@@ -95,7 +92,7 @@ export class Panel {
   remember(window: Prefs['window'], on = this.p.screen) { this.keep({ window, screen: on, ...(on !== this.p.screen ? { spot: null } : {}) }) }
   /** The hands have been started, or started again. They know nothing yet. */
   handsReady() { const { hands } = this.w; if (this.secrets) hands.send({ op: 'secrets', secrets: this.secrets }); hands.send({ op: 'speed', speed: this.b.speed }); if (!this.halted) hands.send({ op: 'resume' }) }
-  private secrets = ''; private reading = ''
+  private secrets = ''
   private say(notice: string) { this.noticeAt = uptime(); this.set({ notice }) }
   private stir() { this.stirred = uptime(); if (this.b.asleep) this.set({ asleep: false }) }
 
@@ -231,7 +228,7 @@ export class Panel {
     this.set(c)
     if (typeof o.notice === 'string') this.say(o.notice)
     this.stir()
-    if (working(this.b) && !was) { this.set({ notice: '' }); this.calledOff = this.acted = false; this.w.voice('') }
+    if (working(this.b) && !was) { this.set({ notice: '' }); this.calledOff = this.acted = false }
     if (was && !working(this.b)) { this.doneAt = uptime(); if (!this.b.up && (this.b.reply || this.b.notice)) this.show(); this.finished(); this.over() }
     return {}
   }
@@ -268,10 +265,9 @@ export class Panel {
     if ('failed' in h) { this.set({ mic: false, hearing: false }); this.say(h.failed) }
     if ('final' in h) {
       const t = h.final
-      // While it only reads to you, "stop" means the reading.
-      if (this.hits('stop', t)) { const reads = this.b.speaking; this.w.voice(''); return reads && !working(this.b) ? undefined : this.stopNow(t) }
-      if (this.hits('noise', t) || (this.b.speaking && echoes(t, this.reading)) || this.decided(t)) return
-      this.w.voice(''); this.understood(); this.spoke = true; this.note('', true); this.event('said', { text: t, ...(h.other ? { other: h.other } : {}) })
+      if (this.hits('stop', t)) return this.stopNow(t)
+      if (this.hits('noise', t) || this.decided(t)) return
+      this.understood(); this.note('', true); this.event('said', { text: t, ...(h.other ? { other: h.other } : {}) })
     }
   }
   /** "Got it" for a moment. This is all you see of what you said. */
@@ -292,18 +288,15 @@ export class Panel {
     this.w.ears.stop()
     if (keep && unsent) this.heard({ final: unsent })
   }
-  /** It takes part in how it went, and reads the answer to you if you had asked aloud. */
+  /** It takes part in how it went. */
   private finished() {
-    const { b } = this, aloud = this.spoke && b.aloud
+    const { b } = this
     if (this.calledOff) return
     if (b.status === 'error') return this.w.pages({ play: 'shake' })
-    if (aloud && b.reply.trim()) { this.reading = plain(b.reply); this.w.voice(b.reply) }
     // A question is not the end of the job.
     if (b.reply.trim().endsWith('?')) return this.w.pages({ play: 'look' })
-    this.spoke = false
     this.w.pages({ play: 'cheer' }); if (this.acted) this.w.pages({ play: 'party' })
   }
-  speaking(on: boolean) { this.set({ speaking: on }) }
 
   // ---------- what you asked for ----------
   /** Writes down that you asked for something. What you say is never written down, only that you said it. */
@@ -321,7 +314,7 @@ export class Panel {
   // ---------- what you press ----------
   private stopNow(t = '') {
     // Hands stop here at once; the agent itself is stopped by the engine a moment later.
-    this.halt(); this.endReview(false); this.stops++; this.calledOff = true; this.w.voice('')
+    this.halt(); this.endReview(false); this.stops++; this.calledOff = true
     // Words after a spoken stop are new. After a press, what you were saying is what you did not want.
     if (!t) this.w.ears.forget()
     this.event('stop', { text: t, n: this.stops })
@@ -338,13 +331,13 @@ export class Panel {
       case 'stop': return this.stopNow()
       case 'again': if (b.stuck) this.begin(); return
       // Nothing goes ahead that you can no longer see.
-      case 'hide': this.set({ confirm: '' }); this.endReview(false); this.listen(false, false); w.voice(''); return this.hide()
+      case 'hide': this.set({ confirm: '' }); this.endReview(false); this.listen(false, false); return this.hide()
       case 'home': this.keep({ spot: null, screen: null }); this.set({ moved: false }); w.bar.home(); return w.pages({ play: 'rise' })
       case 'spot': if (Array.isArray(value)) { this.keep({ spot: value as [number, number] }); this.set({ moved: true }); w.bar.spot(value as [number, number]) } return
       case 'draft': this.draft = !!v.trim(); this.keyAt = uptime(); return
       case 'over': this.set({ over: value === true }); return
       case 'typed':
-        this.draft = false; this.set({ writing: false }); this.giveKeys(); this.spoke = false
+        this.draft = false; this.set({ writing: false }); this.giveKeys()
         if (this.hits('stop', v)) return this.stopNow(v)
         if (!this.decided(v)) { this.note(v, false); this.event('typed', { text: v }) }
         return
@@ -369,9 +362,7 @@ export class Panel {
       case 'clear': return this.set({ shapes: [] })
       case 'wipe': return this.set({ shapes: b.shapes.filter(s => s.id !== value) })
       // What was drawn belongs to the answer.
-      case 'dismiss': w.voice(''); return this.set({ reply: '', notice: '', shapes: [], ...(b.status === 'error' ? { status: 'idle' } : {}) })
-      case 'hush': return w.voice('')
-      case 'aloud': this.keep({ aloud: v === 'yes' }); if (v !== 'yes') w.voice(''); return this.set({ aloud: v === 'yes' })
+      case 'dismiss': return this.set({ reply: '', notice: '', shapes: [], ...(b.status === 'error' ? { status: 'idle' } : {}) })
       case 'speed': this.set({ speed: v }); w.hands.send({ op: 'speed', speed: v }); return this.event('prefs', { speed: v })
       case 'model': case 'agent': this.set({ [what]: v }); return this.event('prefs', { [what]: v })
       case 'access': {
@@ -428,7 +419,7 @@ export class Panel {
   /** Esc anywhere. Twice within a second stops everything. */
   escape() { this.endReview(false); const now = uptime(); if (now - this.lastEsc < 1) { this.lastEsc = -10; this.stopNow() } else this.lastEsc = now }
   /** On a locked or sleeping PC nobody is there: it does not listen, and it types nothing into the lock screen. */
-  locked(on: boolean) { this.set({ seen: !on }); if (on) { this.listen(false, false); this.w.voice(''); if (working(this.b)) this.stopNow() } }
+  locked(on: boolean) { this.set({ seen: !on }); if (on) { this.listen(false, false); if (working(this.b)) this.stopNow() } }
   /** `asked`: you pressed the button, so you are told how it went. */
   async lookForUpdate(asked: boolean) {
     if (this.b.update.state === 'checking') return
@@ -445,7 +436,7 @@ export class Panel {
     if (!b.asleep && phase(b) === 'idle' && now - Math.max(this.stirred, this.keyAt) > 75) this.set({ asleep: true })
     if (b.connected && b.status !== 'error' && b.notice && now - this.noticeAt > 8) this.set({ notice: '' })
     // An answer goes away once you had time to read it and are doing something else.
-    if (b.reply && !working(b) && !b.over && !b.speaking && b.status === 'idle' && now - this.doneAt > Math.max(20, b.reply.length / 12) && this.userAt > this.doneAt + 5) this.set({ reply: '' })
+    if (b.reply && !working(b) && !b.over && b.status === 'idle' && now - this.doneAt > Math.max(20, b.reply.length / 12) && this.userAt > this.doneAt + 5) this.set({ reply: '' })
     if (b.deskSeen || !b.micAllowed) this.allowed()
   }
   /** At the start, and once it is known whether you are signed in: the page with what is missing. */

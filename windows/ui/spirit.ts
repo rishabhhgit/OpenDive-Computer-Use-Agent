@@ -31,7 +31,7 @@ export class Spring {
   pull(goal: number, dt: number, stiff: number, damp: number) { this.speed += ((goal - this.at) * stiff - this.speed * damp) * dt; this.at += this.speed * dt }
   rests(goal: number) { return Math.abs(goal - this.at) < 0.004 && Math.abs(this.speed) < 0.03 }
 }
-export type Mood = 'rest' | 'asleep' | 'listening' | 'working' | 'waiting' | 'speaking' | 'sad'
+export type Mood = 'rest' | 'asleep' | 'listening' | 'working' | 'waiting' | 'sad'
 export interface Way { dx: number; dy: number }
 /** How far its eyes are open so long after a blink began. */
 const blink = (t: number) => (t < 0 || t > 0.17 ? 1 : Math.abs(t / 0.085 - 1))
@@ -94,7 +94,7 @@ export class Spirit {
     let step = this.last === 0 ? 0 : min(0.1, max(0, now - this.last))
     this.last = now; this.run += step
     const t = this.run, up = since('rose'), jump = since('hopped'), party = since('cheered'), no = since('shook'), peek = since('peeked'), loved = since('lovedAt') < 1.3
-    const works = mood === 'working', listens = mood === 'listening', asks = mood === 'waiting', talks = mood === 'speaking', sad = mood === 'sad' || no < 1.2, sleeps = mood === 'asleep' && !near
+    const works = mood === 'working', listens = mood === 'listening', asks = mood === 'waiting', sad = mood === 'sad' || no < 1.2, sleeps = mood === 'asleep' && !near
     // Where it looks: at the pointer. At work its eyes go over the page.
     const far = near ? max(1, Math.hypot(near.dx, near.dy)) : 1, much = min(1, far / 70)
     let toX = near ? near.dx / far * much : 0, toY = near ? near.dy / far * much : 0
@@ -108,13 +108,12 @@ export class Spirit {
     if (listens) toLeft = 118 + 10 * voice
     else if (works) { toLeft = 26 + 16 * sin(t * 3.4); toRight = 26 + 16 * sin(t * 3.4 + PI) }
     else if (asks) toRight = 104 + 13 * sin(t * 5)
-    else if (talks) { toLeft = 14 + 10 * sin(t * 2.7); toRight = 24 + 20 * max(0, sin(t * 1.9)) }
     else if (sad) { toLeft = -7; toRight = -7 }
     if (waves) toRight = 92 + 20 * sin((up - 0.45) * 15)
     if (party < 1.9) { toLeft = 112 + 14 * sin(party * 16); toRight = 112 - 14 * sin(party * 16) } else if (jump < 0.6) { toLeft = 82; toRight = 82 }
     const own = listens ? -4.5 : asks ? 3.5 : works ? 2.4 * sin(t * 1.7) : sleeps ? 3 : 0
-    const leans = own - 13 * drag + (loved ? 3.5 * sin(t * 9) : 0) + 2.2 * toX, shine = listens ? 0.5 + 0.5 * voice : works ? 0.5 : asks ? 0.4 : talks ? 0.45 : 0
-    const speaks = talks ? 0.18 + 0.62 * abs(sin(t * 8.3) * sin(t * 3.1 + 1)) : glad ? 0.55 : listens ? 0.1 * voice : 0
+    const leans = own - 13 * drag + (loved ? 3.5 * sin(t * 9) : 0) + 2.2 * toX, shine = listens ? 0.5 + 0.5 * voice : works ? 0.5 : asks ? 0.4 : 0
+    const speaks = glad ? 0.55 : listens ? 0.1 * voice : 0
     while (step > 0) {
       const dt = min(1 / 120, step), was = s.lean.speed; step -= dt
       s.x.pull(toX, dt, 120, 17); s.y.pull(toY, dt, 120, 17); s.lean.pull(leans, dt, 110, 11)
@@ -133,10 +132,9 @@ export class Spirit {
       joy: max(0, min(1, s.joy.at)), awe: s.awe.at, smile: s.smile.at, open: max(0, s.open.at), t, eyes: max(0, min(1, s.eyes.at)) * blink(since('winked')),
     })
     // While something goes on it blinks by itself.
-    if (works || listens || asks || talks) p.eyes *= blink((t + 1) % 3.9)
+    if (works || listens || asks) p.eyes *= blink((t + 1) % 3.9)
     if (works) { p.y = -1.6 + 1.6 * sin(t * 2.6); const l = (t / 1.9) % 1; p.light = l < 0.6 ? l / 0.6 : -1 }
     if (listens) p.y = -1.5 * voice
-    if (talks) p.y = -0.9 * abs(sin(t * 4.1))
     // A leap: up in an arc, and it gives way where it lands.
     let tall = s.size.at
     const leap = (u: number, high: number) => { if (u > 0 && u < 1) { p.y -= high * 4 * u * (1 - u); tall += 0.06 * sin(u * PI) } else if (u >= 1 && u < 1.5) tall -= 0.12 * sin((u - 1) * 2 * PI) }
@@ -163,7 +161,6 @@ export function still(m: Mood, voice = 0): { pose: Pose; glow: number } {
     case 'listening': return { pose: pose({ left: 118, lean: -4.5, lookX: -0.35, awe: 0.8, curl: 8 }), glow: 0.5 + 0.5 * voice }
     case 'working': return { pose: pose({ mask: 1, under: 1, left: 38, right: 16, lookX: 0.35, lookY: 0.3, light: 0.66, t: 0.9 }), glow: 0.5 }
     case 'waiting': return { pose: pose({ right: 108, lean: 3.5, awe: 0.6 }), glow: 0.4 }
-    case 'speaking': return { pose: pose({ left: 14, right: 44, open: 0.55 }), glow: 0.45 }
     case 'sad': return { pose: pose({ left: -7, right: -7, smile: -0.9, lookY: 0.8, eyes: 0.82 }), glow: 0 }
     default: return { pose: pose(), glow: 0 }
   }

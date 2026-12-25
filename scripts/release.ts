@@ -52,7 +52,9 @@ try {
 
   const out = (v: string) => works('gh', 'release', 'view', `v${v}`, '--repo', repo), now = read().version, wish = process.argv[2]
   if (wish && !/^\d+\.\d+\.\d+$/.test(wish)) throw new Problem('A version looks like this: 1.2.0')
-  const version = wish ?? (out(now) ? now.replace(/\d+$/, n => String(Number(n) + 1)) : now)
+  let version = wish ?? now
+  // The next number that is free. One can be taken by a version that was only kept, like 1.0.3.
+  while (!wish && out(version)) version = version.replace(/\d+$/, n => String(Number(n) + 1))
   if (newer(now, version)) throw new Problem(`${version} is older than ${now}. Nobody would get it.`)
   if (out(version)) throw new Problem(`Version ${version} is already out. Take a higher number.`)
 

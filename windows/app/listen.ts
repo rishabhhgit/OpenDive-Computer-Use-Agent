@@ -6,7 +6,8 @@ import type { Reading } from '../../engine/ears/which.ts'
 // The same rules about pauses, noise and "stop" as in native/Voice.swift on the Mac.
 
 export const RATE = 16_000
-export type Said = { level: number } | { hearing: boolean } | { final: string; other?: string }
+/** `maybe`: the same as `final`, a moment earlier. You have paused, but not long enough yet to be surely done. `after`: seconds since the last sound. */
+export type Said = { level: number } | { hearing: boolean } | { maybe: string; other?: string } | { final: string; other?: string; after?: number }
 
 /** One stretch of speech. `text`: what the quick listener has understood so far, `at`: when that last changed, and `reached`: how far it has listened.
  * `ended`: when its last sound was, and `silence`: for how long it was quiet after it before somebody went on.
@@ -142,11 +143,14 @@ export class Listener {
       // On a slow PC the reading can take longer than your pause, and you are already saying the next thing. The pause still counts.
       if (p.silence > this.rest) return this.send()
       this.note(); this.watch()
+      if (!this.closing && !this.open && this.said.a && !this.unfinished(this.said.a)) this.tell({ maybe: this.said.a, ...(this.said.b && this.said.b !== this.said.a ? { other: this.said.b } : {}) })
     })
   }
+  /** It is clear already what to do, so nobody waits for the rest of the pause. If you have gone on meanwhile, this was not all of it. */
+  take(text: string) { if (!this.closing && !this.open && text && this.said.a === text) this.send() }
   private send() {
-    const { a, b } = this.said
+    const { a, b } = this.said, after = Math.round((this.t - this.loudAt) * 100) / 100
     this.said = { a: '', b: '' }; this.note()
-    if (a) this.tell(b && b !== a ? { final: a, other: b } : { final: a })
+    if (a) this.tell({ final: a, ...(b && b !== a ? { other: b } : {}), after })
   }
 }

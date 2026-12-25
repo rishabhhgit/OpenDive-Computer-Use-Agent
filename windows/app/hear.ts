@@ -6,7 +6,7 @@ import { Listener, type Said } from './listen.ts'
 // Listens, in a process of its own: whatever this does to the processor, the logo goes on moving smoothly, and if it ever fails, only this is started again.
 // It gets the sound of the microphone and the words that count at once, and tells what was said.
 /** `which`: the small model that names the language. `india`: the one for the languages of India. `second`: the careful one, or null to do without it. */
-export type ToEars = { sound: Float32Array } | { on: boolean } | { forget: true } | { words: { stop: string; no: string; open: string } } | { review: boolean } | { names: string[] } | { which: string } | { india: string } | { second: string | null }
+export type ToEars = { sound: Float32Array } | { on: boolean } | { forget: true } | { take: string } | { words: { stop: string; no: string; open: string } } | { review: boolean } | { names: string[] } | { which: string } | { india: string } | { second: string | null }
 /** `pace`: how long the quick one needs for three seconds of sound. `second`: whether the careful one is quick enough here. `spoken`: a language of India that this PC has no model for yet. */
 export type FromEars = Said | { ready: string; pace: number } | { failed: string } | { second: boolean } | { spoken: string } | { talking: boolean; unsent: string }
 
@@ -62,6 +62,6 @@ port.on('message', ({ data: m }) => {
         listener.slow = () => { const o = others.careful ? 'careful' : 'india'; tired.add(o); others[o] = null }
       }
       note()
-    } else if ('forget' in m) { listener?.forget(); note() } else if ('sound' in m) { listener?.add(m.sound); note() }
+    } else if ('forget' in m) { listener?.forget(); note() } else if ('take' in m) { listener?.take(m.take); note() } else if ('sound' in m) { listener?.add(m.sound); note() }
   }).catch(e => console.error(e))
 })

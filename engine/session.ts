@@ -1,11 +1,13 @@
 import * as accounts from './accounts.ts'
-import { agent, asks, busy, clear, forget, init, interrupt, kill, renew, respond, send, shutdown, warm, withdraw } from './agent.ts'
+import { agent, asks, busy, clear, direct, forget, init, interrupt, kill, renew, respond, send, shutdown, warm, withdraw } from './agent.ts'
 import * as computer from './computer.ts'
 import * as ears from './ears.ts'
 import { keys, SECRETS } from './limits.ts'
 import * as panel from './panel.ts'
+import { plan, type Plan } from './quick.ts'
 import { save, settings, type Access } from './settings.ts'
 import { EXPECTED, isCheer, isHalt, isMedia, isNo, isNoise, isStop, isThanks, isYes, NO, NOISE, OPEN, STOP, YES } from './speech.ts'
+import * as times from './times.ts'
 import { errText, oneLine, PC, WIN } from './util.ts'
 
 /** What was asked for before access was given. Null while that question is not open. */
@@ -111,7 +113,7 @@ async function instruct(text: string, spoken: boolean, other = ''): Promise<void
   // "Good" or "thanks" after the work is done is not a new task.
   if (!busy() && spoken && isThanks(text) && !asks(says)) return show({ feel: 'loved' })
   if (isThanks(text)) show({ feel: 'loved' })
-  await start(both(text, other))
+  await start(both(text, other), [text, other])
 }
 /** Words that change nothing about what is asked for. */
 const SMALL = new Set('a an the to for of in on at and please ok okay so um uh is it its that this just can could you me my ka ki ke ko mein par pe se hai aur na zara'.split(' '))
@@ -120,13 +122,33 @@ export function both(text: string, other: string) {
   const words = (t: string) => t.toLowerCase().split(/[\s\p{P}\p{S}]+/u).filter(Boolean), all = (t: string) => words(t).join(''), main = (t: string) => words(t).filter(w => !SMALL.has(w)).join('')
   return !main(other) || all(other) === all(text) || main(other) === main(text) ? text : `${text}\n(ONE request, said once. A second listener heard this same sentence as: ${other.trim().slice(0, 20_000)})`
 }
-async function start(text: string) {
+/** What is so simple that it needs no AI. With two readings of the same words it has to be clear, and neither may say more than that. */
+async function simple(readings: string[]): Promise<Plan | null> {
+  const count = (t: string) => t.split(/\s+/).filter(Boolean).length, all = readings.filter(t => t.trim()), plans = await Promise.all(all.map(plan)), good = plans.filter(p => !!p), n = plans.findIndex(p => !!p)
+  return good.length && new Set(good.map(p => JSON.stringify(p))).size === 1 && all.every(t => count(t) <= count(all[n]) + 1) ? good[0] : null
+}
+/** You may be done speaking, but the pause is still short. So it looks at the screen already, and what is simple does not wait for the rest of the pause. */
+async function maybe(readings: string[]) {
+  if (busy() || agent.question || held != null || settings.access === 'none') return
+  computer.glance()
+  const mine = cut
+  if (!asks(says) && await simple(readings) && mine === cut && !busy()) panel.tell('take', { text: readings[0] })
+}
+/** `said`: the words alone, as each listener has read them. */
+async function start(text: string, said: string[] = [text]) {
   // While it works, new words go straight to it.
   if (busy()) { if (isHalt(text)) computer.pause(); return send(text) }
   const mine = cut, p = await panel.call('status')
   if (mine !== cut) return
   // Without eyes and hands the agent could only make excuses, so the task waits until they are allowed and then starts by itself.
   if (!p.screen || !p.control) return wait(text, 'I start as soon as you have allowed this.')
+  // After a question of the AI, these words are the answer to it.
+  const now = asks(says) ? null : await simple(said)
+  if (mine !== cut) return
+  if (now && !busy()) {
+    show({ reply: '', notice: '' })
+    if (await direct(said[0], () => computer.quickly(now)) || mine !== cut) return
+  }
   if (accounts.blocked(settings.agent)) {
     // You may have signed in somewhere else.
     await accounts.check(settings.agent)
@@ -182,8 +204,10 @@ async function event(name: string, d: any): Promise<void> {
     void accounts.checkAll().then(choose)
     return allowed(p)
   }
+  if ((name === 'typed' || name === 'said') && !busy()) times.begin(Number(d.after))
   if (name === 'typed') return instruct(String(d.text), false)
   if (name === 'said') return instruct(String(d.text), true, String(d.other ?? ''))
+  if (name === 'maybe') return maybe([String(d.text), String(d.other ?? '')])
   if (name === 'stop') {
     computer.stopped(Number(d.n) || 0)
     if (d.text) stopWord(String(d.text)); else { stopAll(); show({ notice: '' }) }

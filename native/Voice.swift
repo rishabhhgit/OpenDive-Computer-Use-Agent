@@ -7,7 +7,8 @@ import os
 @MainActor final class Voice {
   /// `hearing`: words are being recognised right now. The words themselves leave this class only when an instruction is complete.
   /// The second text of `final` is how another recognizer has read the same words, or nothing.
-  enum Heard { case state(String), hearing(Bool), final(String, String), level(Float), failed(String) }
+  /// `maybe`: the same as `final`, a moment earlier. You have paused, but not long enough yet to be surely done.
+  enum Heard { case state(String), hearing(Bool), maybe(String, String), final(String, String), level(Float), failed(String) }
   private let tell: (Heard) -> Void
   /// Words that stop the agent. They are passed on at once instead of waiting for a longer pause.
   var urgent: (String) -> Bool = { _ in false }
@@ -290,8 +291,13 @@ import os
       if let stop = ([t] + (t.split(separator: " ").count < 3 ? [p.text] + p.careful.others + p.quick.others : []) + (foreign || o.split(separator: " ").count < 3 ? [o] : [])).first(where: s.urgent) { s.said = stop; s.also = stop; s.send() }
       // On a busy Mac the reading can take longer than your pause, and you are already saying the next thing. The pause still counts.
       else if let q = p.silence, q > s.rest { s.send() }
+      else if s.closing == 0, s.open == nil, !s.said.isEmpty, !s.unfinished(s.said) { s.tell(.maybe(s.said, s.also == s.said ? "" : s.also)) }
     }
   }
+  /// Seconds since the last sound of a voice.
+  var quiet: Double { feed.map { $0.now - $0.loudAt } ?? 0 }
+  /// It is clear already what to do, so nobody waits for the rest of the pause. If you have gone on meanwhile, this was not all of it.
+  func take(_ t: String) { if closing == 0, open == nil, feed?.waiting != true, !said.isEmpty, said == t { send() } }
   private func send() { let t = said, o = also; said = ""; also = ""; unsent = soFar; if !t.isEmpty { tell(.final(t, o == t ? "" : o)) } }
 
   /// Plays a recording into it. On a thread of its own and by the clock, as a microphone does, so that a busy Mac does not stretch the pauses in it.

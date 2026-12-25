@@ -58,6 +58,7 @@ The key that signs updates is in `~/.config/opendive/release-key.pem`, and the c
 | Show or hide it | Control + Space, from anywhere (you can change it in the settings) |
 | Talk | Click the logo or the microphone and speak [your language](#languages), also mixed. You never choose one. A short pause sends what you said |
 | Type | Click the words in the bar, or write into the window, and press Return |
+| Simple things | "Open YouTube", "YouTube kholo", "close Safari", "new tab", "go back", "scroll down" or "volume 40" are done at once, without asking the AI. This works in many languages |
 | Change direction | Just say or type it while it works |
 | Stop | Say "stop", "ruko", "bas" or the word for it in your language, press the black button, or press Esc twice |
 | Take over | Use the mouse or keyboard. It waits, looks again and goes on |
@@ -158,7 +159,7 @@ The certificate lies in a keychain of its own, in the folder with the app's data
 * `test/`: stand-ins for the three AI programs and for the screen, so the tests need no account and touch nothing. For a few seconds they put windows on the desktop, behind all others.
 
 The app starts the engine, and they talk over its input and output, one JSON object per line.
-Settings, the log and the speech model are in `~/Library/Application Support/OpenDive`, and on Windows in `%LOCALAPPDATA%\OpenDive`. On a Mac your pet and your look are in the app's preferences.
+Settings, the log and the speech model are in `~/Library/Application Support/OpenDive`, and on Windows in `%LOCALAPPDATA%\OpenDive`. `times.log` there says how many seconds each part of a task took, and nothing else, so that you can see where the time goes. On a Mac your pet and your look are in the app's preferences.
 
 ## Contributing
 

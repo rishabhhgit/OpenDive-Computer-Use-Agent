@@ -29,8 +29,36 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
   static func main() async {
     if CommandLine.arguments.count > 1 { return await ears(CommandLine.arguments[1], open: CommandLine.arguments[2], stop: CommandLine.arguments[3], press: CommandLine.arguments.contains("press"), slow: CommandLine.arguments.contains("slow"), second: CommandLine.arguments.first { $0.hasPrefix("second=") }.map { String($0.dropFirst(7)) }) }
     async let a: Void = typing(); async let b: Void = mouse(); async let c: Void = drawing(); async let d: Void = long()
-    await panel(); await windows()
+    await panel(); await windows(); motion()
     _ = await (a, b, c, d)
+  }
+  /// What counts as a change of the screen while a film runs on it.
+  static func motion() {
+    var made: CVPixelBuffer?, m = Motion()
+    CVPixelBufferCreate(nil, 1280, 800, kCVPixelFormatType_32BGRA, nil, &made)
+    let p = made!, film = CGRect(x: 200, y: 200, width: 400, height: 240)
+    func paint(_ r: CGRect, _ v: Int, _ now: Double) {
+      CVPixelBufferLockBaseAddress(p, [])
+      for y in Int(r.minY)..<Int(r.maxY) { let line = (CVPixelBufferGetBaseAddress(p)! + y * CVPixelBufferGetBytesPerRow(p)).assumingMemoryBound(to: UInt32.self); for x in Int(r.minX)..<Int(r.maxX) { line[x] = 0xff000000 | UInt32(v) } }
+      CVPixelBufferUnlockBaseAddress(p, []); m.see(p, now)
+    }
+    let all = CGRect(x: 0, y: 0, width: 1280, height: 800), button = CGRect(x: 900, y: 600, width: 60, height: 24)
+    paint(all, 0, 10)
+    // It is quiet now and then, and one corner of it moves less often.
+    for i in 1...44 where i % 9 != 0 { paint(i % 6 == 0 ? film : film.insetBy(dx: 90, dy: 60), i, 10 + Double(i) / 20) }
+    m.mark(12.2); let still = m.changed(12.2, 12.25); paint(film, 200, 12.3); let on = m.changed(12.2, 12.3)
+    paint(button, 0xffffff, 12.35); paint(film, 201, 12.45)
+    check(m.busy && still == 10 && on == 10 && m.changed(12.2, 12.5) == 12.35, "a film that was already running does not count, but what a step changes does")
+    paint(all, 0xf0f0f0, 12.6); check(m.changed(12.2, 12.6) == 12.6, "a whole new page counts, also where the film was")
+    // A window opens in a few pictures and comes to rest. For the next step that is not a film.
+    m.mark(20); for i in 1...8 { paint(CGRect(x: 100, y: 100, width: 800, height: 60 * i), 0x101010 * i, 20 + Double(i) / 20) }
+    m.rest(); m.mark(20.7); paint(button.offsetBy(dx: -500, dy: -300), 3, 20.8)
+    check(!m.busy && m.changed(20.7, 20.8) == 20.8, "what the step before has moved counts again")
+    // The step itself sets something in motion, such as a page that is being loaded.
+    m.mark(30); for i in 1...20 { paint(film, i, 30 + Double(i) / 20) }
+    let first = m.changed(30, 31); for i in 21...32 { paint(film, i, 30 + Double(i) / 20) }
+    check(first == 31 && m.changed(30, 31.6) < 30, "what a step sets in motion counts for a second, and then no more")
+    paint(CGRect(x: 3, y: 3, width: 2, height: 2), 5, 40); check(m.changed(39.9, 40) == 40, "something very small counts as well")
   }
   /// What is shown: your choices, the answer, and the pet.
   @MainActor static func panel() {

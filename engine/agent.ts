@@ -3,9 +3,10 @@ import { startClaude } from './backends/claude.ts'
 import { startCodex } from './backends/codex.ts'
 import { startGemini } from './backends/gemini.ts'
 import type { Backend, Result } from './backends/types.ts'
-import { rules } from './rules.ts'
+import { NOTHING, rules } from './rules.ts'
 import { settings } from './settings.ts'
 import { isThanks } from './speech.ts'
+import * as times from './times.ts'
 import { clip, errText, UserError } from './util.ts'
 
 /** What to use for "fast" and "smart". The names always mean the newest model of that kind. */
@@ -64,6 +65,8 @@ let talk: { who: 'User' | 'You'; text: string }[] = []
 let reply = { key: '', text: '' }
 /** The company could not be reached, and that is what the panel shows. */
 let trouble = false
+/** What was done without the model since it last heard something. */
+let did: string[] = []
 
 const recipe = () => JSON.stringify([settings.agent, settings.model, rules()])
 function set(status: Status, error = '') { agent.status = status; agent.error = error; hooks.changed() }
@@ -73,10 +76,10 @@ function ensure(): Backend {
   if (backend && made === recipe()) return backend
   drop()
   const mine = epoch, on = <T extends unknown[]>(f: (...a: T) => void) => (...a: T) => { if (mine === epoch) f(...a) }
-  const back = () => { if (trouble) { trouble = false; hooks.doing('', { description: 'Thinking…', job: 'think' }) } }
-  made = recipe(); informed = !talk.length; used = 0
+  const back = () => { times.wakes(); if (trouble) { trouble = false; hooks.doing('', { description: 'Thinking…', job: 'think' }) } }
+  made = recipe(); informed = !talk.length; used = 0; did = []
   backend = START[settings.agent]({
-    doing: on((tool, input) => { trouble = false; hooks.doing(tool, input) }),
+    doing: on((tool, input) => { times.wakes(); trouble = false; hooks.doing(tool, input) }),
     ahead: on((key, steps) => { back(); if (agent.status === 'running') hooks.ahead(key, steps) }),
     text: on((key, text) => { back(); reply = { key, text }; hooks.says(text, false) }),
     delta: on((key, text) => { back(); reply = { key, text: (reply.key === key ? reply.text : '') + text }; hooks.says(reply.text, false) }),
@@ -110,25 +113,43 @@ export async function send(text: string): Promise<void> {
   // What an error or a stop left behind goes first. Later on it would look like something new.
   await begin([...agent.queue.splice(0), text].join('\n'))
 }
+/** Does something simple without the model. Returns false if that did not work. Then the model gets it, as if nothing had happened. */
+export async function direct(text: string, act: () => Promise<void>): Promise<boolean> {
+  clearTimeout(idle)
+  agent.run++; reply = { key: '', text: '' }; starting = 'yes'; trouble = false
+  set('running'); times.now('did')
+  const { run } = agent
+  let done = true
+  try { await act() } catch { done = false }
+  if (run !== agent.run) return true
+  const cancelled = (starting as string) === 'cancelled'
+  starting = 'no'
+  if (cancelled) { talk.push({ who: 'User', text }); finish({ ok: false, text: '', interrupted: true }); return true }
+  if (!done) { agent.run++; agent.status = 'idle'; return false }
+  talk.push({ who: 'User', text }); did.push(text); times.end('at once')
+  finish({ ok: true, text: NOTHING })
+  return true
+}
 async function begin(text: string): Promise<void> {
   let to: Backend
   try { to = ensure() } catch (e) { set('error', errText(e)); throw e }
   clearTimeout(idle)
-  const past = informed || !talk.length ? '' : recap(), mine = epoch
+  const past = informed || !talk.length ? '' : recap(), mine = epoch, since = !past && did.length ? `(Since your last answer this was already done for the user: ${did.map(t => `"${clip(t, 80)}"`).join(', ')}.)\n\n` : ''
+  did = []
   talk.push({ who: 'User', text })
   if (talk.length > 60) talk = talk.slice(-40)
   agent.run++; reply = { key: '', text: '' }; starting = 'yes'; trouble = false
-  set('running')
+  set('running'); times.now('looked')
   const view = await hooks.see().catch(() => null), cancelled = (starting as string) === 'cancelled'
   starting = 'no'
   if (mine !== epoch) return
   if (cancelled) return finish({ ok: false, text: '', interrupted: true })
-  informed = true
-  to.send(`${past}${text}${view ? `\n\n<screen_now>\n${view.note}\n</screen_now>` : ''}`, view?.image).catch(e => { if (mine === epoch) finish({ ok: false, text: '', error: errText(e) }) })
+  informed = true; times.now('thought')
+  to.send(`${past}${since}${text}${view ? `\n\n<screen_now>\n${view.note}\n</screen_now>` : ''}`, view?.image).catch(e => { if (mine === epoch) finish({ ok: false, text: '', error: errText(e) }) })
 }
 function finish(r: Result) {
   if (!busy()) return
-  agent.run++; starting = 'no'
+  agent.run++; starting = 'no'; times.end(r.ok ? `${settings.agent} ${settings.model}` : r.interrupted ? 'stopped' : 'failed')
   withdraw()
   if (r.interrupted) talk.push({ who: 'You', text: '(stopped by the user before it was finished)' })
   else if (r.text) talk.push({ who: 'You', text: r.text })

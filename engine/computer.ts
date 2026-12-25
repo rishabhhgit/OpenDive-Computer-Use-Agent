@@ -1,6 +1,7 @@
 import { agent, ask, busy, takeQueued } from './agent.ts'
 import { BROWSERS, canRunCommands, doubt, isChat, keys, leaves, modifiers, refusal, risky, secrets, SETTINGS, TERMINALS, type Target } from './limits.ts'
 import * as panel from './panel.ts'
+import type { Plan as Quick } from './quick.ts'
 import { mark } from './rules.ts'
 import { save, settings } from './settings.ts'
 import { isCheer } from './speech.ts'
@@ -30,11 +31,11 @@ const begin = (gone?: AbortSignal): Call => ({ run: agent.run, seen, until: Date
 /** The task that was stopped last. */
 let halted = -1
 /** What it is at right now. The logo and the pet show it on their faces, so it goes out before each step and not after the whole call. */
-export type Job = 'think' | 'look' | 'open' | 'close' | 'click' | 'type' | 'key' | 'scroll' | 'drag' | 'draw' | 'hover' | 'wait' | 'oops' | 'offline'
-const JOBS = new Set<string>(['open', 'close', 'click', 'type', 'key', 'scroll', 'drag', 'hover', 'wait'])
-const WORDS: Record<Job, string> = { think: 'Thinking…', look: 'Looking…', open: 'Opening…', close: 'Closing…', click: 'Clicking…', type: 'Typing…', key: 'Pressing keys…', scroll: 'Scrolling…', drag: 'Dragging…', draw: 'Drawing…', hover: 'Pointing…', wait: 'Waiting…', oops: 'Trying another way…', offline: 'No connection…' }
-/** The faces know no closing of their own, it looks like opening. */
-const at = (job: Job) => panel.tell('state', { job: job === 'close' ? 'open' : job, doing: WORDS[job] })
+export type Job = 'think' | 'look' | 'open' | 'close' | 'click' | 'type' | 'key' | 'scroll' | 'drag' | 'draw' | 'hover' | 'volume' | 'wait' | 'oops' | 'offline'
+const JOBS = new Set<string>(['open', 'close', 'click', 'type', 'key', 'scroll', 'drag', 'hover', 'volume', 'wait'])
+const WORDS: Record<Job, string> = { think: 'Thinking…', look: 'Looking…', open: 'Opening…', close: 'Closing…', click: 'Clicking…', type: 'Typing…', key: 'Pressing keys…', scroll: 'Scrolling…', drag: 'Dragging…', draw: 'Drawing…', hover: 'Pointing…', volume: 'Changing the volume…', wait: 'Waiting…', oops: 'Trying another way…', offline: 'No connection…' }
+/** The faces know no closing of their own, it looks like opening, and the volume like a key. */
+const at = (job: Job) => panel.tell('state', { job: job === 'close' ? 'open' : job === 'volume' ? 'key' : job, doing: WORDS[job] })
 const over = (c: Call) => !!c.gone?.aborted || c.run !== agent.run || !busy() || halted === c.run
 
 /** The hands are held still until the agent may use them again. `stops` is how often the user stopped it in the app, so that a "go on" from before the last stop does nothing. */
@@ -90,9 +91,9 @@ export function placed(list: Control[], words: Words[], k = 1): (Control & { bes
 }
 /** Without angle brackets, a title cannot end the block it is shown in and go on as the user. */
 const safe = (t: string) => oneLine(t.replace(/[<>"]/g, ' '), 80).replaceAll(mark(), '')
-async function view(c: Call, note = '', least = 0, most = 0.05, change = 0): Promise<{ note: string; image: string }> {
+async function view(c: Call, note = '', least = 0, most = 0.05, change = 0, had: any = null): Promise<{ note: string; image: string }> {
   hold(c)
-  const r = await panel.call('look', { least, most, change })
+  const r = had ?? await panel.call('look', { least, most, change })
   hold(c)
   const front: Target = r.front, k = r.width / r.screenWidth
   // The app already leaves these out, like it does in the picture. Their contents must never reach a provider.
@@ -102,8 +103,11 @@ async function view(c: Call, note = '', least = 0, most = 0.05, change = 0): Pro
   const list = seen.controls.map((x, i) => `${i + 1} ${x.kind} "${safe(x.name)}"${x.beside ? ` (${safe(x.beside)})` : ''} ${Math.round(x.x * k)},${Math.round(x.y * k)}`).join('\n')
   return { image: r.image, note: `${note ? `${note}\n` : ''}Screen ${r.width}x${r.height}. In front: ${safe(front.app)}${front.title ? ` (${safe(front.title)})` : ''}.${list ? `\nControls in this window (number, kind, name, what is next to it if the name is not enough, position):\n${list}` : ''}` }
 }
+/** The screen as it was a moment ago, when you seemed to be done speaking. Looking takes up to a third of a second, and this way nobody waits for it. */
+let glanced: { at: number; look: Promise<any> } | null = null
+export function glance() { const look = panel.call('look', { least: 0, most: 0.05, change: 0, early: true }, 3000); look.catch(() => {}); glanced = { at: Date.now(), look } }
 /** The screen that goes along with a new task. */
-export const first = () => view(begin())
+export async function first() { const g = glanced; glanced = null; const c = begin(), had = g && Date.now() - g.at < 1500 ? await g.look.catch(() => null) : null; return view(c, '', 0, 0.05, 0, had) }
 export async function look(i: any, gone?: AbortSignal): Promise<Shot> {
   const c = begin(gone)
   hold(c); at('look')
@@ -366,6 +370,11 @@ async function step(c: Call, i: any): Promise<Rest> {
       }
       return /^(shift\+|option\+|ctrl\+|alt\+)*(cmd|ctrl|alt)\+/.test(k) || k === 'return' ? [0.12, 1.6, 1] : [0.12, 0.9, 0.3]
     }
+    case 'volume': {
+      const n = Math.min(100, Math.max(0, Number(i.amount ?? 15) || 0)) / 100, way = String(i.direction ?? '')
+      await panel.call('volume', way === 'up' ? { by: n } : way === 'down' ? { by: -n } : i.amount == null ? { mute: false } : n ? { to: n } : { mute: true })
+      return [0, 0.2]
+    }
     case 'wait': {
       const ms = Math.min(WAIT - c.waited, Math.max(0.1, Number(i.seconds) || 1) * 1000), end = Math.min(c.until, Date.now() + ms)
       c.waited += ms
@@ -377,7 +386,7 @@ async function step(c: Call, i: any): Promise<Rest> {
 }
 let doing: { c: Call; end: Promise<Shot>; plan?: Plan } | null = null
 /** The steps of one call. While the model is still writing them there may be `more`. */
-interface Plan { key: string; list: any[]; more: boolean; begun: number }
+interface Plan { key: string; list: any[]; more: boolean; begun: number; /** Nobody waits for a picture of the result. */ blind?: boolean }
 /** A call that is carried out while it is being written. This way the first click comes about a third of a second earlier. */
 let early: { plan: Plan; c: Call; end: Promise<Shot> } | null = null
 export function ahead(key: string, list: any[]) {
@@ -428,7 +437,8 @@ async function steps(c: Call, plan: Plan): Promise<Shot> {
       if (news()) { why = 'The user said something new, so the remaining steps were not done.'; break }
       if (done && Date.now() >= c.until) { why = 'This took long, so the remaining steps were not done yet. Go on with them if they are still right.'; break }
       if (x?.do === 'wait' && c.waited >= WAIT) { why = `You have waited ${WAIT / 1000} seconds, so the remaining steps were not done. Look at what is on the screen now and go on from there.`; break }
-      if (x?.do !== 'wait' && (await panel.call('yours', {}, 40_000)).used) { why = 'The user used the mouse or keyboard meanwhile, so the screen may have changed. The remaining steps were not done. Look at this and go on from here.'; break }
+      // Opening something does not depend on what is under the mouse.
+      if (x?.do !== 'wait' && !(plan.blind && /^(open|close)$/.test(x?.do)) && x?.do !== 'volume' && (await panel.call('yours', {}, 40_000)).used && !plan.blind) { why = 'The user used the mouse or keyboard meanwhile, so the screen may have changed. The remaining steps were not done. Look at this and go on from here.'; break }
       hold(c)
       plan.begun = done + 1
       if (JOBS.has(x?.do)) at(x.do === 'drag' && x.path ? 'draw' : x.do)
@@ -445,9 +455,20 @@ async function steps(c: Call, plan: Plan): Promise<Shot> {
   // How many there are is only known at the end.
   if (why) await next(Infinity)
   const n = plan.list.length
+  if (plan.blind) { if (why) throw new UserError(why); return { said: '', note: '', image: null } }
   const r = await view(c, `${done} of ${n} ${n === 1 ? 'step' : 'steps'} done.${c.aside ? ` ${c.aside}` : ''}${why ? ` ${why}` : ''}`, wait[0], wait[1], wait[2])
   if (!why.startsWith('Step')) at('think')
   return { said: said(), ...r }
+}
+
+/** Something simple that was asked for in so many words, see quick.ts. It goes through the same checks as a step of the AI. */
+export async function quickly(p: Quick): Promise<void> {
+  const c = begin()
+  hold(c)
+  if (p.volume) { at('volume'); await panel.call('volume', p.volume); return }
+  // Where the middle of the screen is, it knows only once it has seen it.
+  if (!seen.image && p.steps!.some((s: any) => s.do === 'scroll')) await view(c)
+  await steps(c, { key: '', list: p.steps!, more: false, begun: 0, blind: true })
 }
 
 const KINDS = ['circle', 'box', 'arrow', 'line', 'note']

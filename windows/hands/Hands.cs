@@ -30,7 +30,7 @@ namespace OpenDive {
     /// What has happened since a step began. `at`: a step of the mouse, which you also interrupt by moving it.
     static void Going(double since) { lock (gate) { if (stopped || halted > since) throw new Failure("STOPPED"); if (touched > since || moved > since) throw new Failure(Busy); } }
     static double Begin(bool mouse) {
-      Eyes.Remembered();
+      Motion.Mark();
       lock (gate) {
         if (stopped) throw new Failure("STOPPED");
         // Since the engine asked, the screen had to settle, and you may have gone somewhere else. Merely moving the mouse does not matter for typing.
@@ -50,8 +50,8 @@ namespace OpenDive {
 
     // MARK: How fast
     public static string Speed = "balanced";
-    static double Glide => Speed == "deliberate" ? 0.45 : Speed == "fast" ? 0.05 : 0.16;
-    static int Chunk => Speed == "deliberate" ? 1 : Speed == "fast" ? 16 : 6;
+    static double Glide => Speed == "deliberate" ? 0.45 : Speed == "fast" ? 0.03 : 0.09;
+    static int Chunk => Speed == "deliberate" ? 1 : Speed == "fast" ? 20 : 12;
     static double Gap => Speed == "deliberate" ? 0.03 : 0.012;
     static double Pen => (Speed == "deliberate" ? 700 : Speed == "fast" ? 2600 : 1600) * Win.Scale;
     static void Rest(double s) => Thread.Sleep(Math.Max(1, (int)Math.Round(s * 1000)));

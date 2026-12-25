@@ -4,8 +4,8 @@ import os
 // MARK: - Mouse and keyboard
 
 enum Speed: String { case deliberate, balanced, fast
-  var glide: Double { self == .deliberate ? 0.45 : self == .balanced ? 0.16 : 0.05 }
-  var chunk: Int { self == .deliberate ? 1 : self == .balanced ? 6 : 16 }
+  var glide: Double { self == .deliberate ? 0.45 : self == .balanced ? 0.09 : 0.03 }
+  var chunk: Int { self == .deliberate ? 1 : self == .balanced ? 12 : 20 }
   var gap: Double { self == .deliberate ? 0.03 : 0.012 } }
 
 private let KEYS: [String: CGKeyCode] = ["return": 36, "enter": 36, "tab": 48, "space": 49, "delete": 51, "backspace": 51, "escape": 53, "esc": 53, "left": 123, "right": 124, "down": 125, "up": 126, "home": 115, "end": 119, "pageup": 116, "pagedown": 121, "forwarddelete": 117,

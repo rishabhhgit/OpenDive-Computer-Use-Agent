@@ -58,7 +58,7 @@ export class Ears {
     // It is passed on now. If you switch the microphone off in this very moment, it must not go out a second time.
     if ('final' in m) this.now = { talking: this.now.talking, unsent: '' }
     if (!this.on) return
-    if ('level' in m || 'hearing' in m || 'final' in m) this.heard(m)
+    if ('level' in m || 'hearing' in m || 'maybe' in m || 'final' in m) this.heard(m)
   }
   /** What it needs besides the first model, one after the other. The connection of a phone is not for that, unless you ask for it. `spoken`: a language that somebody has just spoken and that is still missing. */
   private async more(asked = false, spoken = ''): Promise<void> {
@@ -116,6 +116,8 @@ export class Ears {
   }
   stop() { if (!this.on) return; this.on = false; this.now = { talking: false, unsent: '' }; this.tell({ ears: 'stop' }); this.send({ on: false }); this.later() }
   forget() { this.now = { talking: this.now.talking, unsent: '' }; this.send({ forget: true }) }
+  /** What was said is clear already. */
+  take(text: string) { this.send({ take: text }) }
   unsent() { return this.now.unsent }
   talking() { return this.now.talking }
   /** The words that count at once, and whether a "no" does. */

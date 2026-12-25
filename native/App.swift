@@ -203,6 +203,8 @@ import SwiftUI
 
   private func run(_ op: String, _ o: [String: Any]) async throws -> [String: Any] {
     // The agent sees and uses what is in front, and this app is not in its pictures. So its window goes first, but not while you are using it.
+    // While you are still speaking, nothing is moved away for a look that may not be needed.
+    if o["early"] as? Bool == true, desk?.visible == true { throw Failure("The window of OpenDive is open.") }
     if Agent.onScreen.contains(op), let d = desk, d.visible {
       let from = uptime()
       defer { if b.you { b.you = false } }
@@ -300,6 +302,8 @@ import SwiftUI
       freeAt = uptime()
       return ["used": busy]
     case "click", "hover", "drag", "scroll", "type", "key": try await act(op, o); return [:]
+    case "take": voice.take(o["text"] as? String ?? ""); return [:]
+    case "volume": try setVolume(to: o["to"] as? Double, by: num(o, "by"), mute: o["mute"] as? Bool); return [:]
     case "find":
       guard let a = findApp(o["app"] as? String ?? "") else { throw Failure("There is no app called \"\(o["app"] as? String ?? "")\".") }
       return ["app": a.name, "bundle": a.bundle]
@@ -340,7 +344,7 @@ import SwiftUI
     ui.stepAside(!mouse ? [] : !path.isEmpty ? smooth(path) : [try spot(o)] + (op == "drag" ? [try spot(o, "x2", "y2")] : [])); defer { ui.stepAside(nil) }
     if !ui.panel.isKeyWindow { hands.panelHasKeys = false }
     if op == "click" { ui.point(try spot(o)) }
-    actedAt = uptime()
+    actedAt = uptime(); watcher.mark()
     if mouse { ui.swim(to: try path.last ?? (op == "drag" ? spot(o, "x2", "y2") : spot(o))) }
     acted = true
     switch op {
@@ -358,7 +362,7 @@ import SwiftUI
     if drafting { throw Failure("The user is typing to you, so nothing was done. Look again in a moment.") }
     let all = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).filter { $0.processIdentifier != getpid() && !$0.isTerminated }
     if all.isEmpty { return true }
-    acted = true; actedAt = uptime()
+    acted = true; actedAt = uptime(); watcher.mark()
     for a in all { a.terminate() }
     let from = uptime()
     while !all.allSatisfy(\.isTerminated), uptime() - from < 4 { if hands.stopped { throw Failure("STOPPED") }; try? await Task.sleep(for: .milliseconds(40)) }
@@ -366,7 +370,7 @@ import SwiftUI
   }
   private func launch(_ bundle: String, _ url: String?) async throws {
     if hands.stopped { throw Failure("STOPPED") }
-    acted = true; actedAt = uptime()
+    acted = true; actedAt = uptime(); watcher.mark()
     let w = NSWorkspace.shared, how = NSWorkspace.OpenConfiguration(); how.activates = true
     guard let app = w.urlForApplication(withBundleIdentifier: bundle) else { throw Failure("That app could not be opened.") }
     if let url {
@@ -452,10 +456,11 @@ import SwiftUI
     case .state(let t): say(t)
     case .level(let l): ui.meter.add(l)
     case .hearing(let on): b.hearing = on; if on { stir(); getReady() }
+    case .maybe(let t, let other): if b.review == nil, !hits("stop", t), !hits("noise", t) { event("maybe", ["text": t, "other": other]) }
     case .final(let t, let other):
       if hits("stop", t) { return stopNow(t) }
       if hits("noise", t) || decided(t) { return }
-      understood(); event("said", ["text": t, "other": other])
+      understood(); event("said", ["text": t, "other": other, "after": voice.quiet])
     case .failed(let t): b.mic = false; b.hearing = false; ui.meter.clear(); say(t)
     }
   }

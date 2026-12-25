@@ -6,7 +6,7 @@ import { Failure } from './link.ts'
 type Json = Record<string, any>
 const uptime = () => performance.now() / 1000, sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
 /** `other`: how a second listener has read the same words. */
-export type Heard = { state: string } | { level: number } | { hearing: boolean } | { final: string; other?: string } | { failed: string }
+export type Heard = { state: string } | { level: number } | { hearing: boolean } | { maybe: string; other?: string } | { final: string; other?: string; after?: number } | { failed: string }
 
 /** Everything outside of this logic: the windows, the hands, the engine and the ears. The tests have their own. */
 export interface World {
@@ -19,7 +19,7 @@ export interface World {
   /** The logo is there. `through`: every click goes to the app behind, whatever is drawn there. */
   bar: { show(on: boolean): void; keys(on: boolean): void; focused(): boolean; through(on: boolean): void; hidden(on: boolean): void; home(): void; spot(at: [number, number]): void }
   desk: { visible(): boolean; using(): boolean; show(): boolean; away(): void; close(): void; small(): void; carry(way: 'start' | [number, number]): void }
-  ears: { start(): void; stop(): void; forget(): void; unsent(): string; talking(): boolean; listenFor(words: { stop: string; no: string; open: string }): void; review(on: boolean): void; load(): void; addIndia(): void; names(names: string[]): void; twice(on: boolean): void }
+  ears: { start(): void; stop(): void; forget(): void; unsent(): string; take(text: string): void; talking(): boolean; listenFor(words: { stop: string; no: string; open: string }): void; review(on: boolean): void; load(): void; addIndia(): void; names(names: string[]): void; twice(on: boolean): void }
   /** Points on the page for a point on the screen, as the hands count. */
   page(x: number, y: number): { x: number; y: number }
   mic(): boolean
@@ -155,6 +155,8 @@ export class Panel {
 
   private async do(op: string, o: Json): Promise<Json> {
     // The agent sees and uses what is in front, and this app is not in its pictures. So its window goes first, but not while you are using it.
+    // While you are still speaking, nothing is moved away for a look that may not be needed.
+    if (o.early && this.w.desk.visible()) throw new Failure('The window of OpenDive is open.')
     if (ON_SCREEN.has(op) && this.w.desk.visible()) {
       const from = uptime()
       try {
@@ -205,7 +207,8 @@ export class Panel {
         if (!o.area) this.w.ears.names([...new Set<string>((r.controls ?? []).map((c: Json) => String(c.name)).filter((n: string) => n.length > 2 && n.length < 32 && /\p{L}/u.test(n)))].slice(0, 40))
         return r
       }
-      case 'settle': case 'find': case 'browser': return hands.call(op, o, 60_000)
+      case 'settle': case 'find': case 'browser': case 'volume': return hands.call(op, o, 60_000)
+      case 'take': this.w.ears.take(String(o.text ?? '')); return {}
       case 'target': return hands.call('target', o.x == null ? {} : { x: o.x, y: o.y })
       case 'launch': if (this.halted) throw new Failure('STOPPED'); this.acted = true; return hands.call('launch', { bundle: o.bundle, url: o.url }, 20_000)
       case 'quit':
@@ -271,11 +274,12 @@ export class Panel {
     if ('level' in h) this.w.pages({ play: 'level', level: h.level })
     if ('hearing' in h) { this.set({ hearing: h.hearing }); if (h.hearing) this.stir() }
     if ('failed' in h) { this.set({ mic: false, hearing: false }); this.say(h.failed) }
+    if ('maybe' in h && !this.b.review && !this.hits('stop', h.maybe) && !this.hits('noise', h.maybe)) this.event('maybe', { text: h.maybe, ...(h.other ? { other: h.other } : {}) })
     if ('final' in h) {
       const t = h.final
       if (this.hits('stop', t)) return this.stopNow(t)
       if (this.hits('noise', t) || this.decided(t)) return
-      this.understood(); this.event('said', { text: t, ...(h.other ? { other: h.other } : {}) })
+      this.understood(); this.event('said', { text: t, ...(h.other ? { other: h.other } : {}), ...(h.after ? { after: h.after } : {}) })
     }
   }
   /** "Got it" for a moment. This is all you see of what you said. */

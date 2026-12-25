@@ -87,6 +87,18 @@ test('it waits for an app that reacts late, and not long for one that does nothi
   const late = await took('f9'), never = await took('f8'); console.log(`waited ${late} ms for a change after 700 ms, and ${never} ms for one that never came`); assert.ok(late > 700 && late < 1300 && never < 1700)
   await took('f9')
 })
+test('a film on the screen does not hold it up, and what a step changes is still noticed', only, async () => {
+  const [l, t] = spots.sheet, took = async (key: string, change: number) => { await step('key', { key, bundle: b }); const from = Date.now(); await hands.call('settle', { least: 0.12, most: 2.5, change }); return Date.now() - from }
+  await step('click', { x: l + 20, y: t + 20, bundle: b }); const calm = await took('f8', 0); await step('key', { key: 'f7', bundle: b })
+  // It looks at the screen before each step anyway, and by then it knows the film.
+  const known = async () => { await hands.call('look', { least: 0, most: 0.05 }); await sleep(1500) }
+  await known(); const film = await took('f8', 0); await known(); const late = await took('f9', 1.2); await took('f9', 1.2); await step('key', { key: 'f7', bundle: b })
+  console.log(`after a step that does nothing: ${calm} ms, with a film ${film} ms; with a film and a change after 700 ms: ${late} ms`)
+  assert.ok(calm < 700 && film < 1100, 'it waited for the film'); assert.ok(late > 500 && late < 1500, 'it did not wait for the app')
+})
+test('it makes the sound louder and quieter', only, async () => {
+  for (const o of [{ by: 0.1 }, { to: 0.3 }, { mute: true }, { mute: false }]) await hands.call('volume', o).catch((e: Error) => assert.match(e.message, /no speaker/))
+})
 test('you come first: your mouse and keys interrupt it, and stop is quick', only, async () => {
   const [l, t] = spots.sheet, c = { x: l + 200, y: t + 100, bundle: b }
   // After a task it tidies up its memory, and must go on noticing you.

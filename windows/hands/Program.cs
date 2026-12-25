@@ -97,7 +97,7 @@ namespace OpenDive {
           return j;
         }
         // The last thing that is asked before a step.
-        case "free": { var f = Hands.Free(); if (f.ago >= 0.9) Eyes.Remember(); return new Dictionary<string, object> { ["ago"] = f.ago, ["used"] = f.used }; }
+        case "free": { var f = Hands.Free(); Eyes.Watch(); return new Dictionary<string, object> { ["ago"] = f.ago, ["used"] = f.used }; }
         case "click": Hands.Click(At(o), bundle, Str(o, "button") == "right", (int)Num(o, "count"), Str(o, "hold")); return null;
         case "hover": Hands.Hover(At(o), bundle); return null;
         case "drag":
@@ -108,9 +108,10 @@ namespace OpenDive {
         case "type": Hands.Type(Str(o, "text"), bundle); return null;
         case "key": Hands.Key(Str(o, "key"), bundle, Num(o, "seconds")); return null;
         case "find": return Apps.Find(Str(o, "app"));
-        case "launch": Eyes.Remember(); Eyes.Remembered(); Apps.Launch(bundle, Has(o, "url") ? Str(o, "url") : null); return null;
+        case "launch": Eyes.Watch(); Motion.Mark(); Apps.Launch(bundle, Has(o, "url") ? Str(o, "url") : null); return null;
         case "quit": return new Dictionary<string, object> { ["done"] = Apps.Quit(bundle) };
         case "browser": return Apps.Browser();
+        case "volume": Sound.Change(Has(o, "to") ? Num(o, "to") : (double?)null, Num(o, "by"), Has(o, "mute") ? o["mute"] is true : (bool?)null); return null;
         case "names": return new Dictionary<string, object> { ["names"] = Apps.Names() };
         // The window you are working in, so that it can have the keyboard back after you wrote to OpenDive.
         case "front": { var w = Win.GetForegroundWindow(); return new Dictionary<string, object> { ["window"] = Where.Own(w) ? 0 : w.ToInt64() }; }

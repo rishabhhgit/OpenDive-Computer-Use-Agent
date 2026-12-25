@@ -23,8 +23,8 @@ test('access is asked for once, then speech and typing work without more questio
   await m.restart(); await sleep(100); assert.ok(!m.told.slice(-3).some(t => t.ask === 'access'), 'not asked again after a restart')
 }))
 test('missing permissions are explained, and a task waits for them and then starts by itself', () => other({}, async m => {
-  await m.access('full'); m.screen = { control: false }; await m.type('HANG'); await sleep(200)
-  assert.equal(m.prompts.length, 0); assert.match(m.state.notice, /as soon as you have allowed/); assert.equal(m.state.status, 'idle')
+  await m.access('full'); m.screen = { control: false }; m.type('HANG'); await until(() => /as soon as you have allowed/.test(m.state.notice), 'the notice')
+  assert.equal(m.prompts.length, 0); assert.equal(m.state.status, 'idle')
   m.allow(); await sleep(100); assert.equal(m.prompts.length, 0); m.screen = {}; m.allow(); await until(() => m.prompts.includes('HANG'), 'the task')
   await until(() => m.state.doing, 'work'); await m.use('look'); m.screen = { control: false }; assert.match((await m.act(click)).text, /allow it on the Setup page/); m.stop(); await m.idle()
   // What you say is never written to a file, not even while it waits.

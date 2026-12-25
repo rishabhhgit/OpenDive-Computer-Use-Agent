@@ -85,6 +85,6 @@ try {
   show('git', 'push', 'origin', 'HEAD')
   const get = `curl -fL https://github.com/${repo}/releases/latest/download/opendive.tar.gz | tar xz && cd opendive && npm start`
   show('gh', 'release', 'create', `v${version}`, pack, latest, '--repo', repo, '--target', run('git', 'rev-parse', 'HEAD'), '--title', `OpenDive ${version}`, '--latest',
-    '--notes', `If you already have OpenDive, it updates itself.\n\nTo install it, you need macOS 26, [Node.js 24](https://nodejs.org) and Apple's command line tools (\`xcode-select --install\`). Then run this in the Terminal:\n\n\`\`\`\n${get}\n\`\`\``)
+    '--notes', `If you already have OpenDive on a Mac, it updates itself.\n\n**Mac:** you need macOS 26, [Node.js 24](https://nodejs.org) and Apple's command line tools (\`xcode-select --install\`). Then run this in the Terminal:\n\n\`\`\`\n${get}\n\`\`\`\n\n**Windows:** download OpenDive-Setup.exe below and open it. It is added about ten minutes after the release, once its tests have passed. Windows warns because the file is not signed: choose "More info", then "Run anyway".`)
   console.log(`\nVersion ${version} is out. The apps of the others look for it every five minutes.\nWhoever does not have the app yet runs this in the Terminal:\n\n  ${get}\n`)
 } catch (e) { undo(); console.error(e instanceof Problem ? e.message : e); process.exitCode = 1 } finally { rmSync(dir, { recursive: true, force: true }) }

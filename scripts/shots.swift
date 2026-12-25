@@ -85,9 +85,6 @@ Shall I send the slides now?
       let b = board(set)
       draw(DeskView(b: b, m: Meter(), life: Life(), spirit: Spirit()).environment(\.flat, true), size, b.me, name, wait: 0.4)
     }
-    let days = [Entry(id: 1, at: Date().addingTimeInterval(-900), spoken: false, asked: "Open Safari and show the weather in Delhi", reply: "Done. Delhi is at **14 °C** with fog.", state: "done"),
-                Entry(id: 2, at: Date().addingTimeInterval(-300), spoken: true, asked: "", reply: rich, state: "done"),
-                Entry(id: 3, at: Date(), spoken: false, asked: "Make a new note with a shopping list\nand add oat milk", state: "running")]
     let use = Ask(id: "1", title: "Use Terminal on your computer", detail: "It wants to click and type in Terminal (window: zsh). This app can run commands.", choices: [Choice(id: "allow", title: "Allow"), Choice(id: "always", title: "Always allow"), Choice(id: "deny", title: "Do not allow")])
     let lines = (1...14).map { "\($0). A line of a longer answer, which has to scroll and stay easy to read." }.joined(separator: "\n")
 
@@ -139,7 +136,7 @@ Shall I send the slides now?
 
     // The window.
     desk("40-desk-home") { $0.me = pet("otter", "Momo", who: "Rishabh") }
-    desk("41-desk-today") { $0.me = pet("fox", "Kit", "violet"); $0.log = days; $0.status = "running"; $0.doing = "Opening Notes" }
+    desk("41-desk-working") { $0.me = pet("fox", "Kit", "violet"); $0.status = "running"; $0.doing = "Opening Notes" }
     desk("42-desk-need") { $0.screen = false; $0.control = false }
     desk("43-desk-accounts") { $0.desk = .accounts; $0.accounts = three("in", "out", "missing") }
     desk("43b-desk-sign-in") { $0.desk = .accounts; $0.accounts = three("out", "in", "missing"); $0.confirm = "claude signin" }

@@ -200,9 +200,8 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     check(calm && !home.contains("update restart") && restart.contains("update restart"), "a new version is put in place from the settings, and from nowhere else \(home) \(restart)")
     b.update = Update()
     b.accounts = ["claude", "codex", "gemini"].map { Account(id: $0, title: $0, company: "", state: "out", detail: "Not signed in", problem: false, install: "", signin: "", signout: "") }; b.agent = "claude"; b.screen = false; b.control = false; b.micAllowed = false; b.access = "none"
-    b.log = (1...9).map { Entry(id: $0, at: Date(), spoken: false, asked: "Task \($0)", reply: "Done", state: "done") }
     var stiff: [String] = []
-    for p in [Board.Desk.setup, .home, .look, .settings] {
+    for p in [Board.Desk.setup, .look, .settings] {
       b.desk = p; await wait(0.35)
       // On a busy Mac a page needs longer until all of it is there.
       for _ in 0..<40 { if let s = scroller(v), let d = s.documentView, d.frame.height - s.contentView.bounds.height > 60 { break }; await wait(0.1) }
@@ -212,8 +211,10 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
       if s.contentView.bounds.minY - was < 40 { stiff.append("\(p) \(was) to \(s.contentView.bounds.minY)") }
       moves = 0; await drag(v, CGPoint(x: 20, y: 300), by: CGSize(width: 60, height: 20)); if moves != 1 { stiff.append("\(p) cannot be moved") }
     }
+    // There is nothing to scroll on Home, but it can be taken as well.
+    b.desk = .home; await wait(0.35); moves = 0; await drag(v, CGPoint(x: 20, y: 300), by: CGSize(width: 60, height: 20)); if moves != 1 { stiff.append("home cannot be moved") }
     check(stiff == [], "every page scrolls, and the window can be taken on each \(stiff)")
-    b.log = []; b.access = "full"; b.accounts = []; b.screen = true; b.control = true; b.desk = .home; await wait(0.4)
+    b.access = "full"; b.accounts = []; b.screen = true; b.control = true; b.desk = .home; await wait(0.4)
     // With nothing below it, the text field is in the middle of the window.
     func field(_ v: NSView) -> NSTextField? { (v as? NSTextField) ?? v.subviews.lazy.compactMap { field($0) }.first }
     moves = 0; if let f = field(v) { await drag(v, v.convert(CGPoint(x: f.bounds.midX, y: f.bounds.midY), from: f), by: CGSize(width: 60, height: 0)) }

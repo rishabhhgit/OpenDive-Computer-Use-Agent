@@ -5,15 +5,6 @@ import SwiftUI
 // The agent works in whatever app is in front, and its pictures of the screen leave this app out. So this window gets out of the way
 // as soon as the agent needs the screen, and the logo at the top shows how it is going.
 
-/// One thing you asked for since the app was opened. Kept in memory only. What you said is never in it: spoken words are not shown anywhere.
-struct Entry: Identifiable, Equatable {
-  let id: Int, at: Date, spoken: Bool
-  var asked: String
-  var reply = ""
-  /// running, done, stopped or error
-  var state = "running"
-}
-
 struct DeskView: View {
   @ObservedObject var b: Board
   let m: Meter, life: Life, spirit: Spirit
@@ -86,7 +77,6 @@ private struct Home: View {
   let m: Meter, life: Life, spirit: Spirit
   @Kept private var text = ""
   @FocusState private var typing: Bool
-  private static let ideas = ["Show me the weather in Delhi", "Make a note with a shopping list", "Find the newest PDF in my Downloads", "Play some relaxing music"]
 
   private var hello: String {
     let hour = Calendar.current.component(.hour, from: Date()), part = hour < 5 ? "Hello" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
@@ -103,12 +93,12 @@ private struct Home: View {
   }
 
   var body: some View {
-    GeometryReader { page in ScrollView { content.frame(minHeight: b.log.isEmpty ? page.size.height : nil) } }
+    GeometryReader { page in ScrollView { content.frame(minHeight: page.size.height) } }
     .scrollBounceBehavior(.basedOnSize)
     .modifier(Follows(logo: logo, middle: middle))
     .onAppear { typing = true }
   }
-  /// In the middle of the window, until there is a list below it.
+  /// In the middle of the window. What you ask for is not listed anywhere.
   private var content: some View {
     VStack(spacing: 0) {
       Button { spirit.hop(); b.act("desk-talk", b.mic ? "off" : "on") } label: { logo }
@@ -119,7 +109,6 @@ private struct Home: View {
       if b.phase == .setup { Pill("Finish the setup", .strong) { b.desk = .setup }.padding(.top, 16) }
       if b.phase == .stuck { Pill("Try again", .strong) { b.act("again", "") }.padding(.top, 16) }
       box.padding(.top, 34)
-      if b.log.isEmpty { ideas.padding(.top, 14) } else { Today(b: b).padding(.top, 28) }
     }
     .frame(maxWidth: 540)
     .padding(.horizontal, 32).padding(.top, 20).padding(.bottom, 40)
@@ -149,54 +138,5 @@ private struct Home: View {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
     if t.isEmpty { return }
     text = ""; b.act("desk", t)
-  }
-  private var ideas: some View {
-    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
-      ForEach(Home.ideas, id: \.self) { idea in
-        Button { text = idea; typing = true } label: { Text(idea).font(.system(size: 13, weight: .medium)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).frame(height: 36) }
-          .buttonStyle(Press(kind: .soft, radius: 18)).accessibilityLabel(idea)
-      }
-    }
-  }
-}
-
-/// What you asked for since the app was opened, the newest first.
-private struct Today: View {
-  @ObservedObject var b: Board
-  private static let clock: DateFormatter = { let f = DateFormatter(); f.timeStyle = .short; f.dateStyle = .none; return f }()
-  var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack {
-        Text("Today").font(.system(size: 14, weight: .semibold)).padding(.leading, 4)
-        Spacer(minLength: 0)
-        Pill("Clear", .bare, small: true) { b.act("forget", "") }.help("Forget this list. It is never saved anyway")
-      }
-      ForEach(b.log.reversed()) { e in card(e) }
-    }
-  }
-  private func mark(_ e: Entry) -> (String, Color) {
-    switch e.state {
-    case "done": return ("Done", Tone.mint)
-    case "stopped": return ("Stopped", Tone.soft)
-    case "error": return ("Did not work", Tone.amber)
-    default: return (b.working ? "Working" : "Waiting", b.theme.accent)
-    }
-  }
-  private func card(_ e: Entry) -> some View {
-    let m = mark(e)
-    return VStack(alignment: .leading, spacing: 8) {
-      HStack(alignment: .firstTextBaseline, spacing: 9) {
-        Image(systemName: e.spoken ? "waveform" : "keyboard").font(.system(size: 12, weight: .medium)).foregroundStyle(Tone.soft).frame(width: 18)
-        // What you said is not shown, only that you said something.
-        Text(e.spoken ? "Spoken request" : e.asked).font(.system(size: 14, weight: .semibold)).lineLimit(4).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-        Spacer(minLength: 8)
-        Text(m.0).font(.system(size: 12, weight: .semibold)).foregroundStyle(m.1)
-        Text(Today.clock.string(from: e.at)).font(.system(size: 12)).foregroundStyle(Tone.soft)
-      }
-      if !e.reply.isEmpty { Blocks(text: e.reply).padding(.leading, 27) }
-    }
-    .padding(.horizontal, 14).padding(.vertical, 12)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background { Box() }
   }
 }

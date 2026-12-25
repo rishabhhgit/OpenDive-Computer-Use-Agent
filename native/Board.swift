@@ -112,8 +112,6 @@ struct Update: Equatable {
   /// Somebody can see it, and it is the one you are using.
   @Published var deskSeen = false
   @Published var deskKey = false
-  /// What you asked for since the app was opened, the newest last. Never saved.
-  @Published var log: [Entry] = []
 
   // Settings.
   @Published var accounts: [Account] = []

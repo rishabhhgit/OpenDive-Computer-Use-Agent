@@ -79,6 +79,7 @@ import SwiftUI
     ui.panel.toggle = { [weak self] in self?.swap() }
     b.me = Personal(prefs.dictionary(forKey: "personal") ?? [:])
     voice.second = { [weak self] in await self?.listenTwice($0) ?? "" }; net.start(queue: .main)
+    b.$draft.map(\.isEmpty).removeDuplicates().sink { [weak self] empty in if !empty { self?.getReady() } }.store(in: &bag)
     b.$me.dropFirst().debounce(for: .milliseconds(300), scheduler: RunLoop.main).sink { prefs.set($0.saved, forKey: "personal") }.store(in: &bag)
     // The card opens and closes with what there is to show.
     b.objectWillChange.debounce(for: .milliseconds(12), scheduler: RunLoop.main).sink { [weak self] _ in self?.changed() }.store(in: &bag)
@@ -151,6 +152,21 @@ import SwiftUI
     if shownIcon != b.working { shownIcon = b.working; item?.button?.image = MenuIcon.image(working: b.working) }
   }
   private var shownIcon: Bool?
+
+  /// The first picture of the screen takes up to half a second. So it is asked for while you are still speaking or typing, and is there when you are done.
+  /// It stays in this app until the agent looks, and without a task the recording ends after 20 seconds.
+  private func getReady() {
+    if quiet || !able || b.working || eyes != nil { return }
+    Task { try? await openEyes() }
+  }
+  private var eyes: Task<Void, Error>?
+  /// One start at a time, or the screen would be recorded twice.
+  private func openEyes() async throws {
+    if let e = eyes { return try await e.value }
+    let e = Task { try await watcher.start() }
+    eyes = e; defer { eyes = nil }
+    try await e.value
+  }
 
   // MARK: The engine
 
@@ -237,7 +253,7 @@ import SwiftUI
       if b.working && !was { b.notice = ""; calledOff = false; acted = false; both { $0.at(.think); $1.at(.think) } }
       if let j = (o["job"] as? String).flatMap(Job.init) { both { $0.at(j); $1.at(j) } }
       if o["feel"] as? String == "loved" { both { $0.love(); $1.love() } }
-      if was && !b.working { doneAt = uptime(); if !quiet, !ui.shown, !b.reply.isEmpty || !b.notice.isEmpty { ui.show() }; finished(); close() }
+      if was && !b.working { doneAt = uptime(); if !quiet, !ui.shown, !b.reply.isEmpty || !b.notice.isEmpty { ui.show() }; finished() }
       return [:]
     case "ask":
       if let id = o["ask"] as? String { b.ask = Ask(id: id, title: o["title"] as? String ?? "", detail: o["detail"] as? String ?? "", choices: choices(o["choices"])); if !quiet, b.question != nil { ui.show() } } else { b.ask = nil }
@@ -250,7 +266,7 @@ import SwiftUI
         let (d, size) = try await watcher.closeUp(CGRect(x: a[0].doubleValue, y: a[1].doubleValue, width: a[2].doubleValue - a[0].doubleValue, height: a[3].doubleValue - a[1].doubleValue))
         return ["image": d.base64EncodedString(), "width": size.width, "height": size.height]
       }
-      try await watcher.start()
+      try await openEyes()
       await watcher.settle(least: num(o, "least"), most: max(0.05, num(o, "most")))
       let d = try await watcher.picture()
       looked = uptime()
@@ -417,11 +433,11 @@ import SwiftUI
     switch h {
     case .state(let t): say(t)
     case .level(let l): ui.meter.add(l)
-    case .hearing(let on): b.hearing = on; if on { stir() }
+    case .hearing(let on): b.hearing = on; if on { stir(); getReady() }
     case .final(let t, let other):
       if hits("stop", t) { return stopNow(t) }
       if hits("noise", t) || decided(t) { return }
-      understood(); note("", spoken: true); event("said", ["text": t, "other": other])
+      understood(); event("said", ["text": t, "other": other])
     case .failed(let t): b.mic = false; b.hearing = false; ui.meter.clear(); say(t)
     }
   }
@@ -499,20 +515,6 @@ import SwiftUI
     if acted { ui.celebrate() }
   }
   private func swap() { talks = !b.mic; listen(!b.mic); if !b.mic { ui.focusText() } }
-  /// Writes down that you asked for something. What you say is never written down, only that you said it.
-  private func note(_ text: String, spoken: Bool) {
-    if b.working, let i = b.log.indices.last, b.log[i].state == "running" { if !spoken { b.log[i].asked += (b.log[i].asked.isEmpty ? "" : "\n") + text }; return }
-    b.log.removeAll { $0.state == "running" }
-    b.log.append(Entry(id: (b.log.last?.id ?? 0) + 1, at: Date(), spoken: spoken, asked: spoken ? "" : String(text.prefix(2000))))
-    if b.log.count > 40 { b.log.removeFirst(b.log.count - 40) }
-  }
-  /// The task is over: its answer goes next to what you asked.
-  private func close() {
-    guard let i = b.log.indices.last, b.log[i].state == "running" else { return }
-    b.log[i].reply = b.reply.isEmpty ? b.notice : b.reply
-    b.log[i].state = calledOff ? "stopped" : b.status == "error" ? "error" : "done"
-  }
-
   // MARK: What you press
 
   private func stopNow(_ text: String = "") {
@@ -538,7 +540,7 @@ import SwiftUI
     case "typed":
       ui.panel.sent(); b.writing = false; ui.giveKeys()
       if hits("stop", v) { return stopNow(v) }
-      if !decided(v) { note(v, spoken: false); event("typed", ["text": v]) }
+      if !decided(v) { event("typed", ["text": v]) }
     // From the window. It makes room at once, so the first look already sees the app behind it.
     case "desk": if b.missing.isEmpty { desk?.away(); ui.show() } else { window(.setup) }; pressed("typed", v)
     case "desk-talk":
@@ -549,7 +551,6 @@ import SwiftUI
     // The page that gets it ready is done, or put off.
     case "start": desk?.close(); ui.spirit.hop(); ui.life.play(.hello)
     case "reopen": setting = true; comeBack(); NSApp.terminate(nil)
-    case "forget": b.log.removeAll { $0.state != "running" || !b.working }
     case "allow": allow(v)
     case "review": endReview(v == "yes")
     case "answer": if let a = b.ask { event("answer", ["ask": a.id, "choice": v]); b.ask = nil }

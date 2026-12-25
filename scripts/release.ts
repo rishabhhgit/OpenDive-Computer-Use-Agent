@@ -102,7 +102,8 @@ async function main() {
   const open = run('git', 'status', '--porcelain')
   if (open) throw new Problem(`Some changes are not committed yet:\n\n${open}\n\nLook through them, because they become public. Then:  git add -A && git commit -m "What is new"`)
 
-  const out = (v: string) => works('gh', 'release', 'view', `v${v}`, '--repo', repo), now = read().version, wish = process.argv[2]
+  /** Also a number whose version was taken back or is kept under another one. Whoever has it already would never get a second version of that number. */
+  const out = (v: string) => works('gh', 'release', 'view', `v${v}`, '--repo', repo) || works('gh', 'api', `repos/${repo}/git/ref/tags/v${v}`), now = read().version, wish = process.argv[2]
   if (wish && !/^\d+\.\d+\.\d+$/.test(wish)) throw new Problem('A version looks like this: 1.2.0')
   let version = wish ?? now
   // The next number that is free. One can be taken by a version that was only kept, like 1.0.3.

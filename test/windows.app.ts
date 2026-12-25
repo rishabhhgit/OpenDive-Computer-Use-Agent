@@ -70,7 +70,7 @@ before(async () => {
   mkdirSync(SHOTS, { recursive: true }); writeFileSync(join(dir, 'settings.json'), JSON.stringify({ access: 'full' }))
   hands.start(HANDS, [], process.env, join(SHOTS, 'hands2.log')); await until(() => hands.running, 'the hands')
   if (hears) { mkdirSync(join(dir, 'models')); copyFileSync(path(MODELS, NEMOTRON), path(join(dir, 'models'), NEMOTRON)); record() }
-  app = spawn(APP, [`--remote-debugging-port=${PORT}`, ...(hears ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${sound}%noloop`] : [])], { env: { ...process.env, PATH: [join(ROOT, 'test/bin'), process.env.PATH].join(delimiter), OPENDIVE_ONLY_PATH: '1', OPENDIVE_DATA: dir, OPENDIVE_REVIEW_SECONDS: '3', ELECTRON_ENABLE_LOGGING: '1' }, stdio: ['ignore', openSync(join(SHOTS, 'app.log'), 'w'), openSync(join(SHOTS, 'app-errors.log'), 'w')] })
+  app = spawn(APP, [`--remote-debugging-port=${PORT}`, ...(hears ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${sound}%noloop`] : [])], { env: { ...process.env, PATH: [join(ROOT, 'test/bin'), process.env.PATH].join(delimiter), OPENDIVE_ONLY_PATH: '1', OPENDIVE_DATA: dir, OPENDIVE_REVIEW_SECONDS: '3' }, stdio: ['ignore', openSync(join(SHOTS, 'app.log'), 'w'), openSync(join(SHOTS, 'app-errors.log'), 'w')] })
   app.on('exit', (code, signal) => { if (!ending) console.log(`the app ended by itself: ${code} ${signal ?? ''}`) })
   bar = await Page.open('bar.html'); desk = await Page.open('desk.html')
 }, { timeout: 90_000 })

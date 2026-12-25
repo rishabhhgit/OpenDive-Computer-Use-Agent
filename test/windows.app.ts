@@ -14,12 +14,22 @@ const only = { skip: process.platform !== 'win32' || !existsSync(APP) }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms)), dir = mkdtempSync(join(tmpdir(), 'opendive-app-')), hands = new Link()
 async function until<T>(f: () => T | Promise<T>, what: string, ms = 15_000): Promise<NonNullable<T>> { for (const end = Date.now() + ms; Date.now() < end; await sleep(25)) { const v = await f(); if (v) return v as NonNullable<T> } throw new Error(`Waited too long for ${what}`) }
 
+/** Runs a program and waits for it, but never for long. PowerShell 7 leaves a list of modules that the older one stumbles over. */
+function go(file: string, ...args: string[]) { const r = spawnSync(file, args, { encoding: 'utf8', timeout: 20_000, env: { ...process.env, PSModulePath: undefined } }); if (r.error) throw new Error(`${args.join(' ').slice(0, 90)}: ${r.error.message}`); return (r.stdout ?? '').trim() }
+const ask = (what: string) => go('powershell', '-NoProfile', '-NonInteractive', '-Command', what)
+/** The running parts of the app that is tested: their name, their own memory in MB, and their number. */
+function parts() {
+  const all = ask("([wmisearcher]\"SELECT ProcessId, CommandLine, PrivatePageCount FROM Win32_Process WHERE Name='OpenDive.exe' OR Name='opendive-hands.exe'\").Get() | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, [math]::Round($_.PrivatePageCount / 1MB), $_.CommandLine }").split(/\r?\n/).filter(Boolean)
+  return all.map(l => { const [pid, mb, ...rest] = l.split(' '), c = rest.join(' '); return { pid: Number(pid), mb: Number(mb), name: /opendive-hands/.test(c) ? 'hands' : /engine/.test(c) && !/--type/.test(c) ? 'engine' : /sub-type=(?:\w+\.)*(\w+)/.exec(c)?.[1] ?? /--type=([\w-]+)/.exec(c)?.[1] ?? 'app' } })
+}
+const names = (l: { name: string; mb: number }[]) => l.map(p => `${p.name} ${p.mb}`).join(', ')
+
 /** The speech model, if it was fetched before. */
 const MODELS = process.env.OPENDIVE_MODELS ?? '', hears = MODELS && have(MODELS, NEMOTRON), SAYS = 'Open the calendar and show me tomorrow.', sound = join(dir, 'voice.wav')
 /** What the microphone hears: a second of silence, a voice of Windows, and silence again. */
 function record() {
   const raw = join(dir, 'raw.wav')
-  spawnSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); $s.SetOutputToWaveFile('${raw}', $f); $s.Speak('${SAYS}'); $s.Dispose()`], { stdio: 'inherit' })
+  ask(`Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); $s.SetOutputToWaveFile('${raw}', $f); $s.Speak('${SAYS}'); $s.Dispose()`)
   const w = readFileSync(raw), pcm = w.subarray(w.indexOf('data') + 8), all = Buffer.concat([Buffer.alloc(32_000), pcm, Buffer.alloc(32_000 * 8)]), head = Buffer.alloc(44)
   head.write('RIFF', 0); head.writeUInt32LE(36 + all.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(16_000, 24); head.writeUInt32LE(32_000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(all.length, 40)
   writeFileSync(sound, Buffer.concat([head, all]))
@@ -44,18 +54,26 @@ let bar: Page, desk: Page, app: ReturnType<typeof spawn>
 /** What the screen looks like now. */
 async function shot(name: string) { writeFileSync(join(SHOTS, `${name}.jpg`), Buffer.from((await hands.call<any>('look', { least: 0, most: 0.05 })).image, 'base64')) }
 /** Moves the mouse there and clicks, like a hand. */
-async function click(p: { x: number; y: number }, bundle = 'opendive') { spawnSync(PAD, ['at', String(p.x), String(p.y)]); await sleep(120); void bundle }
-const PAD = join(ROOT, 'windows/dist/pad/opendive-pad.exe'), type = (text: string) => spawnSync(PAD, ['write', text])
+async function click(p: { x: number; y: number }, bundle = 'opendive') { go(PAD, 'at', String(p.x), String(p.y)); await sleep(120); void bundle }
+const PAD = join(ROOT, 'windows/dist/pad/opendive-pad.exe'), type = (text: string) => go(PAD, 'write', text)
 
 before(async () => {
   if (only.skip) return
   mkdirSync(SHOTS, { recursive: true }); writeFileSync(join(dir, 'settings.json'), JSON.stringify({ access: 'full' }))
   hands.start(HANDS, [], process.env, join(SHOTS, 'hands2.log')); await until(() => hands.running, 'the hands')
   if (hears) { mkdirSync(join(dir, 'models')); copyFileSync(path(MODELS, NEMOTRON), path(join(dir, 'models'), NEMOTRON)); record() }
-  app = spawn(APP, [`--remote-debugging-port=${PORT}`, ...(hears ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${sound}%noloop`] : [])], { env: { ...process.env, PATH: [join(ROOT, 'test/bin'), process.env.PATH].join(delimiter), OPENDIVE_ONLY_PATH: '1', OPENDIVE_DATA: dir, OPENDIVE_REVIEW_SECONDS: '3' }, stdio: ['ignore', 'inherit', 'inherit'] })
+  app = spawn(APP, [`--remote-debugging-port=${PORT}`, ...(hears ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${sound}%noloop`] : [])], { env: { ...process.env, PATH: [join(ROOT, 'test/bin'), process.env.PATH].join(delimiter), OPENDIVE_ONLY_PATH: '1', OPENDIVE_DATA: dir, OPENDIVE_REVIEW_SECONDS: '3' }, stdio: ['ignore', 'ignore', 'ignore'] })
   bar = await Page.open('bar.html'); desk = await Page.open('desk.html')
 }, { timeout: 90_000 })
-after(async () => { if (only.skip) return; app.kill(); hands.stop(); await sleep(1500); try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) } catch { /* a file is still open */ } })
+after(async () => {
+  if (only.skip) return
+  // Ended the hard way, as after a crash. None of its parts may stay.
+  app.kill(); hands.stop(); let left = parts()
+  for (const end = Date.now() + 12_000; left.length && Date.now() < end; left = parts()) await sleep(700)
+  if (left.length) { console.log('still running after the end of the app:', names(left)); for (const p of left) try { process.kill(p.pid) } catch { /* it has ended meanwhile */ } }
+  await sleep(1500); try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) } catch { /* a file is still open */ }
+  assert.equal(names(left), '', 'nothing of the app stays')
+}, { timeout: 60_000 })
 
 test('the logo comes out at the top of the screen', only, async () => {
   await until(async () => /What should I do/.test(await bar.text()), 'the logo', 30_000); await sleep(1800); await shot('app-1-logo')
@@ -73,7 +91,7 @@ test('what you type is done, and its answer opens a card', only, async () => {
 test('it can be taken and moved, smoothly', only, async () => {
   const from = await bar.spot('.head'), was = await bar.run(() => document.querySelector('.head')!.getBoundingClientRect().x)
   await bar.run(() => { const w = window as any; w.times = []; const f = (t: number) => { w.times.push(t); if (w.times.length < 400) requestAnimationFrame(f) }; requestAnimationFrame(f) })
-  spawnSync(PAD, ['drag', String(from.x), String(from.y), String(from.x - 260), String(from.y + 180)]); await sleep(300); await shot('app-4-moved')
+  go(PAD, 'drag', String(from.x), String(from.y), String(from.x - 260), String(from.y + 180)); await sleep(300); await shot('app-4-moved')
   const now = await bar.run(() => document.querySelector('.head')!.getBoundingClientRect().x), times = await bar.run(() => (window as any).times as number[]), gaps = times.slice(1).map((t, i) => t - times[i])
   console.log(`moved ${Math.round(now - was)} points, ${gaps.length} pictures, longest ${Math.max(...gaps).toFixed(0)} ms`); assert.ok(now - was < -100, `${now - was}`)
   await bar.run(() => (window as any).opendive.send('home')); await sleep(600)
@@ -96,16 +114,13 @@ test('what you say is understood on this PC and done', { ...only, skip: only.ski
   assert.match(said, /open the calendar and show me tomorrow/i); await bar.run(() => (window as any).opendive.send('mic', 'off'))
 })
 test('it costs little, at rest and while it works', only, async () => {
-  // Without modules, because the ones of PowerShell 7 confuse this older one, and never for long.
-  const ask = (what: string) => (spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', what], { encoding: 'utf8', timeout: 15_000, env: { ...process.env, PSModulePath: undefined } }).stdout ?? '').trim()
+  console.log('at rest, memory of each part in MB:', names(parts()))
   const now = () => { const [cpu, mb] = ask("$p = Get-Process OpenDive, opendive-hands -ErrorAction SilentlyContinue; ($p | Measure-Object CPU -Sum).Sum; ($p | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB").split(/\s+/).map(Number); return { cpu, mb, at: Date.now() } }
-  const list = ask("([wmisearcher]\"SELECT CommandLine, PrivatePageCount FROM Win32_Process WHERE Name='OpenDive.exe' OR Name='opendive-hands.exe'\").Get() | ForEach-Object { '{0} {1}' -f [math]::Round($_.PrivatePageCount / 1MB), $_.CommandLine }").split(/\r?\n/)
-  console.log('at rest, memory of each part in MB:', list.map(l => `${/opendive-hands/.test(l) ? 'hands' : /engine/.test(l) && !/--type/.test(l) ? 'engine' : /sub-type=(?:\w+\.)*(\w+)/.exec(l)?.[1] ?? /--type=([\w-]+)/.exec(l)?.[1] ?? 'app'} ${l.split(' ')[0]}`).join(', '))
   const cost = async (when: string) => { const a = now(); await sleep(8000); const z = now(); console.log(`${when}: ${((z.cpu - a.cpu) / ((z.at - a.at) / 1000) * 100).toFixed(1)} % of one core, ${Math.round(z.mb)} MB`) }
   for (const pet of ['otter', '']) { await bar.run((pet: string) => (window as any).opendive.send('me', { pet }), pet); await sleep(2500); await cost(`at rest ${pet ? 'with' : 'without'} a pet`) }
   await bar.run(() => { const send = (window as any).opendive.send; send('me', { pet: 'otter' }); send('typed', 'HANG') }); await until(async () => /Stop/.test(await bar.run(() => document.querySelector('.bar')?.innerHTML ?? '')), 'the task'); await sleep(1500); await cost('at work with a pet')
   await bar.run(() => (window as any).opendive.send('stop')); await sleep(600)
 })
 test('the shortcut hides it and brings it back', only, async () => {
-  spawnSync(PAD, ['shortcut']); await until(() => bar.run(() => !document.getElementById('body')!.classList.contains('up')), 'it to hide'); spawnSync(PAD, ['shortcut']); await until(() => bar.run(() => document.getElementById('body')!.classList.contains('up')), 'it to come back')
+  go(PAD, 'shortcut'); await until(() => bar.run(() => !document.getElementById('body')!.classList.contains('up')), 'it to hide'); go(PAD, 'shortcut'); await until(() => bar.run(() => document.getElementById('body')!.classList.contains('up')), 'it to come back')
 })

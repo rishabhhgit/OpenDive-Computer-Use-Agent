@@ -34,6 +34,7 @@ before(async () => {
 after(() => { for (const c of started) c.stdin!.end(); hands.stop() })
 
 test('it knows the window in front, what is at a point, and what the button there is called', only, async () => {
+  assert.equal((await hands.call<any>('limited')).limited, false, 'the connection has no limit')
   const front = await hands.call<any>('target'); assert.deepEqual([front.bundle, front.title], [b, 'Pad'])
   const t = await until(async () => { const r = await hands.call<any>('target', at(spots.send)); return r.label && r }, 'the name of the button'); assert.deepEqual([t.bundle, t.label, t.kind], [b, 'Send', 'button'])
   assert.equal((await hands.call<any>('target', { x: 3, y: 700 })).bundle, 'explorer')

@@ -14,11 +14,11 @@ const LIBRARY = pathToFileURL(join(app.isPackaged ? join(process.resourcesPath, 
 
 /** Looks after everything that listening needs: the model, which is fetched once, the process that reads what you say, and the microphone, which is in the page. */
 export class Ears {
-  private dir: string; private log: string; private tell: (m: FromApp) => void; private heard: (h: Heard) => void; private state: (s: Partial<Board['speech']>) => void
+  private dir: string; private log: string; private limited: () => Promise<boolean>; private tell: (m: FromApp) => void; private heard: (h: Heard) => void; private state: (s: Partial<Board['speech']>) => void
   private child: UtilityProcess | null = null; private on = false; private ready = false; private plain: boolean; private mark: string; private loading: Promise<void> | null = null; private words: ToEars | null = null; private fails = 0; private rest: NodeJS.Timeout | undefined
   /** What is being said and has not been passed on. */
   private now = { talking: false, unsent: '' }
-  constructor(data: string, twice: boolean, tell: (m: FromApp) => void, heard: (h: Heard) => void, state: (s: Partial<Board['speech']>) => void) { this.want = twice; this.dir = join(data, 'models'); this.mark = join(data, 'models', 'without-graphics-card.txt'); this.plain = existsSync(this.mark); this.log = join(data, 'ears.log'); this.tell = tell; this.heard = heard; this.state = state }
+  constructor(data: string, twice: boolean, tell: (m: FromApp) => void, heard: (h: Heard) => void, state: (s: Partial<Board['speech']>) => void, limited: () => Promise<boolean>) { this.limited = limited; this.want = twice; this.dir = join(data, 'models'); this.mark = join(data, 'models', 'without-graphics-card.txt'); this.plain = existsSync(this.mark); this.log = join(data, 'ears.log'); this.tell = tell; this.heard = heard; this.state = state }
   /** At the start: whether everything is there. Then it gets ready at once, so that your first word is not lost. */
   begin() { const there = have(this.dir, NEMOTRON); this.state({ ready: there, loading: null, problem: '' }); if (there) this.wake() }
 
@@ -43,7 +43,7 @@ export class Ears {
     if (this.words) this.send(this.words)
   }
   private received(m: FromEars) {
-    if ('ready' in m) { this.ready = true; this.fails = 0; this.pace = m.pace; this.again(); if (!this.on) this.later() }
+    if ('ready' in m) { this.ready = true; this.fails = 0; this.pace = m.pace; void this.again(); if (!this.on) this.later() }
     if ('failed' in m) { this.ready = true; this.fails = 9; this.child?.kill(); if (this.on) { this.stop(); this.heard({ failed: `The speech model could not be started: ${m.failed}` }) } return }
     if ('second' in m) { this.slow = !m.second; if (this.slow) rmSync(path(this.dir, QWEN), { force: true }); this.show(); return }
     if ('unsent' in m) this.now = m
@@ -53,16 +53,19 @@ export class Ears {
   /** A second, slower model that seldom mishears a name. It comes by itself, but only on a PC that is quick and has room for it: its download is twice as large. */
   private pace = 9; private slow = false; private want: boolean; private second: AbortController | null = null
   private get able() { return !this.slow && this.pace < 0.46 && totalmem() > 11e9 }
-  private again() {
+  private async again(asked = false) {
     if (!this.want || !this.able) return this.show()
     if (have(this.dir, QWEN)) { this.show(); return this.send({ second: path(this.dir, QWEN) }) }
     if (this.second) return
+    // A connection with a limit is not for a large download that nobody asked for.
+    if (!asked && await this.limited()) return this.show()
+    if (this.second || !this.want) return
     const mine = this.second = new AbortController(), show = (part: number) => { if (this.second === mine) this.show(part) }
     show(0)
     fetchFile(this.dir, QWEN, show, fetch, mine.signal).then(() => { if (this.second !== mine) return; this.second = null; this.show(); if (this.child) this.send({ second: path(this.dir, QWEN) }) }, e => { if (this.second === mine) { this.second = null; console.error(e); this.show() } })
   }
   /** Whether you want the second one. */
-  twice(on: boolean) { this.want = on; if (on) return this.again(); this.second?.abort(); this.second = null; this.send({ second: null }); this.show() }
+  twice(on: boolean) { this.want = on; if (on) return void this.again(true); this.second?.abort(); this.second = null; this.send({ second: null }); this.show() }
   private show(part?: number) { this.state({ ready: have(this.dir, NEMOTRON), loading: null, problem: '', twice: !this.want ? 'off' : part !== undefined || this.second ? 'loading' : have(this.dir, QWEN) && !this.slow ? 'on' : this.pace < 9 && !this.able ? 'slow' : 'waiting', part: part ?? 0 }) }
   names(names: string[]) { this.send({ names }) }
   /** After a while without listening it gives its memory back. It is ready again within one or two seconds, and what you say meanwhile is kept. */

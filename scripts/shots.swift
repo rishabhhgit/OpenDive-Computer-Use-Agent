@@ -145,7 +145,8 @@ Shall I send the slides now?
     desk("43b-desk-sign-in") { $0.desk = .accounts; $0.accounts = three("out", "in", "missing"); $0.confirm = "claude signin" }
     desk("44-desk-look") { $0.desk = .look; $0.me = pet("panda", "Bao", "lagoon", who: "Asha") }
     desk("44b-desk-no-pet") { $0.desk = .look; $0.me.pet = "" }
-    desk("45-desk-settings") { $0.desk = .settings; $0.instructions = "Use Apple Mail for email." }
+    desk("45-desk-settings") { $0.desk = .settings; $0.instructions = "Use Apple Mail for email."; $0.ears = Ears(state: "ready", part: 0, text: "") }
+    desk("45a-desk-settings-ears") { $0.desk = .settings; $0.aloud = false; $0.ears = Ears(state: "loading", part: 0.42, text: "") }
     desk("45b-desk-settings-notice") { $0.desk = .settings; $0.notice = "⌃Space is also used by macOS. Choose another shortcut in the settings." }
     desk("45c-desk-settings-update") { $0.desk = .settings; $0.update = Update(state: "ready", version: "1.1.0") }
     desk("45d-desk-settings-getting") { $0.desk = .settings; $0.update = Update(state: "getting", version: "1.1.0") }

@@ -7,6 +7,8 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      times: { description: 'How often the installed app is tested, to find what goes wrong only sometimes', default: '1' }
 permissions:
   contents: write
 # A newer change replaces an older one that is still being tested. A published version is always finished.
@@ -59,8 +61,9 @@ jobs:
           Get-ChildItem "$env:APPDATA/Microsoft/Windows/Start Menu/Programs" -Recurse -Filter 'OpenDive*.lnk' | ForEach-Object { $_.FullName }
       - name: The installed app, on the screen
         if: always()
-        env: { OPENDIVE_MODELS: '${{ github.workspace }}/speech' }
-        run: node --test --test-timeout=90000 test/windows.app.ts
+        timeout-minutes: 15
+        env: { OPENDIVE_MODELS: '${{ github.workspace }}/speech', TIMES: "${{ inputs.times || '1' }}" }
+        run: for ($i = 0; $i -lt [int]$env:TIMES; $i++) { node --test --test-timeout=90000 test/windows.app.ts; if ($LASTEXITCODE) { exit 1 } }
       - name: Uninstall it
         run: |
           $dir = Split-Path $env:OPENDIVE_APP

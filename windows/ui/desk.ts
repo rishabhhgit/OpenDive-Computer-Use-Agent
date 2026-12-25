@@ -62,7 +62,7 @@ function setup(): Kid {
       line(),
       task(3, 'Hear you', 'Microphone. Without it you type', b.micAllowed, done && !b.micAllowed, !b.micAllowed && pill('Allow', () => act('allow', 'mic'), done ? 'strong' : 'soft', true)),
       line(),
-      task(4, 'Understand you', voice.problem || (voice.ready ? 'Hindi, English and both mixed, on this PC' : voice.loading == null ? 'Its ears for Hindi and English are loaded once' : `Loading its ears for Hindi and English: ${Math.round(voice.loading * 100)} %`), voice.ready, done && b.micAllowed && !voice.ready,
+      task(4, 'Understand you', voice.problem || (voice.ready ? 'Hindi, English and both mixed, on this PC' : voice.loading == null ? 'Its ears for Hindi and English load once, 750 MB' : `Loading its ears for Hindi and English: ${Math.round(voice.loading * 100)} %`), voice.ready, done && b.micAllowed && !voice.ready,
         !voice.ready && (voice.loading == null ? pill(voice.problem ? 'Try again' : 'Load', () => act('speech', 'load'), 'soft', true) : h('div', { class: 'load' }, h('i', { style: { width: `${voice.loading * 100}%` } }))))),
     b.notice && h('div', { key: 'notice', class: 'aside' }, h('div', { class: 'grow', style: { 'padding-top': '5px' } }, note(b.notice, b.stuck || b.status === 'error')), b.stuck && pill('Try again', () => act('again'), 'strong', true)),
     h('button', { key: 'start', type: 'button', class: `press ${done ? 'strong' : 'soft'} long`, onclick: () => act('start') }, done ? 'Start' : 'Finish later'))
@@ -152,7 +152,7 @@ let own_: HTMLTextAreaElement | null = null
 const save = () => { if (own_ && own_.value !== b.instructions) act('instructions', own_.value) }
 function twice(): string {
   const { twice: t, part } = b.speech
-  return t === 'off' ? 'A second listener catches what the first one mishears. Loads 1.5 GB once' : t === 'loading' ? `Loading the second listener: ${Math.round(part * 100)} %. You can talk meanwhile` : t === 'on' ? 'Two listeners on this PC, so that it hears exactly what you say' : 'The second listener comes by itself, if this PC is quick enough. 1.5 GB, once'
+  return t === 'off' ? 'A second listener catches what the first one mishears. Loads 1.5 GB once' : t === 'loading' ? `Loading the second listener: ${Math.round(part * 100)} %. You can talk meanwhile` : t === 'on' ? 'Two listeners on this PC: one catches what the other mishears' : 'Comes by itself on a quick PC, but not over a connection with a limit. 1.5 GB, once'
 }
 function settings(): Kid {
   const u = b.update, busy = u.state === 'checking', out = u.state === 'ready', version = busy ? 'Looking for a newer one…' : u.state === 'current' ? 'This is the newest one' : out ? `Version ${u.version} is out` : u.state === 'error' ? u.text : 'You are told here when there is a newer one'

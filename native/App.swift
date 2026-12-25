@@ -4,6 +4,7 @@ import AppKit
 import AVFoundation
 import Carbon.HIToolbox
 import Combine
+import Network
 import SwiftUI
 
 @main struct Main {
@@ -55,6 +56,8 @@ import SwiftUI
   /// You asked aloud, so the answer is read to you.
   private var spoke = false
   private let speaker = Speaker()
+  /// Whether the Mac is connected through a phone, or should save data.
+  private let net = NWPathMonitor()
   /// What the second listener has been asked and not answered yet.
   private var asking = 0, waiting: [Int: CheckedContinuation<String, Never>] = [:]
   /// When something last happened here. After a while of nothing the pet falls asleep.
@@ -77,7 +80,7 @@ import SwiftUI
     }
     ui.panel.toggle = { [weak self] in self?.swap() }
     b.me = Personal(prefs.dictionary(forKey: "personal") ?? [:]); b.aloud = !prefs.bool(forKey: "silent")
-    voice.second = { [weak self] in await self?.listenTwice($0) ?? "" }
+    voice.second = { [weak self] in await self?.listenTwice($0) ?? "" }; net.start(queue: .main)
     speaker.changed = { [weak self] on in self?.b.speaking = on }
     b.$me.dropFirst().debounce(for: .milliseconds(300), scheduler: RunLoop.main).sink { prefs.set($0.saved, forKey: "personal") }.store(in: &bag)
     // The card opens and closes with what there is to show.
@@ -441,7 +444,7 @@ import SwiftUI
     if quiet || on == b.mic || on && !b.connected { return }
     let unsent = voice.unsent
     b.mic = on; b.hearing = false; b.notice = ""; ui.meter.clear()
-    if on { event("ears", ["do": "wake"]); Task { await voice.start() }; return }
+    if on { event("ears", ["do": "wake", "limited": net.currentPath.isExpensive || net.currentPath.isConstrained]); Task { await voice.start() }; return }
     voice.stop()
     event("ears", ["do": "rest"])
     if keep && !unsent.isEmpty { heard(.final(unsent, "")) }

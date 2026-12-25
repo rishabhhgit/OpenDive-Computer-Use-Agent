@@ -11,7 +11,7 @@ import { cleanEnv, DATA, errText, WIN } from './util.ts'
 /**
  * The second listener on a Mac. Apple's recognizer reads what you say, and this reads the same sound again with another model, on this Mac too.
  * Two listeners seldom mishear the same word. Where they differ the AI gets both readings, and works out what you said.
- * Its model and library are fetched once, when you first talk, unless you have switched it off. Until then, and whenever it is too slow, there is only the first reading.
+ * Its model and library are fetched once, when you first talk, unless you have switched it off or the connection has a limit. Until then, and whenever it is too slow, there is only the first reading.
  */
 const DIR = join(DATA, 'ears'), LIBRARY = process.env.OPENDIVE_EARS ?? join(DIR, 'node_modules/transcribe-cpp/dist/index.js'), MODELS = join(DATA, 'models')
 /** The library transcribe.cpp (MIT) as its makers have published it, in fixed versions. */
@@ -45,10 +45,11 @@ async function load() {
     loading = null; show(); wake()
   } catch (e) { if (loading !== mine) return; loading = null; console.error('ears:', errText(e)); show({ state: 'error', text: errText(e) }) }
 }
-function wake() {
+/** `limited`: the connection is a phone's hotspot or saves data. That is not for a large download that nobody asked for. */
+function wake(limited = false) {
   clearTimeout(rest)
   if (child || !settings.ears || !possible || fails > 2) return
-  if (!there()) return void load()
+  if (!there()) return void (limited || load())
   const c = child = fork(join(import.meta.dirname, `ears/child${extname(import.meta.filename)}`), [path(MODELS, NEMOTRON), process.env.OPENDIVE_EARS ? LIBRARY : pathToFileURL(LIBRARY).href], { cwd: DATA, env: cleanEnv(), serialization: 'advanced', stdio: ['ignore', 'ignore', 'inherit', 'ipc'] })
   c.on('message', (m: { ready?: string; n?: number; text?: string }) => { if (m.ready) { ready = true; fails = 0 } else tell('heard', { n: m.n, text: m.text }) })
   c.on('error', () => {}); c.on('exit', code => { if (child !== c) return; child = null; ready = false; if (code) fails++ })
@@ -56,7 +57,7 @@ function wake() {
 function sleep() { clearTimeout(rest); const c = child; child = null; ready = false; c?.disconnect() }
 
 export function event(d: any) {
-  if (d.do === 'wake') wake()
+  if (d.do === 'wake') wake(d.limited === true)
   // After a while without listening it gives its memory back.
   if (d.do === 'rest') { clearTimeout(rest); rest = setTimeout(sleep, 180_000); rest.unref() }
   if (d.do === 'hear') { if (child && ready) child.send({ n: d.n, sound: Buffer.from(String(d.sound), 'base64') }); else tell('heard', { n: d.n, text: '' }) }

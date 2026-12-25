@@ -70,6 +70,7 @@ namespace OpenDive {
     static Dictionary<string, object> Do(Dictionary<string, object> o) {
       var bundle = Str(o, "bundle");
       switch (Str(o, "op")) {
+        case "limited": return new Dictionary<string, object> { ["limited"] = Net.Limited() };
         case "look": {
           var a = List(o.TryGetValue("area", out var v) ? v : null);
           if (a.Length == 4) return Picture(Eyes.CloseUp(a[0], a[1], a[2], a[3]));

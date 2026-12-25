@@ -1,6 +1,6 @@
 {
   "name": "opendive",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "private": true,
   "type": "module",
   "description": "Say or type what you want, and Claude, ChatGPT or Gemini does it on your Mac with the mouse and keyboard",
@@ -10,7 +10,7 @@
   },
   "updates": {
     "from": "https://github.com/rishabhhgit/OpenDive-Computer-Use-Agent/releases",
-    "key": "MCowBQYDK2VwAyEAQPJxo20hkcFxqWQNAol2ADD2CAcbBPt/tGDB4DfBaWg="
+    "key": "MCowBQYDK2VwAyEAQPJxo20hkcFxqWQNAol2ADD2CAcbBPt/tGDB4DfBaWg=", "signer": "b1a24b278119ca3d5e05dd5c18929c59f0e24d76"
   },
   "scripts": {
     "start": "node scripts/app.ts open",

@@ -1,0 +1,187 @@
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import { readLines } from '../engine/util.ts'
+import { Panel, personal, prefs, type Prefs, type World } from '../windows/app/panel.ts'
+import { card, phase, type Board } from '../windows/ui/board.ts'
+import { language, plain } from '../windows/ui/words.ts'
+import { Mac, sleep, until } from './helper.ts'
+
+// The Windows version, as far as it can be tested on any computer: the engine as it is on Windows, and what the app does with the real engine behind it.
+// What happens on a real screen of Windows is tested by windows.screen.ts, which runs only there.
+const WIN = { OPENDIVE_PLATFORM: 'win32' }
+
+/** Runs a little program with the engine's Windows side. */
+function run(code: string, env: Record<string, string> = {}): any {
+  const dir = mkdtempSync(join(tmpdir(), 'opendive-win-'))
+  try { return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code.replaceAll('@/', `${join(import.meta.dirname, '../engine')}/`)], { env: { ...process.env, ...WIN, OPENDIVE_DATA: dir, ...env }, encoding: 'utf8' })) } finally { rmSync(dir, { recursive: true, force: true }) }
+}
+
+test('shortcuts, protected apps and dangerous keys are those of Windows', () => {
+  const r = run(`import * as l from '@/limits.ts'; const t = (bundle, title = '', label = '', app = bundle) => ({ app, bundle, title, label })
+    const k = f => { try { return f() } catch (e) { return e.message } }
+    console.log(JSON.stringify({
+      keys: ['Ctrl+S', 'cmd+s', 'shift+control+k', 'windows+left', 'del', 'enter', 'esc', 'option+f4'].map(l.keys),
+      leaves: ['alt+tab', 'ctrl+escape', 'ctrl+shift+escape', 'win+r', 'win+l', 'win+left', 'ctrl+alt+delete', 'alt+space', 'ctrl+tab', 'alt+f4', 'ctrl+w'].map(x => [x, l.leaves(l.keys(x))]),
+      hold: [k(() => l.modifiers('shift+cmd')), k(() => l.modifiers('win'))],
+      never: [t('bitwarden'), t('1password'), t('keepassxc'), t('consent'), t('microsoft.sechealthui_8wekyb3d8bbwe'), t('opendive'), t('windows.immersivecontrolpanel_cw5n1h2txyewy', 'Settings: Privacy & security'), t('')].map(x => !!l.refusal(x)),
+      fine: [t('chrome', 'Bank'), t('explorer'), t('winword'), t('windows.immersivecontrolpanel_cw5n1h2txyewy', 'Settings: Bluetooth & devices'), t('cursor'), t('microsoft.windowsterminal_8wekyb3d8bbwe')].map(x => l.refusal(x)),
+      asks: ['cmd', 'powershell', 'microsoft.windowsterminal_8wekyb3d8bbwe', 'code', 'regedit', 'windows.immersivecontrolpanel_cw5n1h2txyewy', 'claude_pzs8sxrjxfjjc', 'chrome', 'winword', 'explorer'].map(x => l.canRunCommands(t(x))),
+      chats: [t('5319275a.whatsappdesktop_cv1g1gvanyjgm'), t('msteams_8wekyb3d8bbwe'), t('slack'), t('msedge', 'WhatsApp'), t('msedge', 'News')].map(l.isChat),
+      doubt: [['ctrl+return', 'olk'], ['alt+s', 'outlook'], ['delete', 'explorer'], ['shift+delete', 'winword'], ['return', 'cmd'], ['return', 'slack'], ['return', 'winword'], ['ctrl+s', 'winword'], ['delete', 'winword']].map(([x, b]) => !!l.doubt(x, t(b))),
+      risky: ['Empty Recycle Bin', 'End task', 'Delete', 'New folder'].map(x => l.risky(t('explorer', '', x))),
+    }))`)
+  assert.deepEqual(r.keys, ['ctrl+s', 'ctrl+s', 'ctrl+shift+k', 'win+left', 'delete', 'return', 'escape', 'alt+f4'])
+  assert.deepEqual(r.leaves.filter(([, x]: [string, boolean]) => x).map(([k]: [string]) => k), ['alt+tab', 'ctrl+escape', 'ctrl+shift+escape', 'win+r', 'win+l', 'ctrl+alt+delete', 'alt+space'])
+  assert.deepEqual(r.hold, ['ctrl+shift', 'Hold can be ctrl, shift or alt.'])
+  assert.ok(r.never.every(Boolean), JSON.stringify(r.never)); assert.ok(r.fine.every((x: unknown) => x === null), JSON.stringify(r.fine))
+  assert.deepEqual(r.asks, [true, true, true, true, true, true, true, false, false, false])
+  assert.deepEqual(r.chats, [true, true, true, true, false]); assert.deepEqual(r.doubt, [true, true, true, true, true, true, false, false, false]); assert.deepEqual(r.risky, [true, true, true, false])
+})
+
+test('what the user and the AI read is about Windows, and nothing of it about a Mac', () => {
+  const r = run(`import { rules } from '@/rules.ts'; import { SHORTCUTS } from '@/session.ts'; import { EXPECTED } from '@/speech.ts'; import { serve } from '@/tools.ts'; import * as a from '@/accounts.ts'
+    const url = await serve(), tools = await (await fetch(url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })).text()
+    console.log(JSON.stringify({ rules: rules(), tools, SHORTCUTS, EXPECTED, list: a.list(), programs: a.PROGRAMS })); process.exit(0)`)
+  for (const [name, text] of Object.entries({ rules: r.rules, tools: r.tools, list: JSON.stringify(r.list) })) assert.doesNotMatch(text, /\bMac\b|macOS|Finder|Safari|System Settings|cmd\+|Terminal\b/, name)
+  assert.match(r.rules, /on their Windows PC/); assert.match(r.rules, /press ctrl\+n/); assert.match(r.rules, /File Explorer/)
+  assert.deepEqual(r.SHORTCUTS, ['ctrl+space', 'ctrl+alt+space', 'ctrl+shift+space', 'ctrl+shift+k']); assert.ok(!r.EXPECTED.includes('Finder'))
+  for (const p of Object.values(r.programs) as any[]) assert.match(p.installer[2], /^https:\/\/[^ ]+\/install\.ps1$/)
+})
+
+test('programs that npm installed on Windows are found behind their batch files', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'opendive-npm-')), npm = join(dir, 'npm'), exe = (f: string, text = '#!/bin/sh\necho "$0 $@"\n') => { mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, text); chmodSync(f, 0o755) }
+  try {
+    exe(join(npm, 'node_modules/@openai/codex/bin/codex.js'), 'console.log("codex", ...process.argv.slice(2))'); exe(join(npm, 'node_modules/tool/bin/tool.exe')); exe(join(dir, 'node/node.exe'), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`)
+    const shim = (run: string) => `@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\n${run}\r\n`
+    exe(join(npm, 'codex.cmd'), shim('IF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*'))
+    exe(join(npm, 'tool.cmd'), shim('"%dp0%\\node_modules\\tool\\bin\\tool.exe"   %*')); exe(join(npm, 'broken.cmd'), shim('"%dp0%\\node_modules\\gone\\gone.exe" %*'))
+    const r = run(`import { launch, onPath } from '@/util.ts'; const say = (c, ...a) => new Promise(ok => { let o = ''; const p = launch(c, a); p.stdout.on('data', d => o += d); p.on('close', () => ok(o.trim())); p.on('error', e => ok(e.code)) })
+      console.log(JSON.stringify([await say('codex', 'login', 'a b "c"'), await say('tool', 'x'), onPath('codex'), onPath('broken'), onPath('nothing')]))`, { PATH: [npm, join(dir, 'node'), '/usr/bin', '/bin'].join(delimiter), OPENDIVE_ONLY_PATH: '1' })
+    assert.equal(r[0], 'codex login a b "c"'); assert.match(r[1], /tool\.exe x$/); assert.deepEqual(r.slice(2), [true, false, false])
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('with the Windows engine a task runs, and its keys and questions are right', async () => {
+  const m = await new Mac(WIN).start()
+  try {
+    m.type('open my mail'); await until(() => m.ask?.ask === 'access', 'the question'); assert.match(m.ask.title, /your PC\?/); assert.match(JSON.stringify(m.ask.choices), /Windows settings/)
+    await m.access('full'); await m.reset(); m.screen = { app: 'Mail', bundle: 'olk' }; await m.task()
+    assert.match((await m.act({ do: 'key', key: 'cmd+s' })).text, /1 of 1 step done/); assert.equal(m.actions.at(-1).key, 'ctrl+s')
+    assert.match((await m.act({ do: 'key', key: 'win+r' })).text, /leaves the current app/)
+    m.actions = []; await m.act({ do: 'key', key: 'ctrl+enter' }); assert.deepEqual(m.actions.map(a => a.op), ['review', 'key'])
+    m.screen = { app: 'OpenDive', bundle: 'opendive' }; assert.match((await m.act({ do: 'click', x: 10, y: 10 })).text, /may not control OpenDive/)
+  } finally { await m.close() }
+})
+
+// ---------- the app ----------
+interface Tab { screen: any; done: any[]; hands: string[]; said: string[]; pages: any[]; spoken: string[]; b: Board; saved: Prefs | null; close(): Promise<void>; panel: Panel; at: { ago: number; used: boolean }; keys: boolean; window: { on: boolean; using: boolean }; mic: boolean; ears: string[] }
+/** The app with the real engine and a made-up AI. Everything around it is played by the test, and notes what it is told. */
+async function open(o: { access?: string; prefs?: object; env?: Record<string, string> } = {}): Promise<Tab> {
+  const dir = mkdtempSync(join(tmpdir(), 'opendive-app-'))
+  mkdirSync(join(dir, 'home'))
+  if (o.access !== 'none') writeFileSync(join(dir, 'settings.json'), JSON.stringify({ access: o.access ?? 'full' }))
+  let child: ReturnType<typeof spawn> | null = null
+  const t: Tab = { screen: { app: 'Notepad', bundle: 'notepad', title: 'Note', controls: [] }, done: [], hands: [], said: [], pages: [], spoken: [], saved: null, at: { ago: 5, used: false }, keys: false, window: { on: false, using: false }, mic: true, ears: [], get b() { return t.panel.b }, panel: null as unknown as Panel, async close() { t.panel.close(); child?.stdin!.end(); await until(() => child!.exitCode !== null || child!.signalCode, 'the engine to end'); rmSync(dir, { recursive: true, force: true }) } }
+  const w: World = {
+    engine: m => { child?.stdin!.write(`${JSON.stringify(m)}\n`) },
+    begin() {
+      child = spawn(process.execPath, [join(import.meta.dirname, '../engine/main.ts')], { env: { ...process.env, ...WIN, PATH: [join(import.meta.dirname, 'bin'), process.env.PATH].join(delimiter), OPENDIVE_DATA: dir, OPENDIVE_ONLY_PATH: '1', HOME: join(dir, 'home'), OPENDIVE_REVIEW_SECONDS: '0.3', OPENDIVE_WAIT_SECONDS: '1', ...o.env }, stdio: ['pipe', 'pipe', 'inherit'] })
+      readLines(child.stdout!, l => void t.panel.received(JSON.parse(l)))
+    },
+    hands: {
+      send: m => { t.hands.push(m.op) },
+      async call(op, a = {}) {
+        if (op === 'free') return t.at
+        if (op === 'names') return { names: ['Notepad', 'Paint'] }
+        if (op === 'look') return { image: 'anBn', width: 1280, height: 720, screenWidth: 1920, screenHeight: 1080, front: { app: t.screen.app, bundle: t.screen.bundle, title: t.screen.title }, controls: t.screen.controls }
+        if (op === 'target') return { ...t.screen, label: t.screen.label ?? '', kind: 'button' }
+        if (op === 'settle') return {}
+        await sleep(t.screen.slow ?? 0); t.done.push({ op, ...a }); return {}
+      },
+    },
+    pages: m => { t.pages.push(m) },
+    bar: { show() {}, keys: on => { t.keys = on; t.panel.keys(on) }, focused: () => t.keys, through: on => { t.hands.push(on ? 'through' : 'solid') }, hidden: on => { t.hands.push(on ? 'hidden' : 'seen') }, home() {}, spot() {} },
+    desk: { visible: () => t.window.on, using: () => t.window.on && t.window.using, show() { const f = !t.window.on; t.window = { on: true, using: true }; return f }, away() { t.window = { on: false, using: false } }, close() { if (t.window.on) { t.window = { on: false, using: false }; t.panel.windowClosed() } }, small() {}, carry() {} },
+    ears: { start: () => { t.ears.push('start') }, stop: () => { t.ears.push('stop') }, forget: () => { t.ears.push('forget') }, unsent: () => '', talking: () => false, expect: l => { t.said = l }, load() {} },
+    voice: s => { t.spoken.push(s) }, page: (x, y) => ({ x: x / 1.5, y: y / 1.5 }), mic: () => t.mic, open() {}, copy() {}, shortcut: () => true, tray() {}, menu() {}, save: p => { t.saved = p }, quit() {},
+  }
+  t.panel = new Panel(w, prefs(o.prefs)); t.panel.start()
+  await until(() => t.b.connected && t.b.accounts.every(a => a.state !== 'checking'), 'the engine')
+  return t
+}
+const idle = (t: Tab) => until(() => !['running', 'waiting'].includes(t.b.status), 'the end')
+let t: Tab
+before(async () => { t = await open() }); after(() => t.close())
+
+test('typed: it shows what it does, the answer, and what you asked for', async () => {
+  t.panel.pressed('typed', 'hello there'); await until(() => t.b.reply, 'the answer'); await idle(t)
+  assert.equal(phase(t.b), 'idle'); assert.equal(card(t.b), 'answer'); assert.deepEqual(t.b.log.map(e => [e.asked, e.state, e.spoken]), [['hello there', 'done', false]])
+  assert.ok(t.pages.some(p => p.play === 'cheer')); assert.ok(!t.spoken.some(Boolean), 'it reads aloud only to someone who spoke')
+  t.panel.pressed('dismiss'); assert.equal(t.b.reply, '')
+})
+test('spoken: your words are never kept or shown, and the answer is read to you', async () => {
+  t.panel.pressed('mic', 'on'); assert.equal(phase(t.b), 'listening'); assert.equal(t.ears.at(-1), 'start'); t.pages.length = 0
+  t.panel.heard({ hearing: true }); t.panel.heard({ final: 'zebra ki photo dikhao' }); assert.ok(t.b.heard)
+  await until(() => t.b.reply, 'the answer'); await idle(t)
+  // The made-up AI repeats the task in its answer, which a real one is told not to do.
+  assert.doesNotMatch(JSON.stringify(t.pages.map(p => (p.board ? { ...p.board, reply: '' } : p)).map(p => ({ ...p, log: p.log?.map((e: any) => ({ ...e, reply: '' })) }))), /zebra/)
+  assert.equal(t.spoken.at(-1), t.b.reply); assert.ok(t.b.log.at(-1)!.spoken && !t.b.log.at(-1)!.asked)
+  t.panel.speaking(true); t.panel.heard({ final: 'some words it hears from itself' }); await sleep(60); assert.equal(t.b.status, 'idle')
+  t.panel.heard({ final: 'bas' }); assert.equal(t.spoken.at(-1), ''); t.panel.speaking(false); t.panel.pressed('mic', 'off'); t.panel.pressed('dismiss')
+})
+test('"ruko" stops the hands at once, and Esc twice as well', async () => {
+  t.panel.pressed('typed', 'HANG'); await until(() => t.b.status === 'running' && t.b.doing, 'the task'); assert.ok(t.hands.includes('hidden'))
+  t.hands.length = 0; t.panel.heard({ final: 'Ruko!' }); assert.equal(t.hands[0], 'halt'); await idle(t); assert.equal(t.b.log.at(-1)!.state, 'stopped'); assert.ok(t.hands.includes('seen'))
+  t.panel.pressed('typed', 'HANG'); await until(() => t.b.status === 'running' && t.b.doing, 'the task')
+  t.panel.escape(); assert.equal(t.b.status, 'running'); t.panel.escape(); await idle(t)
+})
+test('the window makes room for the agent, but not while you are using it', async () => {
+  await t.panel.received({ op: 'resume', n: 99 }); t.panel.window('settings'); assert.ok(t.window.on && t.b.deskSeen); t.panel.used(true)
+  const look = t.panel.received({ op: 'look', id: 1 }); await sleep(150); assert.ok(t.b.you && t.window.on)
+  t.window.using = false; await look; assert.ok(!t.window.on && !t.b.deskSeen && !t.b.you)
+})
+test('you come first: a step waits until you let go of the mouse', async () => {
+  t.at = { ago: 0.1, used: true }; let r: any = null
+  const w = t.panel.received({ op: 'yours', id: 2 }).then(() => { r = true }); await sleep(120); assert.ok(t.b.you && !r); t.at = { ago: 2, used: true }; await w; assert.ok(!t.b.you); t.at = { ago: 5, used: false }
+})
+test('the agent’s clicks go through the logo, and the pet comes along', async () => {
+  t.hands.length = 0; t.pages.length = 0
+  await t.panel.received({ op: 'click', id: 3, x: 300, y: 150, bundle: 'notepad' })
+  assert.deepEqual(t.hands, ['through', 'solid']); assert.deepEqual(t.pages.filter(p => p.play), [{ play: 'point', x: 200, y: 100 }, { play: 'swim', x: 200, y: 100 }]); assert.deepEqual(t.done.at(-1), { op: 'click', x: 300, y: 150, bundle: 'notepad' })
+})
+test('before something hard to undo it waits, and any other word than yes calls it off', async () => {
+  const ask = async (f: () => void) => { t.panel.pressed('typed', 'HANG'); await until(() => t.b.status === 'running' && t.b.doing, 'the task'); let ok: any; const before = t.done.length; void t.panel.received({ op: 'review', id: 9, text: 'Send this?', seconds: 0.3 }).then(() => { ok = true }); await until(() => t.b.review, 'the card'); assert.equal(card(t.b), 'review'); f(); await until(() => ok, 'the end'); assert.equal(t.b.review, null); assert.equal(t.done.length, before); t.panel.pressed('stop'); await idle(t) }
+  await ask(() => t.panel.pressed('review', 'no')); await ask(() => t.panel.heard({ final: 'nahi' })); await ask(() => t.panel.escape()); await ask(() => {})
+})
+test('drawings are placed for the page, taken away one by one, and go with the answer', async () => {
+  await t.panel.received({ op: 'draw', id: 4, shapes: [{ kind: 'circle', x: 300, y: 300, x2: 450, y2: 360, text: 'Here', color: 'red' }, { kind: 'note', x: 30, y: 30, x2: 30, y2: 30 }] })
+  assert.deepEqual([t.b.shapes[0].x, t.b.shapes[0].y2], [200, 240]); t.panel.pressed('wipe', t.b.shapes[0].id); assert.equal(t.b.shapes.length, 1); assert.equal(card(t.b), 'drawn'); t.panel.pressed('clear'); assert.equal(card(t.b), null)
+})
+test('at the first start it asks everything once, on one page', async () => {
+  const f = await open({ access: 'none' })
+  try {
+    await until(() => f.window.on, 'the window'); assert.equal(f.b.page, 'setup'); assert.equal(phase(f.b), 'setup')
+    f.panel.pressed('desk', 'open paint'); assert.ok(f.window.on, 'nothing starts before it may')
+    f.panel.pressed('access', 'full'); await until(() => phase(f.b) === 'idle' || f.b.status === 'running', 'it to be ready'); assert.equal(f.b.ask, null)
+    f.panel.pressed('start'); assert.ok(!f.window.on && f.b.up); f.panel.pressed('me', { pet: 'dragon', coat: 9, who: 'Asha' }); assert.deepEqual([f.b.me.pet, f.b.me.coat, f.b.me.who, f.saved!.me.who], ['', 3, 'Asha', 'Asha'])
+  } finally { await f.close() }
+})
+test('damaged settings do no harm', () => {
+  assert.deepEqual(personal({ theme: 4, pet: { a: 1 }, coat: 'x', swims: 'no', extra: 'gun', who: 'x'.repeat(99) }), { who: 'x'.repeat(24), name: '', theme: 'ocean', glass: 'white', pet: '', coat: 0, extra: 'none', swims: true })
+  assert.deepEqual(prefs(null).me.pet, 'otter'); assert.equal(prefs({ spot: [1, 'a'] }).spot, null); assert.equal(prefs({ window: [1, 2, 3] }).window, null)
+})
+test('answers are read in their own language, without signs and addresses', () => {
+  assert.equal(language('Aapki meeting Friday ko hai, 11 baje'), 'en-IN'); assert.equal(language('आपकी मीटिंग शुक्रवार को है।'), 'hi-IN'); assert.equal(language('Your meeting is on Friday.'), 'en')
+  assert.equal(plain('## Trains\n- **Deccan Queen**, 7:10\n- [Vande Bharat](https://x.example/a)\n\n```\ncode\n```\nMore at https://www.irctc.co.in/nget/search?x=1'), 'Trains. Deccan Queen, 7:10. Vande Bharat. More at irctc.co.in')
+})
+test('the Windows app wears the same colours as the one on the Mac', () => {
+  const swift = readFileSync(join(import.meta.dirname, '../native/Figure.swift'), 'utf8'), ts = readFileSync(join(import.meta.dirname, '../windows/ui/figure.ts'), 'utf8')
+  for (const name of ['ocean', 'lagoon', 'violet', 'rose', 'coral', 'graphite']) {
+    const all = (s: string) => [...s.matchAll(/0x([0-9A-F]{6})/g)].map(m => m[1])
+    assert.deepEqual(all(new RegExp(`${name}: \\{(.*)\\}`).exec(ts)![1]), all(new RegExp(`static let ${name} = Wear\\((.*)\\)`).exec(swift)![1]), name)
+  }
+})

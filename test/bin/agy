@@ -1,0 +1,38 @@
+#!/usr/bin/env node
+// Stand-in for Google's `agy`: the sign-in, the stream-json protocol, and the conversations it keeps in the user's folder.
+const fs = require('fs'), path = require('path'), args = process.argv.slice(2)
+const HOME = path.join(process.env.HOME, '.gemini/antigravity-cli'), db = id => path.join(HOME, 'conversations', `${id}.db`)
+if (args[0] === 'login' || args[0] === 'logout') return require('./account.cjs')('gemini', args[0] === 'logout' ? 'logout' : args[1] === '--status' ? 'status' : 'login', {
+  in: () => console.log('Signed in'), out: () => { console.error("Error: not signed in; run 'agy login' to sign in"); process.exit(1) },
+})
+// Like the real one, it leaves the pictures behind.
+if (args[0] === 'conversations') { for (const id of args.slice(3)) fs.rmSync(db(id), { force: true }); return }
+const arg = n => { const i = args.indexOf(n); return i < 0 ? '' : args[i + 1] }
+const out = (event, o) => process.stdout.write(JSON.stringify({ event, ...o }) + '\n')
+const id = arg('--conversation') || require('crypto').randomUUID()
+const DATA = path.dirname(process.cwd()), log = (f, o) => fs.appendFileSync(path.join(DATA, f), JSON.stringify(o) + '\n')
+log('gemini.log', { args, pid: process.pid, agent: fs.readFileSync('.agents/agents/mac.md', 'utf8'), mcp: JSON.parse(fs.readFileSync('.agents/mcp_config.json', 'utf8')) })
+if (fs.existsSync(path.join(DATA, 'out.gemini'))) { out('result', { result: { status: 'ERROR', response: '', error: 'authentication failed or timed out' } }); console.error("authentication required. Run 'agy' to log in"); process.exit(1) }
+fs.mkdirSync(path.join(HOME, 'conversations'), { recursive: true }); fs.mkdirSync(path.join(HOME, 'brain', id), { recursive: true })
+fs.writeFileSync(path.join(HOME, 'brain', id, 'media_0.jpg'), 'a picture of the screen')
+if (!fs.existsSync(db(id))) fs.writeFileSync(db(id), '[]')
+const past = JSON.parse(fs.readFileSync(db(id), 'utf8'))
+out('init', { conversation_id: id })
+let n = past.length * 2, hanging = false
+const step = o => out('step_update', { step_update: { step_index: n, ...o } })
+const say = t => { n++; step({ step_type: 'agent_response', state: 'ACTIVE', text_delta: t.slice(0, 3) }); step({ step_type: 'agent_response', state: 'ACTIVE', text_delta: t.slice(3) }); step({ step_type: 'agent_response', state: 'DONE', usage: { input_tokens: 100, output_tokens: 5, cache_read_tokens: 20 } }) }
+require('readline').createInterface({ input: process.stdin }).on('line', l => {
+  const text = JSON.parse(l).message.content
+  if (arg('--model') && fs.existsSync(path.join(DATA, 'nomodel'))) { out('result', { result: { status: 'ERROR', response: '', error: `invalid model selection: ${arg('--model')}` } }); return }
+  const p = text.replace(/^<earlier_conversation>[\s\S]*?<\/earlier_conversation>\s*/, '').replace(/\s*<screen_now>[\s\S]*<\/screen_now>[\s\S]*$/, '')
+  if (p === 'DEAF') return void (hanging = true)
+  step({ step_type: 'user_input', state: 'DONE' })
+  log('gemini-prompts.log', text)
+  past.push(p); fs.writeFileSync(db(id), JSON.stringify(past))
+  if (p.startsWith('HANG')) { hanging = true; n++; step({ step_type: 'tool', state: 'ACTIVE', tool_name: 'mcp_mac_do', tool_info: { parameters: { description: 'Opening Safari' } } }); return }
+  if (p === 'QUOTA') return out('result', { result: { status: 'ERROR', response: '', error: 'You exceeded your current quota' } })
+  say(p === 'PAST?' ? past.join(' | ') : `gemini did: ${p}`)
+  out('result', { result: { status: 'SUCCESS', response: '' } })
+}).on('close', () => process.exit(0))
+process.on('SIGINT', () => { if (stuck()) return; out('result', { result: { status: 'ERROR', response: '', error: hanging ? 'interrupted' : 'stream input cancelled', finished_reason: 'interrupted' } }); process.exit(1) })
+const stuck = () => past.at(-1) === 'HANG STUCK'

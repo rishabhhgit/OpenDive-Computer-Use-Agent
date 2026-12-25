@@ -1,0 +1,236 @@
+import AppKit
+import ApplicationServices
+import ScreenCaptureKit
+import os
+
+/// Marks the mouse and key events the agent makes, to tell them from yours.
+let OURS: Int64 = 0x4F444956
+struct Failure: Error { let text: String; init(_ t: String) { text = t } }
+func uptime() -> Double { ProcessInfo.processInfo.systemUptime }
+
+// MARK: - Watching the screen
+
+/// Keeps the newest picture of the main screen while an agent works, so looking takes no time and it is known when the screen has settled.
+final class Watcher: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
+  private struct State { var frame: CVPixelBuffer?; var changed = 0.0; var failed: String? }
+  private let state = OSAllocatedUnfairLock(uncheckedState: State())
+  private let queue = DispatchQueue(label: "agent.screen", qos: .userInteractive), pen = CIContext(options: [.cacheIntermediates: false])
+  private var stream: SCStream?, used = 0.0
+  /// The private apps that are cut out of the running stream, and those that had a window when it was started.
+  private var hidden: Set<pid_t> = [], known: Set<pid_t> = []
+  /// The picture's size, and the part of the desktop it shows. They always belong to the same display.
+  private(set) var size = CGSize.zero, bounds = CGRect.zero
+  private var main: (CGDirectDisplayID, CGRect) = (0, .zero)
+  var private_: NSRegularExpression?
+  /// Called when you end the recording from the macOS menu bar, which means stop.
+  var ended: () -> Void = {}
+  /// False once another display became the main one, or it changed its size.
+  var current: Bool { let id = CGMainDisplayID(); return stream == nil || main.0 == id && main.1 == CGDisplayBounds(id) }
+  func isPrivate(_ bundle: String) -> Bool { private_?.firstMatch(in: bundle, range: NSRange(bundle.startIndex..., in: bundle)) != nil }
+
+  private func secretPids() -> Set<pid_t> {
+    Set(NSWorkspace.shared.runningApplications.filter { isPrivate($0.bundleIdentifier ?? "") }.map(\.processIdentifier))
+  }
+  /// The ones that have a window now. `seen`: one that is on the screen, so it could be in a picture.
+  private func secretWindows(seen: Bool) -> Set<pid_t> {
+    let secret = secretPids()
+    if secret.isEmpty { return [] }
+    let list = CGWindowListCopyWindowInfo(seen ? [.optionOnScreenOnly] : [.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+    return secret.intersection(list.compactMap { ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value })
+  }
+  /// Leaves out the app's own panel and every password manager.
+  private func filter() async throws -> (SCContentFilter, CGRect, Set<pid_t>) {
+    let c = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+    guard let d = c.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? c.displays.first else { throw Failure("No screen was found.") }
+    // macOS lists only apps that have a window, so one without any cannot be left out yet.
+    let secret = secretPids(), skip = c.applications.filter { secret.contains($0.processID) || $0.processID == getpid() }
+    return (SCContentFilter(display: d, excludingApplications: skip, exceptingWindows: []), CGDisplayBounds(d.displayID), Set(skip.map(\.processID)))
+  }
+  func start() async throws {
+    used = uptime()
+    // A password manager has opened a window since, or another display became the main one: it starts anew, because a picture made before a change could still arrive.
+    if !current || !secretWindows(seen: false).isSubset(of: hidden.union(known)) || !secretWindows(seen: true).isSubset(of: hidden) { stop() }
+    if stream != nil {
+      if state.withLockUnchecked({ $0.failed }) == nil { return }
+      stream = nil
+    }
+    guard CGPreflightScreenCaptureAccess() else { throw Failure("NO_SCREEN") }
+    let id = CGMainDisplayID(), windows = secretWindows(seen: false)
+    main = (id, CGDisplayBounds(id))
+    let (f, b, out) = try await filter(), k = min(1, 1280 / max(b.width, b.height)), c = SCStreamConfiguration()
+    bounds = b
+    size = CGSize(width: (b.width * k).rounded(), height: (b.height * k).rounded())
+    c.width = Int(size.width); c.height = Int(size.height); c.pixelFormat = kCVPixelFormatType_32BGRA
+    c.minimumFrameInterval = CMTime(value: 1, timescale: 20); c.queueDepth = 5; c.showsCursor = true; c.scalesToFit = true
+    state.withLockUnchecked { $0 = State() }
+    let s = SCStream(filter: f, configuration: c, delegate: self)
+    try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+    try await s.startCapture()
+    stream = s; hidden = out; known = windows
+  }
+  func stop() { let s = stream; stream = nil; state.withLockUnchecked { $0 = State() }; Task { try? await s?.stopCapture() } }
+  /// Nothing watches the screen once the agent is done.
+  func stopIfUnused() { if stream != nil, uptime() - used > 20 { stop() } }
+
+  func stream(_ s: SCStream, didOutputSampleBuffer b: CMSampleBuffer, of type: SCStreamOutputType) {
+    guard type == .screen, let info = (CMSampleBufferGetSampleAttachmentsArray(b, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
+          let raw = info[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete, let p = b.imageBuffer else { return }
+    state.withLockUnchecked { $0.frame = p; $0.changed = uptime() }
+  }
+  func stream(_ s: SCStream, didStopWithError e: Error) {
+    state.withLockUnchecked { $0.failed = e.localizedDescription }
+    if (e as? SCStreamError)?.code == .userStopped { ended() }
+  }
+
+  /// Waits until the screen has been still for a moment, but not longer than `most`.
+  func settle(least: Double, most: Double) async {
+    let from = uptime()
+    while true {
+      let now = uptime(), changed = state.withLockUnchecked { $0.changed }
+      if now - from > most || now - from > least && now - max(changed, from) > 0.16 { return }
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+  }
+  /// One part of the screen in full sharpness, for text that is too small in the usual picture.
+  func closeUp(_ area: CGRect) async throws -> (Data, CGSize) {
+    guard CGPreflightScreenCaptureAccess() else { throw Failure("NO_SCREEN") }
+    used = uptime()
+    let (f, b, out) = try await filter(), r = area.intersection(CGRect(origin: .zero, size: b.size)), c = SCStreamConfiguration()
+    guard r.width > 4, r.height > 4 else { throw Failure("That area is not on the screen.") }
+    // Never larger than the usual picture, and never beyond what the display really shows.
+    let k = min(Double(f.pointPixelScale), 1280 / max(r.width, r.height))
+    c.sourceRect = r; c.width = Int(r.width * k); c.height = Int(r.height * k); c.showsCursor = false
+    let i = try await SCScreenshotManager.captureImage(contentFilter: f, configuration: c)
+    guard secretWindows(seen: true).isSubset(of: out) else { throw Failure("A password manager has just opened. Look again.") }
+    return (try jpeg(CIImage(cgImage: i), 0.75), CGSize(width: i.width, height: i.height))
+  }
+  private func jpeg(_ i: CIImage, _ quality: Double) throws -> Data {
+    guard let d = pen.jpegRepresentation(of: i, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): quality]) else { throw Failure("The screenshot could not be made.") }
+    return d
+  }
+  func picture() async throws -> Data {
+    let from = uptime()
+    while true {
+      let (frame, failed) = state.withLockUnchecked { ($0.frame, $0.failed) }
+      if let failed { throw Failure("macOS stopped showing the screen: \(failed)") }
+      if let frame {
+        if secretWindows(seen: true).isSubset(of: hidden) { return try jpeg(CIImage(cvPixelBuffer: frame), 0.62) }
+        if uptime() - from > 4 { throw Failure("A password manager is open and could not be cut out of the picture. Ask the user to close it.") }
+        try await start()
+      }
+      if uptime() - from > 4 { throw Failure("macOS did not send a picture of the screen.") }
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+  }
+}
+
+// MARK: - What is where
+
+struct Target { var app = "Unknown", bundle = "", title = "", pid: pid_t = 0
+  var json: [String: Any] { ["app": app, "bundle": bundle, "title": title] } }
+
+/// The app that would receive a click at a point, or typing when there is no point. The app's own panel is looked through.
+func target(at p: CGPoint?) -> Target {
+  let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+  let front = NSWorkspace.shared.frontmostApplication, main = NSScreen.screens.first
+  for w in list {
+    let pid = (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? 0
+    guard pid != getpid(), let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b), ((w[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1) > 0.01 else { continue }
+    if let p { if !r.contains(p) { continue } } else if pid != front?.processIdentifier || (w[kCGWindowLayer as String] as? NSNumber)?.intValue != 0 { continue }
+    // The menu bar itself belongs to the system, but what is in it belongs to the app in front.
+    if p != nil, w[kCGWindowOwnerName as String] as? String == "Window Server" { if r.minY <= 0 && r.height < 60 { break } else { continue } }
+    let a = NSRunningApplication(processIdentifier: pid)
+    // The Dock and the notifications each have a window over the whole screen that lets everything through. Only at the Dock's own place it is really there.
+    if let p, let main, ["com.apple.dock", "com.apple.notificationcenterui"].contains(a?.bundleIdentifier ?? ""), r.height >= main.frame.height, main.visibleFrame.contains(CGPoint(x: p.x, y: main.frame.height - p.y)) { continue }
+    return Target(app: a?.localizedName ?? w[kCGWindowOwnerName as String] as? String ?? "Unknown", bundle: a?.bundleIdentifier ?? "", title: w[kCGWindowName as String] as? String ?? "", pid: pid)
+  }
+  if let p, p.y > 40 { return Target(app: "Desktop", bundle: "com.apple.finder") }
+  return Target(app: front?.localizedName ?? "Unknown", bundle: front?.bundleIdentifier ?? "", pid: front?.processIdentifier ?? 0)
+}
+
+private func attr(_ e: AXUIElement, _ k: String) -> CFTypeRef? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, k as CFString, &v) == .success ? v : nil }
+private let WANTED = [kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXSubroleAttribute, kAXValueAttribute, kAXEnabledAttribute, kAXChildrenAttribute]
+private let KINDS: [String: String] = ["AXButton": "button", "AXTextField": "text field", "AXTextArea": "text area", "AXCheckBox": "checkbox", "AXRadioButton": "option", "AXPopUpButton": "menu button", "AXMenuButton": "menu button", "AXLink": "link", "AXMenuItem": "menu item", "AXMenuBarItem": "menu", "AXComboBox": "text field", "AXSlider": "slider", "AXSwitch": "switch", "AXDisclosureTriangle": "disclosure", "AXIncrementor": "stepper", "AXCell": "cell", "AXRow": "row"]
+private struct Part { var role = "", name = "", secure = false, on = true, box = CGRect.zero, children: [AXUIElement] = [] }
+private func part(_ e: AXUIElement) -> Part? {
+  var raw: CFArray?
+  guard AXUIElementCopyMultipleAttributeValues(e, WANTED as CFArray, [], &raw) == .success, let v = raw as? [Any], v.count == WANTED.count else { return nil }
+  var p = Part(), at = CGPoint.zero, size = CGSize.zero
+  p.role = v[0] as? String ?? ""
+  if CFGetTypeID(v[4] as CFTypeRef) == AXValueGetTypeID() { AXValueGetValue(v[4] as! AXValue, .cgPoint, &at) }
+  if CFGetTypeID(v[5] as CFTypeRef) == AXValueGetTypeID() { AXValueGetValue(v[5] as! AXValue, .cgSize, &size) }
+  p.box = CGRect(origin: at, size: size)
+  p.secure = v[6] as? String == kAXSecureTextFieldSubrole
+  p.on = v[8] as? Bool ?? true
+  p.children = v[9] as? [AXUIElement] ?? []
+  let given = [v[1], v[2], v[3]].compactMap { $0 as? String }.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+  // What is in a password field is never read.
+  p.name = given ?? (p.secure ? "password" : v[7] as? String ?? "")
+  return p
+}
+/// Names of what is in the front window, so that speech about it is recognised.
+func names(in list: [[String: Any]]) -> [String] {
+  Array(Set(list.compactMap { $0["name"] as? String }.filter { $0.count > 2 && $0.count < 32 && $0.contains(where: \.isLetter) })).sorted().prefix(50).map { $0 }
+}
+/// The buttons, fields and links of the front window with their positions, so an agent need not guess from the picture.
+func controls(_ t: Target, screen: CGRect, most: Int = 110) -> [[String: Any]] {
+  guard AXIsProcessTrusted(), t.pid != 0 else { return [] }
+  let app = AXUIElementCreateApplication(t.pid), until = uptime() + 0.3
+  AXUIElementSetMessagingTimeout(app, 0.2)
+  var out: [[String: Any]] = [], next: [AXUIElement] = [], at = 0
+  if let w = attr(app, kAXFocusedWindowAttribute) ?? attr(app, kAXMainWindowAttribute) { next.append(w as! AXUIElement) }
+  if let m = attr(app, kAXMenuBarAttribute) { next.append(m as! AXUIElement) }
+  while at < next.count, out.count < most, uptime() < until {
+    let e = next[at]; at += 1
+    guard let p = part(e) else { continue }
+    // Closed menus have hundreds of items that are not on screen.
+    if p.role == "AXMenuBarItem", (attr(e, kAXSelectedAttribute) as? Bool) != true { } else { next.append(contentsOf: p.children.prefix(200)) }
+    let name = p.name.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+    guard let kind = KINDS[p.role], p.on, p.box.width > 4, p.box.height > 4, screen.contains(CGPoint(x: p.box.midX, y: p.box.midY)), !name.isEmpty || kind.hasPrefix("text") else { continue }
+    out.append(["kind": kind, "name": String(name.prefix(60)), "x": p.box.midX, "y": p.box.midY])
+  }
+  return out
+}
+/// What the control under a point is called, to notice buttons such as Send or Delete.
+func label(at p: CGPoint, _ t: Target) -> (name: String, kind: String) {
+  guard AXIsProcessTrusted(), t.pid != 0 else { return ("", "") }
+  let app = AXUIElementCreateApplication(t.pid); AXUIElementSetMessagingTimeout(app, 0.2)
+  var e: AXUIElement?
+  guard AXUIElementCopyElementAtPosition(app, Float(p.x), Float(p.y), &e) == .success, var cur = e else { return ("", "") }
+  for _ in 0..<3 {
+    if let x = part(cur), let kind = KINDS[x.role] { return (x.role.contains("Text") ? "" : String(x.name.prefix(80)), kind) }
+    guard let up = attr(cur, kAXParentAttribute) else { break }
+    cur = up as! AXUIElement
+  }
+  return ("", "")
+}
+
+// MARK: - Apps
+
+/// Where apps are: the usual folders, and one level deeper, where suites and web apps put theirs.
+private func appFolders() -> [String] {
+  let own = ["/Applications", NSHomeDirectory() + "/Applications"], all = FileManager.default
+  let deeper = own.flatMap { f in ((try? all.contentsOfDirectory(atPath: f)) ?? []).filter { !$0.hasSuffix(".app") && !$0.hasPrefix(".") && $0 != "Utilities" }.sorted().map { f + "/" + $0 } }
+  return ["/Applications", "/System/Applications", "/System/Applications/Utilities", "/Applications/Utilities", "/System/Library/CoreServices", own[1]] + deeper
+}
+/// The names of the apps on this Mac, so that speech about them is recognised.
+func appNames() -> [String] {
+  appFolders().filter { !$0.hasSuffix("Utilities") && !$0.hasSuffix("CoreServices") }.flatMap { ((try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? []).filter { $0.hasSuffix(".app") }.map { String($0.dropLast(4)) }.sorted() }
+}
+@MainActor func findApp(_ name: String) -> (url: URL, bundle: String, name: String)? {
+  let w = NSWorkspace.shared
+  func made(_ u: URL) -> (URL, String, String)? { guard let b = Bundle(url: u)?.bundleIdentifier else { return nil }; return (u, b, FileManager.default.displayName(atPath: u.path).replacingOccurrences(of: ".app", with: "")) }
+  if let a = w.runningApplications.first(where: { $0.localizedName?.caseInsensitiveCompare(name) == .orderedSame && $0.activationPolicy == .regular }), let u = a.bundleURL { return made(u) }
+  var near: URL?
+  for f in appFolders() {
+    for x in (try? FileManager.default.contentsOfDirectory(atPath: f)) ?? [] where x.hasSuffix(".app") {
+      let n = String(x.dropLast(4)), u = URL(fileURLWithPath: f + "/" + x)
+      if n.caseInsensitiveCompare(name) == .orderedSame { return made(u) }
+      // "Chrome" for "Google Chrome", "Word" for "Microsoft Word".
+      // Part of the name is enough, but "Photoshop" must not open its uninstaller.
+      if near == nil, !n.lowercased().contains("uninstall"), " \(n.lowercased()) ".contains(" \(name.lowercased()) ") { near = u }
+    }
+  }
+  if let near { return made(near) }
+  return w.urlForApplication(withBundleIdentifier: name).flatMap(made)
+}

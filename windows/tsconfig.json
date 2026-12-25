@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2024", "module": "NodeNext", "moduleResolution": "NodeNext", "lib": ["ES2024", "DOM", "DOM.Iterable", "ESNext.Collection"], "types": ["node"],
+    "strict": true, "skipLibCheck": true, "noUnusedLocals": true, "rootDir": "..", "noEmitOnError": false,
+    "allowImportingTsExtensions": true, "rewriteRelativeImportExtensions": true, "erasableSyntaxOnly": true, "verbatimModuleSyntax": true
+  },
+  "include": ["ui", "app", "../engine", "../test/windows.test.ts"]
+}

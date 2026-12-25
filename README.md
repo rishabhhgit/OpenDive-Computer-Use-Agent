@@ -1,0 +1,137 @@
+# OpenDive
+
+Say or type what you want, and it does it on your Mac with your mouse and keyboard, in any app.
+An AI you already have an account with does the thinking: Claude, ChatGPT or Gemini.
+
+![The logo and its bar while it works](pictures/36-pet-working-on-light.png)
+
+OpenDive is a small floating logo with one line of glass below it that says what is going on. Everything else is in a window, like in any other app. It is open source, it is built on your own Mac, and it has no server of its own.
+
+![The window](pictures/40-desk-home.png)
+
+## Start
+
+    npm start
+
+The first start builds the app on this Mac, which takes about a minute, and puts **OpenDive** into the Applications folder of your home folder.
+After that you open it like any other app, and it does not need the terminal.
+
+You need:
+
+* macOS 26 or later, and Apple's command line tools (`xcode-select --install`)
+* Node.js 24 or later
+* one of the three AI programs below, or let OpenDive install one for you
+
+The first page of the window shows what is still missing: your AI account, how much it may do, and what macOS has to allow, which is Screen Recording, Accessibility and, if you want to talk, the Microphone.
+You do this once. macOS may close the app when you allow something. It then comes back to this page by itself.
+
+## Updates
+
+OpenDive looks for a new version when it starts and every five minutes. It downloads it and builds it on your Mac while you go on working. Then a button says **Restart to Update**: at the logo, in the window and in the menus. It takes a few seconds, and your settings and what you allowed in macOS stay as they are.
+Nothing is replaced before you press the button, and never during a task. Only versions signed by the maker of your copy are taken.
+
+To publish a version, commit your changes and run `npm run release` (or `npm run release 1.2.0`). It tests the engine, builds the app once the way the others will, signs it and puts it on GitHub.
+The key that signs updates is in `~/.config/opendive/release-key.pem`. Keep a copy of it: without it, the apps that are out there cannot be updated any more. If you publish your own version of OpenDive, change `updates` in `package.json` to your repository and empty its `key`.
+
+## Use
+
+| | |
+|---|---|
+| Show or hide it | Control + Space, from anywhere (you can change it in the settings) |
+| Talk | Click the logo or the microphone. Hindi, English or both mixed, with no need to choose. A short pause sends what you said |
+| Type | Click the words in the bar, or write into the window, and press Return |
+| Change direction | Just say or type it while it works |
+| Stop | Say "stop", "ruko" or "bas", press the black button, or press Esc twice |
+| Take over | Use the mouse or keyboard. It waits, looks again and goes on |
+| Move it | Take it anywhere: at the logo, the bar, the pet or a card. It stays where you leave it. A right click on it has "Back to the Top" |
+| Close it | The bar, every card and the window have a cross |
+| Settings | Point at the logo and click the gear, or open the app from the Dock |
+
+What you say is never shown, neither while you speak nor afterwards. While it listens you see a wave, and "Got it" once it has understood.
+
+Before it sends, deletes, buys or runs something, a countdown of a few seconds gives you time to say no. Without a no it goes ahead.
+
+The window has what you asked for since you opened the app (things you said appear only as "Spoken request"), your accounts, your pet and the settings.
+The agent works in whatever app is in front, so the window moves out of the way when a task starts, and the bar shows how it is going.
+
+## The logo
+
+![The logo in its moods and colours](pictures/51-logo.png)
+
+One stroke of a thick pen that dives from the surface twice, the second time deeper, and comes up again. It follows your pointer, dives with your voice while it listens, and a light runs along it while it works.
+
+## Your pet and your glass
+
+![The pets](pictures/50-pets.png)
+
+An otter sits next to the logo from the start. Choose another of the eight animals, its fur, something for it to wear and a name, or no pet at all. It looks at your pointer, listens when you talk, dives out and swims next to the agent's pointer while it works, cheers when a task is done, and falls asleep when nothing happens. Stroke it, press it for a trick, or give it a treat.
+The glass is white with dark text. You can make it dark, give it and the logo one of six colours, and say what the app calls you. All of this stays on your Mac.
+
+## Accounts
+
+OpenDive does not talk to any AI company itself. Each company has its own command line program, and that program signs you in, keeps the sign-in and talks to the company. OpenDive starts it, unchanged, and never sees a password, a code or a token.
+
+| | Program | Made by |
+|---|---|---|
+| Claude | Claude Code | Anthropic |
+| ChatGPT | Codex | OpenAI |
+| Gemini | Antigravity CLI (`agy`) | Google |
+
+If a program is missing, the Accounts page offers to download it from its company and run that company's installer. Nothing is installed without you pressing the button.
+
+Two things to know:
+
+* **Claude.** Claude Code can sign in with an API account from the Claude Console, which is billed by use, or with a Claude plan. Anthropic asks developers of apps that use Claude to have their users sign in with API accounts, and does not permit third-party apps to offer sign-in with a Claude plan or to route requests through plan credentials for their users. OpenDive therefore lists the API account first, and it only ever opens Claude Code's own, unchanged sign-in. If you publish a product built on this code, read Anthropic's [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance) first and ask Anthropic if in doubt.
+* **Gemini.** With a personal Google account, Google may use what you send, including pictures of your screen, to improve its products, and people may review it. You can turn that off in the settings of Antigravity. OpenDive tells you this before you sign in.
+
+OpenDive is an independent project. It is not made, endorsed or supported by Anthropic, OpenAI or Google, and their names are used only to say which accounts work.
+
+## Access and safety
+
+* **Complete**: does what you say in every app without asking.
+* **Limited**: asks before Terminal, System Settings and code apps.
+* **Off**: does nothing.
+
+Password managers and Keychain Access are never opened, and they are cut out of every picture of the screen.
+The AI gets three tools: look at the screen, do steps with mouse and keyboard, and draw. It has no terminal and no files of its own.
+It does not listen or act while the screen is locked.
+
+A computer agent can make mistakes, and text on a web page or in a message can try to trick any agent. Stay nearby, and start with Limited access if you are unsure.
+
+## What leaves your Mac
+
+Speech is turned into text on the Mac, by Apple's speech recognition. The text of your instructions goes to the AI you chose, through its company's program. While it works, so do pictures of the main screen, the name of the app in front, the title of its window, and the names of its buttons and fields.
+To look for updates, the app asks GitHub for the newest version. It sends nothing about you or your Mac with that, but GitHub sees your internet address, as with any page.
+Nothing goes anywhere else. There are no analytics and no accounts with OpenDive.
+
+## Commands
+
+    npm start          build if something changed, and open it
+    npm run stop       quit it
+    npm run remove     delete the app, its settings and its permissions
+    npm test           all tests. Nothing real is clicked, typed or asked
+    npm run typecheck  check the TypeScript (run "npm install" once before)
+    npm run release    publish a new version, which everybody gets as an update
+    npm run pictures   draws the logo, its cards and the window in every state into the folder "pictures"
+
+macOS ties its permissions to the signature of an app. The first start therefore makes a certificate for this Mac and signs the app with it, so what you allowed should last when the app changes and is built again.
+The certificate lies in a keychain of its own, in the folder with the app's data. Your other keychains are not touched, and nothing is told to trust it. It does not protect you from programs that already run under your name: such a program could read it and pass for OpenDive, just as it could change the code in this folder.
+
+## How it is made
+
+* `native/`: the Mac app in Swift and SwiftUI, compiled with Apple's command line tools alone. The logo with its bar and cards, the window, the pet, listening, seeing the screen, the mouse and the keyboard.
+* `engine/`: TypeScript, run by Node directly and without any packages. Talks to the AI programs and decides what may happen.
+* `scripts/`: builds the app, draws its icon and the pictures.
+* `test/`: stand-ins for the three AI programs and for the screen, so the tests need no account and touch nothing. For a few seconds they put windows on the desktop, behind all others.
+
+The app starts the engine, and they talk over its input and output, one JSON object per line.
+Settings and the log are in `~/Library/Application Support/OpenDive`. Your pet and your look are in the app's preferences.
+
+## Contributing
+
+Issues and pull requests are welcome. Please run `npm test` and `npm run typecheck` before you send one, and say what you tried it with.
+The code is meant to stay small: no packages at run time, no build system beyond `swiftc`, and comments that say why.
+
+## Licence
+
+[MIT](LICENSE)

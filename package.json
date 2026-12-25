@@ -1,0 +1,21 @@
+{
+  "name": "opendive",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Say or type what you want, and Claude, ChatGPT or Gemini does it on your Mac with the mouse and keyboard",
+  "license": "MIT",
+  "engines": { "node": ">=24" },
+  "updates": { "from": "https://github.com/rishabhhhgit/OpenDive-Computer-Use-Agent/releases", "key": "" },
+  "scripts": {
+    "start": "node scripts/app.ts open",
+    "stop": "node scripts/app.ts stop",
+    "remove": "node scripts/app.ts remove",
+    "release": "node scripts/release.ts",
+    "pictures": "node scripts/pictures.ts",
+    "figure": "swiftc -swift-version 5 -parse-as-library -O scripts/figure.swift -o /tmp/opendive-figure && /tmp/opendive-figure art && rm /tmp/opendive-figure",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-timeout=200000 \"test/*.test.ts\""
+  },
+  "devDependencies": { "@types/node": "^26.6.12", "typescript": "^7.1.2" }
+}

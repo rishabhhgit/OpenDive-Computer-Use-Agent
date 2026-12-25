@@ -1,0 +1,29 @@
+#!/usr/bin/env node
+// Stand-in for `codex app-server`.
+const fs = require('fs')
+if (process.argv[2] === 'login' || process.argv[2] === 'logout') return require('./account.cjs')('codex', process.argv[2] === 'logout' ? 'logout' : process.argv[3] ?? 'login', {
+  in: () => console.error('Logged in using ChatGPT'), out: () => { console.error('Not logged in'); process.exit(1) },
+})
+const out = o => process.stdout.write(JSON.stringify(o) + '\n'), tid = 'cx-' + process.pid
+let n = 0, hanging = '', stuck = false
+const note = (method, params) => out({ method, params: { threadId: tid, ...params } })
+function turn(all) {
+  const text = all.replace(/<earlier_conversation>[\s\S]*?<\/earlier_conversation>\s*/, '')
+  const id = 'turn' + ++n
+  note('turn/started', { turn: { id } })
+  if (text.includes('NOCREDIT')) { note('error', { error: { message: 'Your workspace is out of credits.' }, willRetry: false }); return note('turn/completed', { turn: { id, status: 'failed', error: { message: 'Your workspace is out of credits.' } } }) }
+  if (text.includes('HANG')) { hanging = id; stuck = text.includes('STUCK'); return }
+  note('item/agentMessage/delta', { itemId: 'a' + n, delta: 'codex ' })
+  note('item/completed', { item: { type: 'agentMessage', id: 'a' + n, text: 'codex did: ' + text.replace(/\s*<screen_now>[\s\S]*/, '') } })
+  note('thread/tokenUsage/updated', { tokenUsage: { last: { totalTokens: 110 } } })
+  note('turn/completed', { turn: { id, status: 'completed', error: null } })
+}
+require('readline').createInterface({ input: process.stdin }).on('line', l => {
+  const m = JSON.parse(l)
+  if (!m.method || m.id == null) return
+  if (m.method === 'turn/interrupt') { if (stuck) return; out({ id: m.id, result: {} }); if (hanging && m.params.turnId === hanging) { note('turn/completed', { turn: { id: hanging, status: 'interrupted', error: null } }); hanging = '' } return }
+  if (m.method === 'thread/start') { fs.appendFileSync('codex.log', JSON.stringify(m.params) + '\n'); return void setTimeout(() => out({ id: m.id, result: { thread: { id: tid }, model: 'fake-gpt' } }), fs.existsSync('codex.slow') ? 900 : 0) }
+  if (m.method === 'turn/start') return void setTimeout(() => { out({ id: m.id, result: { turn: { id: 'turn' + (n + 1), status: 'inProgress' } } }); turn(m.params.input[0].text) }, /^HANG SLOWSTART/.test(m.params.input[0].text) ? 500 : 0)
+  if (m.method === 'config/read') return out({ id: m.id, result: { config: { mcp_servers: { node_repl: { command: 'x' }, 'odd.name': { url: 'y' } } } } })
+  out({ id: m.id, result: {} })
+}).on('close', () => process.exit(0))

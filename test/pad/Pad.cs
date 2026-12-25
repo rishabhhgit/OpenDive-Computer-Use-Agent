@@ -1,0 +1,63 @@
+using System;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+
+/// A window that writes down what happens to it. With "you" it does not show anything, and moves the mouse or presses a key like somebody else would.
+static class Pad {
+  [StructLayout(LayoutKind.Sequential)] struct Input { public uint Type; public int X, Y, Data; public uint Flags, Time; public IntPtr Extra; }
+  [DllImport("user32")] static extern uint SendInput(uint n, [In] byte[] list, int size);
+  [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr w);
+
+  static readonly Stream output = Console.OpenStandardOutput();
+  static void Tell(string line) { var b = Encoding.UTF8.GetBytes(line + "\n"); lock (output) { output.Write(b, 0, b.Length); output.Flush(); } }
+  static string Quoted(string s) { var o = new StringBuilder("\""); foreach (var c in s) if (c < 32 || c == '"' || c == '\\' || c > 126) o.Append("\\u" + ((int)c).ToString("x4")); else o.Append(c); return o.Append('"').ToString(); }
+
+  /// One event of the mouse (type 0) or keyboard (type 1), with nothing that says where it comes from.
+  static void Send(int type, int a, int b, int flags) {
+    var wide = IntPtr.Size == 8; var d = new byte[wide ? 40 : 28]; var at = wide ? 8 : 4;
+    BitConverter.GetBytes(type).CopyTo(d, 0);
+    if (type == 0) { BitConverter.GetBytes(a).CopyTo(d, at); BitConverter.GetBytes(b).CopyTo(d, at + 4); BitConverter.GetBytes(flags).CopyTo(d, at + 12); }
+    else { BitConverter.GetBytes((ushort)a).CopyTo(d, at); BitConverter.GetBytes(flags).CopyTo(d, at + 4); }
+    SendInput(1, d, d.Length);
+  }
+
+  [STAThread] static void Main(string[] args) {
+    if (args.Length > 0 && args[0] == "you") {
+      foreach (var a in args) {
+        if (a == "move") for (var i = 0; i < 10; i++) { Send(0, 5, 3, 1); Thread.Sleep(8); }
+        if (a == "nudge") Send(0, 2, 1, 1);
+        if (a == "click") { Send(0, 0, 0, 2); Send(0, 0, 0, 4); }
+        if (a == "key") { Send(1, 0x41, 0, 0); Send(1, 0x41, 0, 2); }
+        if (a == "esc") { Send(1, 0x1B, 0, 0); Send(1, 0x1B, 0, 2); }
+        if (a == "wait") Thread.Sleep(300);
+      }
+      return;
+    }
+    var f = new Form { Text = "Pad", StartPosition = FormStartPosition.Manual, Location = new Point(100, 60), ClientSize = new Size(700, 520), KeyPreview = true };
+    var text = new TextBox { Multiline = true, AcceptsReturn = true, AcceptsTab = true, Location = new Point(10, 10), Size = new Size(400, 120), Name = "Letter", AccessibleName = "Letter" };
+    var secret = new TextBox { UseSystemPasswordChar = true, Location = new Point(420, 10), Size = new Size(200, 24), Text = "hunter2", AccessibleName = "" };
+    var send = new Button { Text = "Send", Location = new Point(420, 50), Size = new Size(120, 40) };
+    var round = new CheckBox { Text = "Round", Location = new Point(420, 100), Size = new Size(120, 24) };
+    var sheet = new Panel { Location = new Point(10, 150), Size = new Size(680, 360), BackColor = Color.White };
+    f.Controls.AddRange(new Control[] { text, secret, send, round, sheet });
+    text.TextChanged += (s, e) => Tell($"{{\"event\":\"text\",\"text\":{Quoted(text.Text)}}}");
+    send.Click += (s, e) => Tell("{\"event\":\"send\"}");
+    round.CheckedChanged += (s, e) => Tell($"{{\"event\":\"round\",\"on\":{(round.Checked ? "true" : "false")}}}");
+    void Mouse(string what, MouseEventArgs e) { var p = sheet.PointToScreen(e.Location); Tell($"{{\"event\":\"{what}\",\"x\":{p.X},\"y\":{p.Y},\"button\":\"{e.Button}\",\"clicks\":{e.Clicks},\"delta\":{e.Delta},\"held\":\"{Control.ModifierKeys}\"}}"); }
+    sheet.MouseDown += (s, e) => { sheet.Focus(); Mouse("down", e); }; sheet.MouseUp += (s, e) => Mouse("up", e); sheet.MouseMove += (s, e) => Mouse("move", e); sheet.MouseWheel += (s, e) => Mouse("wheel", e);
+    f.KeyDown += (s, e) => Tell($"{{\"event\":\"key\",\"key\":\"{e.KeyData}\"}}");
+    f.Shown += (s, e) => {
+      SetForegroundWindow(f.Handle); text.Focus();
+      string At(Control c) { var r = c.RectangleToScreen(c.ClientRectangle); return $"[{r.X + r.Width / 2},{r.Y + r.Height / 2}]"; }
+      var a = sheet.RectangleToScreen(sheet.ClientRectangle);
+      Tell($"{{\"event\":\"ready\",\"text\":{At(text)},\"secret\":{At(secret)},\"send\":{At(send)},\"round\":{At(round)},\"sheet\":[{a.Left},{a.Top},{a.Right},{a.Bottom}]}}");
+    };
+    // It ends together with the test.
+    new Thread(() => { Console.In.ReadToEnd(); Environment.Exit(0); }) { IsBackground = true }.Start();
+    Application.Run(f);
+  }
+}

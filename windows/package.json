@@ -1,0 +1,9 @@
+{
+  "name": "opendive-windows",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenDive for Windows. The app is built with `npm run windows` in the folder above.",
+  "license": "MIT",
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" }
+}

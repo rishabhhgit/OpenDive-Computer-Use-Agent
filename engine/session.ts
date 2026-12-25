@@ -1,0 +1,214 @@
+import * as accounts from './accounts.ts'
+import { agent, asks, busy, clear, forget, init, interrupt, kill, renew, respond, send, shutdown, warm, withdraw } from './agent.ts'
+import * as computer from './computer.ts'
+import { keys, SECRETS } from './limits.ts'
+import * as panel from './panel.ts'
+import { NOTHING } from './rules.ts'
+import { save, settings, type Access } from './settings.ts'
+import { EXPECTED, isCheer, isHalt, isMedia, isNo, isNoise, isStop, isThanks, isYes, NO, NOISE, OPEN, STOP, YES } from './speech.ts'
+import { errText, oneLine, PC, WIN } from './util.ts'
+
+/** What was asked for before access was given. Null while that question is not open. */
+let held: string | null = null
+/** What to do as soon as the system allows the screen, mouse and keyboard, and somebody is signed in. It is never written to a file. */
+let later = ''
+/** Counts stops. What was said before one must not start after it, however long it had to wait. */
+let cut = 0
+/** When the agent last finished something. */
+let idleSince = 0
+const show = (s: object) => panel.tell('state', s)
+const complain = (e: unknown) => show({ notice: oneLine(errText(e), 240) })
+
+const config = () => ({
+  stop: STOP, no: NO, yes: YES, open: OPEN, noise: NOISE, secrets: SECRETS, expected: EXPECTED,
+  agent: settings.agent, accounts: accounts.list(),
+  model: settings.model, speed: settings.speed, access: settings.access, shortcut: settings.shortcut, instructions: settings.instructions,
+})
+const refresh = () => panel.tell('config', config())
+
+// ---------- settings ----------
+export const SHORTCUTS = WIN ? ['ctrl+space', 'ctrl+alt+space', 'ctrl+shift+space', 'ctrl+shift+k'] : ['ctrl+space', 'ctrl+option+space', 'shift+cmd+space', 'shift+cmd+k']
+function change(d: any) {
+  if (accounts.isAgent(d.agent) && d.agent !== settings.agent) { save({ agent: d.agent }); clear(); void allowed().catch(complain) }
+  if (d.model === 'fast' || d.model === 'smart') save({ model: d.model })
+  if (d.speed === 'deliberate' || d.speed === 'balanced' || d.speed === 'fast') save({ speed: d.speed })
+  if (typeof d.instructions === 'string') save({ instructions: d.instructions.slice(0, 4000) })
+  if (typeof d.shortcut === 'string') { const k = keys(d.shortcut); if (SHORTCUTS.includes(k)) save({ shortcut: k }) }
+  if (d.access === 'none' || d.access === 'screen' || d.access === 'full') setAccess(d.access)
+  refresh()
+  renew()
+}
+function setAccess(to: Access) {
+  const less = to === 'none' || (to === 'screen' && settings.access === 'full')
+  if (less) cut++
+  save({ access: to })
+  held = null
+  if (less) {
+    // Less access must take effect now, not after the current task.
+    computer.forgetApps(); agent.queue.length = 0; later = ''
+    if (busy()) kill()
+  }
+  if (to === 'none') { panel.tell('listen', { on: false, drop: true }); forget(); show({ reply: '', notice: '' }) }
+  showQuestion()
+}
+
+// ---------- questions ----------
+function askAccess(text = '') {
+  held = [held, text].filter(Boolean).join('\n')
+  panel.tell('ask', {
+    ask: 'access', title: `Let it use your ${PC}?`,
+    detail: `You are asked only once. It sees your screen and uses your mouse and keyboard. Pictures of the screen go to ${accounts.PROGRAMS[settings.agent].title}. Text on a page can try to trick it, so stay nearby.`,
+    choices: [{ id: 'full', title: 'Complete access', detail: 'Does what you say, in any app, without asking' }, { id: 'screen', title: 'Limited access', detail: `Asks before ${WIN ? 'terminals, Windows settings' : 'Terminal, System Settings'} and code apps` }, { id: 'none', title: 'Not now', detail: '' }],
+  })
+}
+function showQuestion() {
+  if (agent.question) panel.tell('ask', { ask: 'app', ...agent.question })
+  else if (held != null) askAccess()
+  else panel.tell('ask', { ask: null })
+}
+
+// ---------- instructions ----------
+/** Stops everything at once. Returns whether there was anything to stop. */
+function stopAll(): boolean {
+  cut++
+  computer.pause()
+  // Neither may what waits for access or a permission start by itself afterwards.
+  const waited = !!held || !!later, was = busy()
+  if (held) held = ''
+  later = ''
+  agent.queue.length = 0
+  void interrupt().catch(complain)
+  return was || waited
+}
+function stopWord(text: string) {
+  const recent = Date.now() - idleSince < 15_000
+  if (stopAll()) return show({ notice: '' })
+  // With nothing to stop for a while, "pause" or "band karo" is about music or a video.
+  if (!recent && settings.access !== 'none' && isMedia(text)) return start(text)
+  show({ notice: 'Nothing is running.' })
+}
+/** Something the user said or typed. */
+async function instruct(text: string, spoken: boolean): Promise<void> {
+  text = text.trim().slice(0, 20_000)
+  if (!text || (spoken && isNoise(text))) return
+  if (isStop(text)) return stopWord(text)
+  if (settings.access === 'none') return askAccess(text)
+  if (agent.question) {
+    // Speech can refuse a request but never allow one: anyone nearby could say it.
+    if (isCheer(text)) return spoken || !isYes(text) ? show({ notice: 'Press Allow. Saying it is not enough, because anyone nearby could.' }) : respond('allow')
+    if (isNo(text)) return respond('deny')
+    // Anything else is a change of plan, so the question is no longer needed.
+    void send(text); return withdraw()
+  }
+  // "Good" or "thanks" after the work is done is not a new task.
+  if (!busy() && spoken && isThanks(text) && !asks(says)) return
+  await start(text)
+}
+async function start(text: string) {
+  // While it works, new words go straight to it.
+  if (busy()) { if (isHalt(text)) computer.pause(); return send(text) }
+  const mine = cut, p = await panel.call('status')
+  if (mine !== cut) return
+  // Without eyes and hands the agent could only make excuses, so the task waits until they are allowed and then starts by itself.
+  if (!p.screen || !p.control) return wait(text, 'I start as soon as you have allowed this.')
+  if (accounts.blocked(settings.agent)) {
+    // You may have signed in somewhere else.
+    await accounts.check(settings.agent)
+    if (mine !== cut) return
+    if (accounts.blocked(settings.agent)) return wait(text, 'I start as soon as you are signed in.')
+  }
+  if (!busy()) show({ reply: '', notice: '' })
+  await send(text)
+}
+function wait(text: string, notice: string) { later = [later, text].filter(Boolean).join('\n'); show({ reply: '', notice }) }
+/** Starts what had to wait, if nothing is missing any more. */
+async function allowed(p?: { screen: boolean; control: boolean }) {
+  if (!later || accounts.blocked(settings.agent)) return
+  p ??= await panel.call('status')
+  if (!p!.screen || !p!.control || !later) return
+  const text = later
+  later = ''
+  await instruct(text, false)
+}
+
+// ---------- accounts ----------
+/** Whoever signs in wants to use that account. */
+function signedIn(id: accounts.AgentId) {
+  if (settings.agent !== id && busy()) kill()
+  save({ agent: id }); clear(); show({ notice: '' }); refresh(); showQuestion(); warm()
+  void allowed().catch(complain)
+}
+async function account(what: string, id: unknown, way = '') {
+  if (what === 'check') return void await accounts.checkAll()
+  if (!accounts.isAgent(id)) return
+  if (what === 'signin') return accounts.signIn(id, way)
+  if (what === 'install') return accounts.install(id)
+  if (what === 'cancel') return accounts.cancel(id)
+  if (what === 'signout') {
+    if (id === settings.agent) { if (busy()) kill(); shutdown() }
+    return accounts.signOut(id)
+  }
+}
+/** At the very first start: whichever account is already there. Later it stays with what you chose, because that is whom you let see your screen. */
+function choose() {
+  if (settings.access !== 'none' || !accounts.blocked(settings.agent)) return
+  const id = accounts.IDS.find(i => accounts.state(i) === 'in')
+  if (id) { save({ agent: id }); refresh(); showQuestion() }
+}
+
+// ---------- what happens in the panel ----------
+async function event(name: string, d: any): Promise<void> {
+  if (name === 'hello') {
+    computer.stopped(Number(d.stops) || 0)
+    const p = await panel.call('config', config())
+    showQuestion()
+    if (settings.access === 'none') askAccess(); else warm()
+    void accounts.checkAll().then(choose)
+    return allowed(p)
+  }
+  if (name === 'typed') return instruct(String(d.text), false)
+  if (name === 'said') return instruct(String(d.text), true)
+  if (name === 'stop') {
+    computer.stopped(Number(d.n) || 0)
+    if (d.text) stopWord(String(d.text)); else { stopAll(); show({ notice: '' }) }
+    return
+  }
+  if (name === 'answer') {
+    if (d.ask !== 'access') return respond(String(d.choice))
+    const text = held
+    held = null
+    if (d.choice === 'none') return showQuestion()
+    change({ access: d.choice })
+    if (text) return instruct(text, false)
+    return warm()
+  }
+  if (name === 'opened') { if (accounts.blocked(settings.agent)) void accounts.check(settings.agent).then(() => allowed()).catch(complain); if (settings.access === 'none') askAccess(); else warm() }
+  if (name === 'account') return account(String(d.do), d.id, String(d.way ?? ''))
+  if (name === 'permissions') return allowed(d)
+  if (name === 'prefs') return change(d)
+  if (name === 'forget') { if (busy()) kill(); agent.queue.length = 0; forget(); show({ reply: '', notice: '' }); warm() }
+}
+
+export function run(mcp: { url: string; file: string }) {
+  init({
+    changed() {
+      if (!busy()) idleSince = Date.now()
+      show({ status: agent.status, ...(busy() ? {} : { doing: '' }), ...(agent.status === 'error' ? { notice: agent.error } : {}) })
+      showQuestion()
+    },
+    doing(tool, input) { clearTimeout(push); push = undefined; show({ reply: '', doing: oneLine(String(input?.description || (tool === 'look' ? 'Looking' : 'Working')), 90) }) },
+    says(text, done) {
+      says = text
+      if (done) { clearTimeout(push); push = undefined; return show({ reply: text.trim() === NOTHING ? '' : text.slice(-4000) }) }
+      // A few words before a step are not worth making the panel bigger for. A real answer is shown while it is written.
+      if (text.length > 80) push ??= setTimeout(() => { push = undefined; show({ reply: says.slice(-4000) }) }, 80)
+    },
+    see: computer.first,
+    stopping: computer.stopTask,
+    done: computer.taskDone,
+    signedOut(text) { if (text) wait(text, 'I start as soon as you are signed in.') },
+  }, mcp)
+  accounts.init({ changed: () => panel.tell('accounts', { accounts: accounts.list() }), signedIn })
+  return (name: string, d: any) => void event(name, d).catch(complain)
+}
+let says = '', push: NodeJS.Timeout | undefined

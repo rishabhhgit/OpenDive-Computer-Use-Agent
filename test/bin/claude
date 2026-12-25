@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+// Stand-in for `claude` in stream-json mode. The text of a task says what to do. Everything it is told goes to prompts.log.
+const fs = require('fs')
+if (process.argv[2] === 'auth') return require('./account.cjs')('claude', process.argv[3], {
+  in: () => console.log(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'secret@example.com', orgName: 'Secret Org', subscriptionType: 'max' }, null, 2)),
+  out: () => { console.log(JSON.stringify({ loggedIn: false, authMethod: 'none', apiProvider: 'firstParty' })); process.exit(1) },
+})
+const arg = n => { const i = process.argv.indexOf(n); return i < 0 ? '' : process.argv[i + 1] }
+const out = o => process.stdout.write(JSON.stringify(o) + '\n')
+fs.appendFileSync('started.log', JSON.stringify({ pid: process.pid, args: process.argv.slice(2) }) + '\n')
+let n = 0, used = 1000, hang = false, raw = '', seen = false, past = ''
+const text = t => out({ type: 'assistant', message: { id: `m${process.pid}-${++n}`, model: 'fake', content: [{ type: 'text', text: t }], usage: { input_tokens: used, output_tokens: 0 } } })
+const done = (t, bad) => out({ type: 'result', subtype: 'success', is_error: !!bad, result: t })
+const say = t => { text(t); done(t) }
+async function turn(p) {
+  let m
+  if (p === 'RAW?') return say(raw)
+  if (p === 'RULES?') return say(arg('--system-prompt'))
+  if (p === 'SEE?') return say(`screen: ${seen}`)
+  if (p === 'PAST?') return say(past)
+  if (p === 'DIE') return setTimeout(() => process.exit(1), 300)
+  if (p === 'SIGNEDOUT' && fs.existsSync('out.claude')) return done('Not logged in · Please run /login', true)
+  if ((m = p.match(/^FILL (\d+)/))) used = +m[1]
+  if ((m = p.match(/^SAY ([\s\S]*)/))) return say(m[1])
+  if (p.startsWith('HANG')) { hang = !p.includes('STUCK') || 'stuck'; text('Working on it'); out({ type: 'assistant', message: { id: `t${++n}`, model: 'fake', content: [{ type: 'tool_use', id: `u${n}`, name: 'mcp__mac__do', input: { description: 'Opening Safari' } }] } }); return }
+  if (p === 'RETRY') { out({ type: 'system', subtype: 'api_retry', attempt: 1, error_status: null }); out({ type: 'system', subtype: 'api_retry', attempt: 2, error_status: null }); return setTimeout(() => say('there again'), 300) }
+  if ((m = p.match(/^SLOW ([\s\S]*)/))) { text(m[1]); return setTimeout(() => done(m[1]), 400) }
+  say(`echo: ${p}`)
+}
+require('readline').createInterface({ input: process.stdin }).on('line', l => {
+  const m = JSON.parse(l)
+  if (m.type === 'user') {
+    const c = m.message.content
+    raw = Array.isArray(c) ? c[0].text : c; seen = Array.isArray(c) && c.some(b => b.type === 'image' && b.source.data)
+    past = (raw.match(/^<earlier_conversation>\n([\s\S]*?)\n<\/earlier_conversation>/) || [])[1] || ''
+    const p = raw.replace(/^<earlier_conversation>[\s\S]*?<\/earlier_conversation>\s*/, '').replace(/\s*<screen_now>[\s\S]*<\/screen_now>$/, '')
+    fs.appendFileSync('prompts.log', JSON.stringify(p) + '\n'); turn(p)
+  }
+  if (m.type === 'control_request' && m.request.subtype === 'interrupt' && hang === true) { hang = false; done('', true) }
+}).on('close', () => process.exit(0))

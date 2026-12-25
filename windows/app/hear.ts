@@ -14,7 +14,7 @@ const hits = (kind: string, t: string) => words[kind]?.test(t.trim()) ?? false
 const note = () => { const m = { talking: listener?.talking ?? false, unsent: listener?.unsent ?? '' }, now = JSON.stringify(m); if (now !== was) { was = now; tell(m) } }
 
 const ear = open(model, { library })
-ear.then(async e => tell({ ready: e.device, pace: await pace(e) }), e => { console.error(e); tell({ failed: e instanceof Error ? e.message : String(e) }) })
+ear.then(async e => tell({ ready: e.device, pace: await pace(e, 'en') }), e => { console.error(e); tell({ failed: e instanceof Error ? e.message : String(e) }) })
 /** Another model that reads the same sound again. On a PC that is too slow for it nobody should wait for it. */
 async function add(file: string) {
   wanted = file

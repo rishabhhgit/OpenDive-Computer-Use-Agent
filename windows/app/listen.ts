@@ -1,4 +1,4 @@
-import type { Ear, Live } from '../../engine/ears/open.ts'
+import { astray, type Ear, type Live } from '../../engine/ears/open.ts'
 
 // Decides when someone is speaking and turns each stretch of speech into text. Works on sound alone, 16,000 numbers a second, so it can be tested without a microphone.
 // The same rules about pauses, noise and "stop" as in native/Voice.swift on the Mac.
@@ -107,8 +107,8 @@ export class Listener {
   private close(p: Piece) {
     p.over = true; p.ended = this.loudAt; this.open = null; this.closed = p; this.closing++
     const sound = join(p.sound), before = this.last, seconds = sound.length / RATE
-    // What it has understood while you spoke is as good as reading everything again, and it is there sooner.
-    const a = p.busy.then(() => p.live).then(l => l?.end() ?? '').catch(() => '').then(t => (some(t) || p.era !== this.era ? t : this.first.read(sound))).catch(() => p.text)
+    // What it has understood while you spoke is as good as reading everything again, and it is there sooner. Only if it went astray it is read once more.
+    const a = p.busy.then(() => p.live).then(l => l?.end() ?? '').catch(() => '').then(async t => (p.era !== this.era || !astray(t) ? t : some(t) ? (await this.first.read(sound, [], 'en')) || t : this.first.read(sound))).catch(() => p.text)
     // The second one may take its time, but you should not have to wait for it.
     const b = this.second && p.era === this.era && this.late < 3 ? Promise.race([this.second.read(sound, this.names).catch(() => null), new Promise<null>(ok => setTimeout(ok, 1200 + seconds * 300, null))]) : Promise.resolve(null)
     this.last = Promise.all([a, b, before]).then(([a, b]) => {

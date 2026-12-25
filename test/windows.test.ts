@@ -7,7 +7,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { fetchFile, have } from '../engine/ears/fetch.ts'
-import { recites, type Ear } from '../engine/ears/open.ts'
+import { astray, open as openEar, recites, type Ear } from '../engine/ears/open.ts'
 import { isOpen, isStop } from '../engine/speech.ts'
 import { readLines } from '../engine/util.ts'
 import { Listener, type Said } from '../windows/app/listen.ts'
@@ -68,9 +68,9 @@ test('programs that npm installed on Windows are found behind their batch files'
     const shim = (run: string) => `@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\n${run}\r\n`
     exe(join(npm, 'codex.cmd'), shim('IF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*'))
     exe(join(npm, 'tool.cmd'), shim('"%dp0%\\node_modules\\tool\\bin\\tool.exe"   %*')); exe(join(npm, 'broken.cmd'), shim('"%dp0%\\node_modules\\gone\\gone.exe" %*'))
-    const r = run(`import { launch, onPath } from '@/util.ts'; const say = (c, ...a) => new Promise(ok => { let o = ''; const p = launch(c, a); p.stdout.on('data', d => o += d); p.on('close', () => ok(o.trim())); p.on('error', e => ok(e.code)) })
-      console.log(JSON.stringify([await say('codex', 'login', 'a b "c"'), await say('tool', 'x'), onPath('codex'), onPath('broken'), onPath('nothing')]))`, { PATH: [npm, join(dir, 'node'), '/usr/bin', '/bin'].join(delimiter), OPENDIVE_ONLY_PATH: '1' })
-    assert.equal(r[0], 'codex login a b "c"'); assert.match(r[1], /tool\.exe x$/); assert.deepEqual(r.slice(2), [true, false, false])
+    const r = run(`import { cleanEnv, launch, onPath } from '@/util.ts'; const say = (c, ...a) => new Promise(ok => { let o = ''; const p = launch(c, a); p.stdout.on('data', d => o += d); p.on('close', () => ok(o.trim())); p.on('error', e => ok(e.code)) })
+      console.log(JSON.stringify([await say('codex', 'login', 'a b "c"'), await say('tool', 'x'), onPath('codex'), onPath('broken'), onPath('nothing'), 'PSModulePath' in cleanEnv()]))`, { PATH: [npm, join(dir, 'node'), '/usr/bin', '/bin'].join(delimiter), OPENDIVE_ONLY_PATH: '1', PSModulePath: 'the modules of PowerShell 7' })
+    assert.equal(r[0], 'codex login a b "c"'); assert.match(r[1], /tool\.exe x$/); assert.deepEqual(r.slice(2), [true, false, false, false])
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
@@ -239,6 +239,16 @@ test('of two listeners the careful one counts, and nobody waits for it when it i
   let again = 0
   const d = listen({ async read() { again++; return 'read again' }, async live() { return { async feed() { return 'open' }, async end() { return 'Open the mail.' } } } }); await play(d.l, noise(0.5), voice(1), noise(1.2)); assert.deepEqual([d.finals(), again], [[{ final: 'Open the mail.' }], 0])
   assert.ok(recites('Send Delete Archive', ['Send', 'Delete', 'Archive', 'Reply'])); assert.ok(!recites('Archive the mail and send a reply', ['Send', 'Delete', 'Archive', 'Reply']))
+})
+test('what it takes for a language that nobody spoke is read again as English', async () => {
+  // Instead of the real library: a small one that hears Latvian first.
+  const asked: unknown[] = []; (globalThis as any).asked = asked
+  const library = `data:text/javascript,${encodeURIComponent(`export const initialize = async () => {}; const texts = { 1: 'Tadas m\u0113ksants if it were cut.', 2: '\u0938\u092b\u093e\u0930\u0940 \u0916\u094b\u0932\u094b', 3: '' }
+    export const TranscribeModel = { load: async () => ({ backend: 'test', dispose() {}, createSession: () => ({ run: async (s, o) => { asked.push([s.length, o.language]); return { text: o.language === 'en' && s.length !== 3 ? 'That does not make sense.' : texts[s.length] ?? '' } } }) }) }`)}`
+  const e = await openEar('', { library }); asked.length = 0
+  assert.equal(await e.read(new Float32Array(1)), 'That does not make sense.'); assert.equal(await e.read(new Float32Array(2)), 'सफारी खोलो'); assert.equal(await e.read(new Float32Array(3)), ''); assert.deepEqual(asked, [[1, 'auto'], [1, 'en'], [2, 'auto'], [3, 'auto'], [3, 'en']])
+  assert.ok(!astray('Open the café menu') && !astray('Open Safari और मौसम दिखाओ') && astray('Erzählen Hyorphen alia.') && astray(' … '))
+  const as: unknown[] = [], l = listen({ async read(_s, _n, how) { as.push(how); return 'That does not make sense.' }, async live() { return { async feed() { return 'Tadas' }, async end() { return 'Tadas mēksants.' } } } }); await play(l.l, noise(0.5), voice(1), noise(1.2)); assert.deepEqual([l.finals(), as], [[{ final: 'That does not make sense.' }], ['en']])
 })
 test('the speech model arrives whole or not at all, and an interrupted download goes on', async () => {
   const data = Buffer.from(Array.from({ length: 300_000 }, (_, i) => i * 7 % 251)), dir = mkdtempSync(join(tmpdir(), 'opendive-model-')), asked: (string | undefined)[] = []

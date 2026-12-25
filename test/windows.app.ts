@@ -19,7 +19,7 @@ function go(file: string, ...args: string[]) { const r = spawnSync(file, args, {
 const ask = (what: string) => go('powershell', '-NoProfile', '-NonInteractive', '-Command', what)
 /** The running parts of the app that is tested, and the program of the made-up AI: their name, their own memory in MB, and their number. */
 function parts() {
-  const all = ask("([wmisearcher]\"SELECT ProcessId, CommandLine, PrivatePageCount FROM Win32_Process WHERE Name='OpenDive.exe' OR Name='opendive-hands.exe' OR (Name='node.exe' AND CommandLine LIKE '%test_bin%')\").Get() | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, [math]::Round($_.PrivatePageCount / 1MB), $_.CommandLine }").split(/\r?\n/).filter(Boolean)
+  const all = ask("([wmisearcher]\"SELECT ProcessId, CommandLine, PrivatePageCount FROM Win32_Process WHERE Name='OpenDive.exe' OR Name='opendive-hands.exe' OR (Name='node.exe' AND CommandLine LIKE '%test_bin%')\").Get() | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, [math]::Round($_.PrivatePageCount / 1MB), ($_.CommandLine -replace '\\s+', ' ') }").split(/\r?\n/).filter(Boolean)
   return all.map(l => { const [pid, mb, ...rest] = l.split(' '), c = rest.join(' '); return { pid: Number(pid), mb: Number(mb), name: /test.bin/.test(c) ? 'the AI' : /opendive-hands/.test(c) ? 'hands' : /engine/.test(c) && !/--type/.test(c) ? 'engine' : /sub-type=(?:\w+\.)*(\w+)/.exec(c)?.[1] ?? /--type=([\w-]+)/.exec(c)?.[1] ?? 'app' } })
 }
 const names = (l: { name: string; mb: number }[]) => l.map(p => `${p.name} ${p.mb}`).join(', ')

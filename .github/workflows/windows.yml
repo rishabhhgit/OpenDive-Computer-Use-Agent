@@ -66,6 +66,16 @@ jobs:
           if (!$app) { throw 'It was not installed' }
           "OPENDIVE_APP=$($app.FullName)" >> $env:GITHUB_ENV
           Get-ChildItem "$env:APPDATA/Microsoft/Windows/Start Menu/Programs" -Recurse -Filter 'OpenDive*.lnk' | ForEach-Object { $_.FullName }
+      - name: What the virus scanner of Windows says about it
+        if: github.event_name != 'push'
+        run: |
+          $scanner = "$env:ProgramFiles/Windows Defender/MpCmdRun.exe"
+          & $scanner -SignatureUpdate | Select-Object -Last 2
+          foreach ($what in (Resolve-Path windows/dist/out/OpenDive-Setup.exe).Path, (Split-Path $env:OPENDIVE_APP)) {
+            $said = & $scanner -Scan -ScanType 3 -File $what -DisableRemediation | Out-String; "$what`n$said"
+            if ($said -match 'found [1-9]\d* threat|LIST OF DETECTED THREATS') { throw 'Windows takes it for something dangerous' }
+          }
+          exit 0
       - name: The installed app, on the screen
         if: always()
         timeout-minutes: 15

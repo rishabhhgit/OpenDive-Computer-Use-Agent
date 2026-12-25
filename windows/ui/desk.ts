@@ -19,7 +19,7 @@ const logo = (side: number) => { let l = logos.get(side); if (!l) logos.set(side
 // ---------- what the pages are made of ----------
 const soft = (text: string, size = 13, more: Record<string, string> = {}) => h('p', { class: 'soft', style: { 'font-size': `${size}px`, ...more } }, text)
 const line = () => h('div', { class: 'rule' })
-const row = (name: string, about: string, content: Kid) => h('div', { class: 'row', key: `row ${name}` }, h('div', { class: 'grow' }, h('div', { style: { 'font-weight': 500 } }, name), about && soft(about, 12)), h('div', { class: 'what' }, content))
+const row = (name: string, about: string, content: Kid) => h('div', { class: 'row', key: `row ${name}` }, h('div', { class: 'grow' }, h('div', { style: { 'font-weight': 500 } }, name), about && soft(about, 12)), content && h('div', { class: 'what' }, content))
 /** One of several words, of which one counts. */
 function segments(name: string, options: [string, string][], value: string, pick: (v: string) => void, cls = '') {
   return h('div', { class: `segments ${cls}`, role: 'group', 'aria-label': name, key: `segments ${name}`, made: (e: HTMLElement) => new ResizeObserver(() => slide(e)).observe(e) }, h('i', { key: 'on', class: 'thumb' }),
@@ -132,8 +132,8 @@ const save = () => { if (own_ && own_.value !== b.instructions) act('instruction
 /** What it understands on this PC. */
 const languages = () => b.speech.india === 'on' ? 'Hindi, English, Marathi, Tamil and 38 more languages' : 'Hindi, English and 28 more languages'
 function india(): string {
-  const { india: is, indiaPart: part } = b.speech
-  return is === 'loading' ? `${languages()}. Loading Marathi, Malayalam, Tamil and 9 others: ${Math.round(part * 100)} %` : is === 'waiting' ? `${languages()}. Marathi, Malayalam, Tamil and 9 others come by themselves: 660 MB, once, and not over a hotspot` : is === 'on' ? `${languages()}. It finds out by itself which one you speak` : `${languages()}. Marathi, Malayalam, Tamil and 9 others load once, 660 MB`
+  const { india: is, indiaPart: part } = b.speech, more = 'Marathi, Tamil and 10 others'
+  return `${languages()}. ${is === 'loading' ? `Loading ${more}: ${Math.round(part * 100)} %` : is === 'waiting' ? `${more} come by themselves, but not over a hotspot: 660 MB, once` : is === 'on' ? 'It finds out by itself which one you speak' : `${more} load once: 660 MB`}`
 }
 function twice(): string {
   const { twice: t, part } = b.speech

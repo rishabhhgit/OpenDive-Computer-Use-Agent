@@ -39,8 +39,6 @@ namespace OpenDive {
     static double moved, movedAt; int lastX, lastY;
     /// When a copy came for the last time, on the clock of Environment.TickCount, and how many have come.
     static volatile int copied, copies; public static int Copies => copies;
-    /// They come for the agent's own events too, so while it works there is always a fresh one, if they come at all.
-    public static bool Copying => Environment.TickCount - copied < 300;
     protected override void WndProc(ref Message m) {
       if (m.Msg == 0xFF) {
         var size = (uint)data.Length;
@@ -77,7 +75,7 @@ namespace OpenDive {
     /// A click on OpenDive itself changes nothing in the app in front.
     static bool Inside() => Win.GetCursorPos(out var p) && Where.Own(Win.GetAncestor(Win.WindowFromPoint(p), 2));
     static void Escape() => Program.Tell(new Dictionary<string, object> { ["event"] = "esc", ["inside"] = Where.Own(Win.GetForegroundWindow()) });
-    public static void Used(double n, bool touch) {
+    static void Used(double n, bool touch) {
       var now = Clock.Now; bool you;
       lock (gate) {
         // Slow movement adds up.
@@ -87,17 +85,19 @@ namespace OpenDive {
       if (you) Hands.You(touch);
       news.Set();
     }
-    /// Not every PC delivers those copies, and stopping when you take over must not depend on them. So this also looks when the last input came. If it was not from here and no copy of it came, it was you.
+    /// Not every PC delivers those copies, and stopping when you take over must not depend on them. So this also looks when the last input of all came.
+    /// If that was clearly after the last event from here, and no copy of it has come, it was you. While the agent itself moves or types, only Esc is noticed this way.
     static void Look() {
-      int last = Win.LastInput(), before = last; Win.GetCursorPos(out var was); Win.GetAsyncKeyState(0x1B);
+      int last = Win.LastInput(), before = last, escaped = 0; Win.GetCursorPos(out var was); Win.GetAsyncKeyState(0x1B);
       while (true) {
         Thread.Sleep(40);
-        // The one from the look before has had time for its copy.
-        int at = Win.LastInput(), one = before; before = at;
-        if ((Win.GetAsyncKeyState(0x1B) & 1) != 0 && !Copying && Environment.TickCount - Hands.Escaped > 300) { Used(100, true); Escape(); }
+        int now = Environment.TickCount, at = Win.LastInput(), one = before; before = at;
+        // Each of them gets 40 ms, in which its copy usually comes.
+        if (escaped != 0) { if (copied - escaped < -60) { Used(100, true); Escape(); } escaped = 0; }
+        if ((Win.GetAsyncKeyState(0x1B) & 1) != 0 && now - Hands.Escaped > 300) escaped = now;
         if (one == last) continue;
-        last = one; Win.GetCursorPos(out var now); var way = Math.Abs(now.X - was.X) + Math.Abs(now.Y - was.Y); was = now;
-        if (one - Hands.Began > -20 && one - Hands.Sent < 20 || Math.Abs(one - copied) < 100) continue;
+        last = one; Win.GetCursorPos(out var p); var way = Math.Abs(p.X - was.X) + Math.Abs(p.Y - was.Y); was = p;
+        if (one - Hands.Sent < 60 || Math.Abs(one - copied) < 100) continue;
         if (way > 0) Used(way, false); else Used(100, !Inside());
       }
     }

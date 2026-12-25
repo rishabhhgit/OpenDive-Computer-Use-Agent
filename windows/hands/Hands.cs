@@ -60,23 +60,18 @@ namespace OpenDive {
     static readonly int size = Marshal.SizeOf(typeof(Win.Input));
     /// Replaced in tests, so that nothing real is clicked or typed.
     public static Action<Win.Input[]> Deliver = l => { if (Win.SendInput((uint)l.Length, l, size) != l.Length) throw new Failure("Windows did not accept the mouse or keyboard. It may be locked, or asking something itself."); };
-    /// From when until when events of ours have been coming without a real pause, on the clock of Environment.TickCount.
-    public static volatile int Began, Sent;
+    /// When the last event of ours went out, on the clock of Environment.TickCount.
+    public static volatile int Sent = Environment.TickCount - 10000;
     /// When the agent has pressed Esc itself.
     public static volatile int Escaped = Environment.TickCount - 10000;
-    public static void Send(params Win.Input[] list) { var now = Environment.TickCount; if (now - Sent > 60) Began = now; Sent = now; Deliver(list); Sent = Environment.TickCount; }
+    public static void Send(params Win.Input[] list) { Sent = Environment.TickCount; Deliver(list); Sent = Environment.TickCount; }
     static Win.Input Mouse(uint flags, int data = 0, Spot? to = null) {
       var i = new Win.Input { Type = 0 };
       i.With.Mouse = new Win.Mouse { Flags = flags, Data = data, Extra = (IntPtr)Ours };
       if (to is Spot p) { var s = Win.Screen; i.With.Mouse.X = (int)((p.X + 0.5) * 65536 / s.Width); i.With.Mouse.Y = (int)((p.Y + 0.5) * 65536 / s.Height); i.With.Mouse.Flags |= 0x8001; }
       return i;
     }
-    static Spot put; static int putAt = Environment.TickCount - 10000;
-    static void Move(Spot p) {
-      // It is not where it was put a moment ago, so somebody else is moving it. Usually a copy of that has come already.
-      if (Environment.TickCount - putAt < 60 && !OpenDive.You.Copying && Win.GetCursorPos(out var q)) { var way = Math.Abs(q.X - put.X) + Math.Abs(q.Y - put.Y); if (way > 12 * Win.Scale) OpenDive.You.Used(way, false); }
-      Send(Mouse(0, 0, p)); put = p; putAt = Environment.TickCount;
-    }
+    static void Move(Spot p) => Send(Mouse(0, 0, p));
     /// Somebody who has swapped the buttons means the button that clicks, not the one on the left.
     static void Button(bool right, bool down) { var swap = Win.GetSystemMetrics(23) != 0; Send(Mouse(right != swap ? (down ? 8u : 16u) : (down ? 2u : 4u))); }
     static readonly HashSet<ushort> far = new HashSet<ushort> { 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x5D };

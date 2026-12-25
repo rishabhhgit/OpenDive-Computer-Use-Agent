@@ -76,7 +76,7 @@ test('clicks, double clicks, right clicks and held keys arrive exactly where the
 test('dragging and drawing are smooth and end where they should', only, async () => {
   const [l, t] = spots.sheet
   pad.length = 0; await step('drag', { x: l + 40, y: t + 40, x2: l + 300, y2: t + 200, bundle: b }); assert.deepEqual([last('down').x, last('up').x, last('up').y], [l + 40, l + 300, t + 200])
-  pad.length = 0; const from = Date.now(); await step('drag', { x: l + 50, y: t + 50, path: [[l + 50, t + 50], [l + 150, t + 200], [l + 250, t + 50], [l + 350, t + 200]], bundle: b })
+  pad.length = 0; const quiet = Date.now(); await until(async () => (await hands.call<{ ago: number }>('free')).ago > 0.9, 'you to let go'); assert.ok(Date.now() - quiet < 300, 'it takes its own mouse for yours'); const from = Date.now(); await step('drag', { x: l + 50, y: t + 50, path: [[l + 50, t + 50], [l + 150, t + 200], [l + 250, t + 50], [l + 350, t + 200]], bundle: b })
   const points = pad.filter(m => m.event === 'move').length; const ms = Date.now() - from; console.log(`a stroke of ${points} points in ${ms} ms`); assert.equal(last('up').x, l + 350); assert.equal(pad.filter(m => m.event === 'down').length, 1); assert.ok(points > ms / 1000 * 40, `${points} points in ${ms} ms`)
 })
 test('you come first: your mouse and keys interrupt it, and stop is quick', only, async () => {

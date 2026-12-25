@@ -16,8 +16,6 @@ export interface Account {
 /** `until`: a moment in milliseconds. */
 export interface Review { text: string; until: number; seconds: number }
 export interface Shape { id: number; kind: string; x: number; y: number; x2: number; y2: number; text: string; color: string }
-/** What you asked for, and how it went. Never saved. */
-export interface Entry { id: number; at: number; spoken: boolean; asked: string; state: 'running' | 'done' | 'stopped' | 'error'; reply: string }
 /** What you have made your own. */
 export interface Personal {
   who: string; theme: string
@@ -75,7 +73,6 @@ export interface Board {
   page: Page
   /** The window is there, and it is the one you are using. */
   deskSeen: boolean; deskKey: boolean
-  log: Entry[]
   accounts: Account[]
   /** What was pressed for an account and still needs a yes, for example "gemini signin". */
   confirm: string
@@ -89,7 +86,7 @@ export interface Board {
 export const fresh = (): Board => ({
   connected: false, stuck: false, status: 'idle', doing: '', reply: '', notice: '', you: false, ask: null, review: null,
   mic: false, hearing: false, heard: false, writing: false, up: false, seen: true, over: false, moved: false,
-  screen: true, control: true, micAllowed: true, me: { ...PERSONAL }, asleep: false, page: 'home', deskSeen: false, deskKey: false, log: [],
+  screen: true, control: true, micAllowed: true, me: { ...PERSONAL }, asleep: false, page: 'home', deskSeen: false, deskKey: false,
   accounts: [], confirm: '', agent: 'claude', model: 'fast', speed: 'balanced', access: 'none', shortcut: 'ctrl+space', instructions: '', speech: { ready: true, loading: null, problem: '', twice: 'waiting', part: 0 }, shapes: [], version: '1.0.0', update: { state: 'off', version: '', text: '' },
 })
 

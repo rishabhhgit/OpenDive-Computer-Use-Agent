@@ -70,14 +70,14 @@ export interface Shot { said: string; note: string; image: string | null }
 /** What the user said meanwhile reaches the agent with its next result, so it can change direction without starting over. */
 function said(): string { const t = takeQueued(); return t.length ? `NEW MESSAGE FROM THE USER [${mark()}]: ${t.join('\n')}` : '' }
 interface Words { text: string; x: number; y: number }
-/** Ten buttons called "Call" are of no use to anybody. One that shares its name with others, or has none, also says what stands in its row, or else right above it. */
-export function placed(list: Control[], words: Words[]): (Control & { beside?: string })[] {
+/** Ten buttons called "Call" are of no use to anybody. One that shares its name with others, or has none, also says what stands in its row, or else right above it. `k`: how much larger everything is than usual, on Windows. */
+export function placed(list: Control[], words: Words[], k = 1): (Control & { beside?: string })[] {
   const often = new Map<string, number>(), key = (c: Control) => `${c.kind} ${c.name}`
   for (const c of list) often.set(key(c), (often.get(key(c)) ?? 0) + 1)
   return list.flatMap(c => {
     if (c.name && often.get(key(c)) === 1) return [c]
-    const row = words.filter(w => Math.abs(w.y - c.y) <= 12 && Math.abs(w.x - c.x) < 900 && w.text !== c.name).sort((a, b) => a.x - b.x)
-    const above = row.length ? [] : words.filter(w => c.y - w.y > 0 && c.y - w.y < 110 && Math.abs(w.x - c.x) < 90 && w.text !== c.name).sort((a, b) => b.y - a.y).slice(0, 2).reverse()
+    const row = words.filter(w => Math.abs(w.y - c.y) <= 12 * k && Math.abs(w.x - c.x) < 900 * k && w.text !== c.name).sort((a, b) => a.x - b.x)
+    const above = row.length ? [] : words.filter(w => c.y - w.y > 0 && c.y - w.y < 110 * k && Math.abs(w.x - c.x) < 90 * k && w.text !== c.name).sort((a, b) => b.y - a.y).slice(0, 2).reverse()
     const beside = [...row, ...above].map(w => w.text).join(' ').slice(0, 48)
     // Without a name and without a neighbour it is only a number, and the picture says more.
     return beside ? [{ ...c, beside }] : c.name || c.kind.startsWith('text') ? [c] : []
@@ -92,7 +92,7 @@ async function view(c: Call, note = '', least = 0, most = 0.05): Promise<{ note:
   const front: Target = r.front, k = r.width / r.screenWidth
   // The app already leaves these out, like it does in the picture. Their contents must never reach a provider.
   if (secrets.test(front.bundle)) { front.title = ''; r.controls = r.texts = [] }
-  seen = { image: { width: r.width, height: r.height, screenWidth: r.screenWidth, screenHeight: r.screenHeight }, controls: placed(r.controls ?? [], r.texts ?? []) }
+  seen = { image: { width: r.width, height: r.height, screenWidth: r.screenWidth, screenHeight: r.screenHeight }, controls: placed(r.controls ?? [], r.texts ?? [], r.scale) }
   c.seen = seen
   const list = seen.controls.map((x, i) => `${i + 1} ${x.kind} "${safe(x.name)}"${x.beside ? ` (${safe(x.beside)})` : ''} ${Math.round(x.x * k)},${Math.round(x.y * k)}`).join('\n')
   return { image: r.image, note: `${note ? `${note}\n` : ''}Screen ${r.width}x${r.height}. In front: ${safe(front.app)}${front.title ? ` (${safe(front.title)})` : ''}.${list ? `\nControls in this window (number, kind, name, what is next to it if the name is not enough, position):\n${list}` : ''}` }
@@ -124,7 +124,7 @@ async function around(c: Call): Promise<{ list: Control[]; words: Words[] }> {
   const r = await panel.call('look', { least: 0, most: 0.3 })
   hold(c)
   if (secrets.test(r.front.bundle)) return { list: [], words: [] }
-  return { list: placed(r.controls ?? [], r.texts ?? []), words: r.texts ?? [] }
+  return { list: placed(r.controls ?? [], r.texts ?? [], r.scale), words: r.texts ?? [] }
 }
 /** Whether something is really there to be pressed. What is listed can still be hidden, for example further down in a menu that scrolls, and then something else is in its place. */
 async function shows(c: Call, x: Point & { kind?: string }, want: string): Promise<boolean> {

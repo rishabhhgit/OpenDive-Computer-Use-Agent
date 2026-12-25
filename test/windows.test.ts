@@ -124,24 +124,24 @@ const idle = (t: Tab) => until(() => !['running', 'waiting'].includes(t.b.status
 let t: Tab
 before(async () => { t = await open() }); after(() => t.close())
 
-test('typed: it shows what it does, the answer, and what you asked for', async () => {
+test('typed: it shows what it does and the answer', async () => {
   t.panel.pressed('typed', 'hello there'); await until(() => t.b.reply, 'the answer'); await idle(t)
-  assert.equal(phase(t.b), 'idle'); assert.equal(card(t.b), 'answer'); assert.deepEqual(t.b.log.map(e => [e.asked, e.state, e.spoken]), [['hello there', 'done', false]])
+  assert.equal(phase(t.b), 'idle'); assert.equal(card(t.b), 'answer')
   assert.ok(t.pages.some(p => p.play === 'cheer'))
   t.panel.pressed('dismiss'); assert.equal(t.b.reply, '')
 })
-test('spoken: your words are never kept or shown', async () => {
+test('what you say or type is never kept and never shown again', async () => {
   t.panel.pressed('mic', 'on'); assert.equal(phase(t.b), 'listening'); assert.equal(t.ears.at(-1), 'start'); t.pages.length = 0
   t.panel.heard({ hearing: true }); t.panel.heard({ final: 'zebra ki photo dikhao' }); assert.ok(t.b.heard)
   await until(() => t.b.reply, 'the answer'); await idle(t)
   // The made-up AI repeats the task in its answer, which a real one is told not to do.
-  assert.doesNotMatch(JSON.stringify(t.pages.map(p => (p.board ? { ...p.board, reply: '' } : p)).map(p => ({ ...p, log: p.log?.map((e: any) => ({ ...e, reply: '' })) }))), /zebra/)
-  assert.ok(t.b.log.at(-1)!.spoken && !t.b.log.at(-1)!.asked)
+  t.panel.pressed('typed', 'zebra again'); await until(() => /again/.test(t.b.reply), 'the second answer'); await idle(t)
+  assert.doesNotMatch(JSON.stringify([...t.pages.map(p => (p.board ? { ...p.board, reply: '' } : p)), t.saved]), /zebra/)
   t.panel.heard({ final: 'open the calendar for tomorrow' }); assert.ok(t.b.heard); await until(() => /calendar/.test(t.b.reply), 'the next answer'); await idle(t); t.panel.pressed('mic', 'off'); t.panel.pressed('dismiss')
 })
 test('"ruko" stops the hands at once, and Esc twice as well', async () => {
   t.panel.pressed('typed', 'HANG'); await until(() => t.b.status === 'running' && t.b.doing, 'the task'); assert.ok(t.hands.includes('hidden'))
-  t.hands.length = 0; t.panel.heard({ final: 'Ruko!' }); assert.equal(t.hands[0], 'halt'); await idle(t); assert.equal(t.b.log.at(-1)!.state, 'stopped'); assert.ok(t.hands.includes('seen'))
+  t.hands.length = 0; t.panel.heard({ final: 'Ruko!' }); assert.equal(t.hands[0], 'halt'); await idle(t); assert.ok(t.hands.includes('seen'))
   t.panel.pressed('typed', 'HANG'); await until(() => t.b.status === 'running' && t.b.doing, 'the task')
   t.panel.escape(); assert.equal(t.b.status, 'running'); t.panel.escape(); await idle(t)
 })

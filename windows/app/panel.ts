@@ -232,7 +232,7 @@ export class Panel {
     // What it is doing right now shows on the faces of the logo and the pet.
     if (o.job) this.w.pages({ play: 'job', text: String(o.job) })
     if (o.feel === 'loved') this.w.pages({ play: 'loved' })
-    if (was && !working(this.b)) { this.doneAt = uptime(); if (!this.b.up && (this.b.reply || this.b.notice)) this.show(); this.finished(); this.over() }
+    if (was && !working(this.b)) { this.doneAt = uptime(); if (!this.b.up && (this.b.reply || this.b.notice)) this.show(); this.finished(); undefined }
     return {}
   }
   /** You come first: wait until you let go of the mouse and keyboard. */
@@ -270,7 +270,7 @@ export class Panel {
       const t = h.final
       if (this.hits('stop', t)) return this.stopNow(t)
       if (this.hits('noise', t) || this.decided(t)) return
-      this.understood(); this.note('', true); this.event('said', { text: t, ...(h.other ? { other: h.other } : {}) })
+      this.understood(); this.event('said', { text: t, ...(h.other ? { other: h.other } : {}) })
     }
   }
   /** "Got it" for a moment. This is all you see of what you said. */
@@ -299,19 +299,6 @@ export class Panel {
     // A question is not the end of the job.
     if (b.reply.trim().endsWith('?')) return this.w.pages({ play: 'look' })
     this.w.pages({ play: 'cheer' }); if (this.acted) this.w.pages({ play: 'party' })
-  }
-
-  // ---------- what you asked for ----------
-  /** Writes down that you asked for something. What you say is never written down, only that you said it. */
-  private note(t: string, spoken: boolean) {
-    const log = [...this.b.log], last = log.at(-1)
-    if (working(this.b) && last?.state === 'running') { if (!spoken) log[log.length - 1] = { ...last, asked: [last.asked, t].filter(Boolean).join('\n') }; return this.set({ log }) }
-    this.set({ log: [...log.filter(e => e.state !== 'running'), { id: (last?.id ?? 0) + 1, at: Date.now(), spoken, asked: spoken ? '' : t.slice(0, 2000), state: 'running' as const, reply: '' }].slice(-40) })
-  }
-  /** The task is over: its answer goes next to what you asked. */
-  private over() {
-    const { b } = this, last = b.log.at(-1)
-    if (last?.state === 'running') this.set({ log: [...b.log.slice(0, -1), { ...last, reply: b.reply || b.notice, state: this.calledOff ? 'stopped' : b.status === 'error' ? 'error' : 'done' }] })
   }
 
   // ---------- what you press ----------
@@ -343,7 +330,7 @@ export class Panel {
       case 'typed':
         this.draft = false; this.set({ writing: false }); this.giveKeys()
         if (this.hits('stop', v)) return this.stopNow(v)
-        if (!this.decided(v)) { this.note(v, false); this.event('typed', { text: v }) }
+        if (!this.decided(v)) this.event('typed', { text: v })
         return
       // From the window. It makes room at once, so the first look already sees the app behind it.
       case 'desk': if (!missing(b).length) { w.desk.away(); this.set({ deskSeen: false, deskKey: false }); this.show() } else this.window('setup'); return this.pressed('typed', v)
@@ -357,7 +344,6 @@ export class Panel {
       case 'carry': return w.desk.carry(value)
       // The page that gets it ready is done, or put off.
       case 'start': w.desk.close(); return w.pages({ play: 'hop' })
-      case 'forget': return this.set({ log: b.log.filter(e => e.state === 'running' && working(b)) })
       case 'allow': this.keep({ setup: true }); return w.open('mic')
       case 'speech': return w.ears.load()
       case 'twice': this.keep({ twice: v === 'yes' }); return w.ears.twice(v === 'yes')

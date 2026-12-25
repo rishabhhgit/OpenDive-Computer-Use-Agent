@@ -80,22 +80,22 @@ namespace OpenDive {
           var t = Where.At(null); var hide = Eyes.IsPrivate(t.Bundle);
           // The contents of password managers must not come along as text either.
           if (hide) t.Title = "";
-          var list = hide ? new List<Dictionary<string, object>>() : Reader.Controls(t);
+          var (list, texts) = hide ? (new List<Dictionary<string, object>>(), new List<Dictionary<string, object>>()) : Reader.Controls(t);
           Dictionary<string, object> r;
           try { r = Picture(picture.Result); } catch (AggregateException e) when (e.InnerException is Failure f) { throw new Failure(f.Message); }
           Hands.Looked();
           var s = Win.Screen;
-          r["screenWidth"] = s.Width; r["screenHeight"] = s.Height; r["front"] = t.Json(); r["controls"] = list;
+          r["screenWidth"] = s.Width; r["screenHeight"] = s.Height; r["scale"] = Win.Scale; r["front"] = t.Json(); r["controls"] = list; r["texts"] = texts;
           return r;
         }
         case "settle": Eyes.Settle(Num(o, "least"), Num(o, "most")); return null;
         case "target": {
           if (!Has(o, "x")) return Where.At(null).Json();
           var p = At(o); var j = Where.At(p).Json(); var l = Reader.Label(p);
-          j["label"] = l.name; j["kind"] = l.kind;
+          j["label"] = l.name; j["kind"] = l.kind; j["text"] = l.text;
           return j;
         }
-        case "free": { var f = Hands.Free(); return new Dictionary<string, object> { ["ago"] = f.ago, ["used"] = f.used }; }
+        case "free": { var f = Hands.Free(); return new Dictionary<string, object> { ["ago"] = f.ago, ["used"] = f.used, ["copies"] = You.Copies }; }
         case "click": Hands.Click(At(o), bundle, Str(o, "button") == "right", (int)Num(o, "count"), Str(o, "hold")); return null;
         case "hover": Hands.Hover(At(o), bundle); return null;
         case "drag":

@@ -1,6 +1,5 @@
 import { senses } from './air.ts'
-import { blocks } from './answer.ts'
-import { fresh, headline, missing, mood, phase, pretty, ready, signedOut, spirit as feels, waits, working, type Account, type Board, type Entry, type Page, type Personal, type Step } from './board.ts'
+import { fresh, headline, missing, mood, phase, pretty, ready, signedOut, spirit as feels, waits, working, type Account, type Board, type Page, type Personal, type Step } from './board.ts'
 import { act, bridge } from './bridge.ts'
 import { fill, h, own, type Kid } from './dom.ts'
 import { WEARS } from './figure.ts'
@@ -9,7 +8,7 @@ import { EXTRAS, Life, species, SPECIES } from './pet.ts'
 import { face, Perch, Stage } from './petviews.ts'
 import { Logo, Spirit } from './spirit.ts'
 
-// The window: everything that needs room. What you asked for today, getting it ready, your accounts, your pet and the settings. The same pages as native/Desk.swift and
+// The window: everything that needs room. The first page, getting it ready, your accounts, your pet and the settings. The same pages as native/Desk.swift and
 // native/Pages.swift on the Mac. The agent works in whatever app is in front, so this window gets out of the way as soon as the agent needs the screen.
 
 let b: Board = fresh()
@@ -70,7 +69,6 @@ function setup(): Kid {
 }
 
 // ---------- the first page ----------
-const IDEAS = ['Show me the weather in Delhi', 'Make a note with a shopping list', 'Find the newest PDF in my Downloads', 'Play some relaxing music']
 let text = '', field: HTMLTextAreaElement | null = null
 function send() { const t = text.trim(); if (!t) return; write(''); act('desk', t) }
 function write(t: string) { text = t; if (field && field.value !== t) field.value = t; render() }
@@ -78,24 +76,13 @@ function home(): Kid {
   const hour = new Date().getHours(), part = hour < 5 ? 'Hello' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening', p = phase(b), n = missing(b).length, empty = !text.trim(), busy = working(b)
   const says = p === 'starting' ? 'Starting…' : p === 'stuck' ? b.notice : p === 'setup' ? (n === 1 ? 'One step is left before it can start.' : `${n} steps are left before it can start.`) : p === 'idle' ? 'I’m OpenDive. What should I do on your PC?' : headline(b)
   const hint = busy ? 'Change direction…' : 'Type it, or click the microphone and say it', talk = () => act('desk-talk', b.mic ? 'off' : 'on')
-  return h('main', { key: 'home', class: 'page scroll melt', leave: 120 }, h('div', { class: `sheet home${b.log.length ? '' : ' middle'}` },
+  return h('main', { key: 'home', class: 'page scroll melt', leave: 120 }, h('div', { class: 'sheet home middle' },
     h('button', { key: 'logo', type: 'button', class: 'big', title: b.mic ? 'Stop listening' : 'Talk', 'aria-label': b.mic ? 'Stop listening' : 'Talk', onclick: () => { spirit.hop(); talk() }, onpointerdown: () => spirit.hold(true) }, own(logo(120).canvas)),
     h('h1', { key: 'hello', style: { 'font-size': '28px', 'margin-top': '10px' } }, b.me.who ? `${part}, ${b.me.who}` : part), h('p', { key: 'says', class: 'soft', style: { 'font-size': '15px', 'margin-top': '5px', 'overflow-wrap': 'anywhere' } }, says),
     p === 'setup' && pill('Finish the setup', () => act('page', 'setup'), 'strong', false, { key: 'finish', style: { 'margin-top': '16px' } }), p === 'stuck' && pill('Try again', () => act('again'), 'strong', false, { key: 'again', style: { 'margin-top': '16px' } }),
     h('div', { key: 'field', class: 'field well' }, b.me.pet && own(perch.canvas, { key: 'pet', class: 'perch', title: b.me.name || 'Click for a trick' }),
       h('textarea', { key: 'text', rows: 1, placeholder: hint, 'aria-label': hint, spellcheck: 'false', made: (e: HTMLTextAreaElement) => { field = e; e.value = text; requestAnimationFrame(() => e.focus()) }, oninput: () => write(field!.value), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send() } } }),
-      !empty ? main('up', 'Send', send, 32) : busy ? main('stop', 'Stop', () => act('stop'), 32) : main(b.mic ? 'stop' : 'mic', b.mic ? 'Stop listening' : 'Say it. Hindi, English or both mixed', talk, 32)),
-    b.log.length ? today() : h('div', { key: 'ideas', class: 'ideas' }, ...IDEAS.map(i => h('button', { type: 'button', class: 'press soft', onclick: () => { write(i); field?.focus() } }, h('span', null, i))))))
-}
-/** What you asked for since the app was opened, the newest first. */
-function today(): Kid {
-  const mark = (e: Entry): [string, string] => (e.state === 'done' ? ['Done', 'var(--mint)'] : e.state === 'stopped' ? ['Stopped', 'var(--soft)'] : e.state === 'error' ? ['Did not work', 'var(--amber)'] : [working(b) ? 'Working' : 'Waiting', 'var(--accent)'])
-  return h('section', { key: 'today', class: 'today' }, h('div', { class: 'head-line' }, h('span', { class: 'grow', style: { 'font-weight': 600, 'padding-left': '4px' } }, 'Today'), pill('Clear', () => act('forget'), 'bare', true, { title: 'Forget this list. It is never saved anyway' })),
-    ...b.log.toReversed().map(e => { const [state, color] = mark(e); return h('article', { key: String(e.id), class: 'box entry' },
-      h('div', { class: 'entry-top' }, sign(e.spoken ? 'wave' : 'keys', 15, 2, { style: { color: 'var(--soft)', 'margin-top': '3px' } }),
-        // What you said is not shown, only that you said something.
-        h('span', { class: 'grow asked' }, e.spoken ? 'Spoken request' : e.asked), h('span', { style: { 'font-size': '12px', 'font-weight': 600, color } }, state), h('span', { class: 'soft', style: { 'font-size': '12px' } }, new Date(e.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))),
-      e.reply && h('div', { class: 'reply' }, blocks(e.reply, 14))) }))
+      !empty ? main('up', 'Send', send, 32) : busy ? main('stop', 'Stop', () => act('stop'), 32) : main(b.mic ? 'stop' : 'mic', b.mic ? 'Stop listening' : 'Say it. Hindi, English or both mixed', talk, 32))))
 }
 
 // ---------- accounts ----------
@@ -196,7 +183,7 @@ document.addEventListener('pointerleave', () => { spirit.look(null); perch.point
 addEventListener('pointerup', () => spirit.hold(false))
 /** The window can be taken wherever nothing else is. */
 let held: { x: number; y: number } | null = null
-desk.addEventListener('pointerdown', e => { const t = e.target as HTMLElement; if (e.button === 0 && !t.closest('button, input, textarea, a, canvas, .asked, .reply') && !(t.classList.contains('scroll') && e.offsetX > t.clientWidth)) { held = { x: e.screenX, y: e.screenY }; act('carry', 'start') } })
+desk.addEventListener('pointerdown', e => { const t = e.target as HTMLElement; if (e.button === 0 && !t.closest('button, input, textarea, a, canvas') && !(t.classList.contains('scroll') && e.offsetX > t.clientWidth)) { held = { x: e.screenX, y: e.screenY }; act('carry', 'start') } })
 addEventListener('pointermove', e => { if (held) { if (!e.buttons) { held = null; return } act('carry', [e.screenX - held.x, e.screenY - held.y]) } })
 addEventListener('pointerup', () => { held = null })
 addEventListener('click', e => { const a = (e.target as Element).closest('a'); if (a) { e.preventDefault(); act('link', a.href) } })

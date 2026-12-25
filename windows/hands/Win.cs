@@ -24,6 +24,11 @@ namespace OpenDive {
     [StructLayout(LayoutKind.Sequential)] public struct Input { public uint Type; public Either With; }
     [DllImport("user32", SetLastError = true)] public static extern uint SendInput(uint count, Input[] what, int size);
     [DllImport("user32")] public static extern bool GetCursorPos(out Spot p);
+    [DllImport("user32")] public static extern short GetAsyncKeyState(int key);
+    [StructLayout(LayoutKind.Sequential)] struct Latest { public int Size, Time; }
+    [DllImport("user32")] static extern bool GetLastInputInfo(ref Latest l);
+    /// When the last input of all came, on the clock of Environment.TickCount.
+    public static int LastInput() { var l = new Latest { Size = 8 }; GetLastInputInfo(ref l); return l.Time; }
     [DllImport("user32")] public static extern int GetSystemMetrics(int which);
     [DllImport("user32")] public static extern uint MapVirtualKey(uint code, uint how);
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern short VkKeyScanEx(char c, IntPtr layout);

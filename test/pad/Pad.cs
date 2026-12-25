@@ -59,6 +59,8 @@ static class Pad {
     var secret = new TextBox { UseSystemPasswordChar = true, Location = new Point(420, 10), Size = new Size(200, 24), Text = "hunter2", AccessibleName = "" };
     var send = new Button { Text = "Send", Location = new Point(420, 50), Size = new Size(120, 40) };
     var round = new CheckBox { Text = "Round", Location = new Point(420, 100), Size = new Size(120, 24) };
+    // Two buttons with the same name. Only the word next to each tells whose it is.
+    foreach (var (who, top) in new[] { ("Asha", 52), ("Rahul", 86) }) f.Controls.AddRange(new Control[] { new Label { Text = who, Location = new Point(552, top + 4), Size = new Size(50, 20) }, new Button { Text = "Call", Location = new Point(606, top), Size = new Size(84, 26) } });
     var sheet = new Panel { Location = new Point(10, 150), Size = new Size(680, 360), BackColor = Color.White };
     f.Controls.AddRange(new Control[] { text, secret, send, round, sheet });
     text.TextChanged += (s, e) => Tell($"{{\"event\":\"text\",\"text\":{Quoted(text.Text)}}}");

@@ -13,7 +13,7 @@ namespace OpenDive {
       [50000] = "button", [50004] = "text field", [50030] = "text area", [50002] = "checkbox", [50013] = "option", [50003] = "menu button", [50031] = "menu button", [50005] = "link",
       [50011] = "menu item", [50015] = "slider", [50016] = "stepper", [50019] = "tab", [50029] = "cell", [50007] = "row", [50024] = "row",
     };
-    const int Box = 30001, Type = 30003, NameOf = 30005, Enabled = 30010, Help = 30013, Password = 30019, Off = 30022, HasValue = 30043, Value = 30045, Fixed = 30046, Chosen = 30079, Heading = 30173;
+    const int Box = 30001, Type = 30003, NameOf = 30005, Enabled = 30010, Help = 30013, Password = 30019, Off = 30022, HasValue = 30043, Value = 30045, Fixed = 30046, Chosen = 30079, Heading = 30173, Words = 50020, CanChoose = 30036, CanTick = 30041, Ticked = 30086;
 
     static readonly Lazy<IUIAutomation> maker = new Lazy<IUIAutomation>(() => {
       IUIAutomation a = new CUIAutomation8();
@@ -23,7 +23,7 @@ namespace OpenDive {
     });
     static IUIAutomationCacheRequest Wanted(IUIAutomation a) {
       var c = a.CreateCacheRequest();
-      foreach (var p in new[] { Box, Type, NameOf, Enabled, Help, Password, Off, HasValue, Fixed }) c.AddProperty(p);
+      foreach (var p in new[] { Box, Type, NameOf, Enabled, Help, Password, Off, HasValue, Fixed, CanChoose, Chosen, CanTick, Ticked }) c.AddProperty(p);
       return c;
     }
     /// Asks in a thread of its own, because an answer from another app can take forever.
@@ -47,10 +47,16 @@ namespace OpenDive {
       return kind == "text area" && True(e, HasValue) && True(e, Fixed) ? null : kind;
     }
 
-    /// What can be used in the front window, with the positions.
-    public static List<Dictionary<string, object>> Controls(Target t, double seconds = 0.35, int most = 110) {
-      var list = new List<Dictionary<string, object>>();
-      if (t.Window == IntPtr.Zero) return list;
+    /// Whether a box is ticked, or an option is chosen.
+    static string State(IUIAutomationElement e, string kind) {
+      if (kind == "checkbox" && True(e, CanTick)) { var s = Convert.ToInt32(e.GetCachedPropertyValue(Ticked)); return s == 1 ? ", on" : s == 0 ? ", off" : ""; }
+      return kind == "option" && True(e, CanChoose) ? True(e, Chosen) ? ", on" : ", off" : "";
+    }
+
+    /// What can be used in the front window, with the positions. And the words between them, because of several buttons with the same name only the words next to them tell which is which.
+    public static (List<Dictionary<string, object>> list, List<Dictionary<string, object>> texts) Controls(Target t, double seconds = 0.35, int most = 110) {
+      var list = new List<Dictionary<string, object>>(); var texts = new List<Dictionary<string, object>>();
+      if (t.Window == IntPtr.Zero) return (list, texts);
       var screen = Win.Screen;
       // Open menus are windows of their own, in front of the one they belong to.
       var roots = Where.All().TakeWhile(p => p.Window != t.Window).Where(p => p.Pid == t.Pid && !p.Air && p.Box.Width > 20 && p.Box.Height > 20).Select(p => p.Window).Take(4).Concat(new[] { t.Window }).ToList();
@@ -71,28 +77,32 @@ namespace OpenDive {
               next.Enqueue(e);
               var kind = Kind(e);
               var at = new Spot((b.left + b.right) / 2.0, (b.top + b.bottom) / 2.0);
-              if (kind == null || off || !seen || !True(e, Enabled) || !screen.Has(at)) continue;
+              if (off || !seen || !True(e, Enabled) || !screen.Has(at)) continue;
+              if (e.CachedControlType == Words) { var words = Clean(e.CachedName); if (words.Length > 0) lock (list) if (texts.Count < 220) texts.Add(new Dictionary<string, object> { ["text"] = Cut(words, 40), ["x"] = at.X, ["y"] = at.Y }); }
+              if (kind == null) continue;
               var name = Name(e, kind);
-              if (name.Length == 0 && !kind.StartsWith("text")) continue;
-              lock (list) list.Add(new Dictionary<string, object> { ["kind"] = kind, ["name"] = Cut(name, 60), ["x"] = at.X, ["y"] = at.Y });
+              // A button without a name still counts if there is something next to it. The engine decides that.
+              if (name.Length == 0 && kind == "link") continue;
+              lock (list) list.Add(new Dictionary<string, object> { ["kind"] = kind + State(e, kind), ["name"] = Cut(name, 60), ["x"] = at.X, ["y"] = at.Y });
             } catch (COMException) { }
           }
         }
         return 0;
       });
-      lock (list) return list.ToList();
+      lock (list) return (list.ToList(), texts.ToList());
     }
 
-    /// What the thing under a point is called, to notice buttons such as Send or Delete.
-    public static (string name, string kind) Label(Spot p) => Ask(0.7, ("", ""), () => {
+    /// What the thing under a point is called, to notice buttons such as Send or Delete. `text`: the words that are really there, not hidden below something else.
+    public static (string name, string kind, string text) Label(Spot p) => Ask(0.7, ("", "", ""), () => {
       var a = maker.Value; var cache = Wanted(a); var up = a.ControlViewWalker;
       var e = a.ElementFromPointBuildCache(new tagPOINT { x = p.X, y = p.Y }, cache);
+      var text = e != null && e.CachedControlType == Words ? Cut(Clean(e.CachedName), 80) : "";
       for (var i = 0; i < 4 && e != null; i++) {
         var kind = Kind(e);
-        if (kind != null) return (kind.StartsWith("text") ? "" : Cut(Name(e, kind), 80), kind);
+        if (kind != null) return (kind.StartsWith("text") ? "" : Cut(Name(e, kind), 80), kind, text);
         e = up.GetParentElementBuildCache(e, cache);
       }
-      return ("", "");
+      return ("", "", text);
     });
 
     static readonly Dictionary<IntPtr, (double at, string page)> pages = new Dictionary<IntPtr, (double, string)>();

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { placed } from '../engine/computer.ts'
 import { Link } from '../windows/app/link.ts'
 
 // The hands and eyes on a real screen of Windows, against a window that writes down what happens to it. It moves the mouse and types, so nobody should use the PC meanwhile.
@@ -44,13 +45,18 @@ test('it sees the screen and reads what can be used, but never a password', only
   writeFileSync(join(SHOTS, 'screen.jpg'), image); assert.ok(image.length > 5000 && image[0] === 0xFF && image[1] === 0xD8); assert.ok(r.width <= 1280 && r.screenWidth >= r.width); assert.equal(r.front.bundle, b)
   console.log(JSON.stringify(r.controls))
   const by = (name: string) => r.controls.find((c: any) => c.name === name)
-  assert.equal(by('Send')?.kind, 'button'); assert.equal(by('Round')?.kind, 'checkbox'); assert.ok(Math.abs(by('Send').x - spots.send[0]) < 4 && Math.abs(by('Send').y - spots.send[1]) < 4)
+  assert.equal(by('Send')?.kind, 'button'); assert.equal(by('Round')?.kind, 'checkbox, off'); assert.ok(Math.abs(by('Send').x - spots.send[0]) < 4 && Math.abs(by('Send').y - spots.send[1]) < 4)
   assert.doesNotMatch(JSON.stringify(r.controls), /hunter2/)
   const close = await hands.call<any>('look', { area: [spots.send[0] - 80, spots.send[1] - 40, spots.send[0] + 80, spots.send[1] + 40] }); writeFileSync(join(SHOTS, 'close.jpg'), Buffer.from(close.image, 'base64')); assert.deepEqual([close.width, close.height], [320, 160])
 })
+test('of two buttons with the same name it knows which is whose, and which words are really there', only, async () => {
+  const r = await hands.call<any>('look', { least: 0, most: 0.3 }), calls = placed(r.controls, r.texts, r.scale).filter(c => c.name === 'Call'); console.log(JSON.stringify(r.texts)); assert.deepEqual(calls.map(c => c.beside).sort(), ['Asha', 'Rahul'])
+  const asha = r.texts.find((t: any) => t.text === 'Asha'); assert.equal((await hands.call<any>('target', { x: asha.x, y: asha.y })).text, 'Asha'); assert.equal((await hands.call<any>('target', at(spots.send))).text, '')
+  await hands.call('resume'); await step('click', { ...at(spots.round), bundle: b }); assert.equal((await hands.call<any>('look', { least: 0, most: 0.3 })).controls.find((c: any) => c.name === 'Round').kind, 'checkbox, on'); await step('click', { ...at(spots.round), bundle: b }); await hands.call('halt')
+})
 test('a password manager is painted over and says nothing', only, async () => {
   hands.send({ op: 'secrets', secrets: 'opendive-pad' })
-  try { const r = await hands.call<any>('look', { least: 0, most: 0.3 }); writeFileSync(join(SHOTS, 'secret.jpg'), Buffer.from(r.image, 'base64')); assert.deepEqual([r.controls, r.front.title], [[], '']) } finally { hands.send({ op: 'secrets', secrets: 'bitwarden' }) }
+  try { const r = await hands.call<any>('look', { least: 0, most: 0.3 }); writeFileSync(join(SHOTS, 'secret.jpg'), Buffer.from(r.image, 'base64')); assert.deepEqual([r.controls, r.texts, r.front.title], [[], [], '']) } finally { hands.send({ op: 'secrets', secrets: 'bitwarden' }) }
 })
 test('it does nothing before it may, and types exactly what it should', only, async () => {
   assert.equal(await fails('click', { ...at(spots.text), bundle: b }), 'STOPPED')
@@ -76,7 +82,7 @@ test('dragging and drawing are smooth and end where they should', only, async ()
 test('you come first: your mouse and keys interrupt it, and stop is quick', only, async () => {
   const [l, t] = spots.sheet, c = { x: l + 200, y: t + 100, bundle: b }
   await step('click', { ...at(spots.text), bundle: b }); await sleep(300); events.length = 0; await hands.call('free'); const other = begin('you', 'move'); let did = ''; other.stdout!.on('data', d => { did += d }); await until(() => events.some(e => e.event === 'you' && e.used && !e.touched), 'it to notice the mouse', 8000).catch(e => { console.log('it told:', JSON.stringify(events.slice(-20)), '| the other person:', did.trim()); throw e })
-  assert.match(await fails('click', c), /using the mouse/)
+  assert.match(await fails('click', c), /using the mouse/); console.log('copies of input that Windows has delivered:', (await hands.call<any>('free')).copies)
   await until(async () => (await hands.call<any>('free')).ago > 1, 'quiet'); events.length = 0; const typing = fails('type', { text: 'a'.repeat(4000), bundle: b }); await sleep(100); begin('you', 'esc'); const why = await typing
   assert.match(why, /already typed|not finished/); assert.ok(events.some(e => e.event === 'esc'))
   await until(async () => (await hands.call<any>('free')).ago > 1, 'quiet'); const long = fails('type', { text: 'b'.repeat(4000), bundle: b }); await sleep(250); const from = Date.now(); await hands.call('halt'); assert.equal(await long, 'STOPPED'); assert.ok(Date.now() - from < 250, `${Date.now() - from} ms`); await hands.call('resume')

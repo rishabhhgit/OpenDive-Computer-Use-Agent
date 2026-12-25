@@ -79,8 +79,8 @@ test('a step begins as soon as it is written, and none is ever done twice', asyn
   mac.screen = {}; await mac.task(); assert.match((await mac.act(steps[2])).text, /1 of 1 step done/)
 })
 test('a page is waited for, and neither a page nor a search nor a sentence is done twice', async () => {
-  for (const t of ['', 'Untitled', 'about:blank', 'New Tab - Google Chrome', 'New Private Tab - Brave', 'search.brave.com/search?q=castor+oil', 'Start Page', 'Loading…']) assert.ok(empty(t), t)
-  for (const t of ['castor oil - Google Search - Brave', 'YouTube', 'castor oil - Google Search - Google Chrome – Asha', 'Inbox (3) - Gmail']) assert.ok(!empty(t), t)
+  for (const t of ['', 'Untitled', 'about:blank', 'New Tab - Google Chrome', 'New Private Tab - Brave', 'search.brave.com/search?q=castor+oil', 'Start Page', 'Loading…', 'Untitled - Profile 1 - Microsoft Edge', 'New tab - Personal - Microsoft Edge', 'New tab - Asha - Microsoft Edge', 'New tab and 2 more pages - Work - Microsoft Edge', '127.0.0.1:8080/one - Profile 1 - Microsoft Edge', 'New InPrivate tab - [InPrivate] - Microsoft Edge', 'Neuer Tab - Microsoft Edge']) assert.ok(empty(t), t)
+  for (const t of ['castor oil - Google Search - Brave', 'YouTube', 'castor oil - Google Search - Google Chrome – Asha', 'Inbox (3) - Gmail', 'Weather - Personal - Microsoft Edge', 'Untitled - my first film - Microsoft Edge', 'Booking.com - Hotels - Microsoft Edge', 'Shop and 2 more pages - Profile 1 - Microsoft Edge', 'New Tab - Work - Google Docs - Google Chrome']) assert.ok(!empty(t), t)
   // The same search is the same, wherever it is sent. Pictures of it, or the same words on another site, are not.
   const web = meaning('https://www.google.com/search?q=castor+oil')
   for (const a of ['https://search.brave.com/search?q=Castor%20oil', 'https://duckduckgo.com/?q=castor+oil&ia=web', 'castor oil']) assert.equal(meaning(a), web, a)

@@ -161,8 +161,8 @@ namespace OpenDive {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != "http" && u.Scheme != "https") throw new Failure("Only web addresses can be opened.");
         var usual = BrowserPath(); var path = Where.Short(usual) == bundle ? usual : Running(bundle) ?? app?.Path;
         Where.Entitle();
-        // In quotes and without any of its own, an address cannot turn into something else.
-        if (path != null && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !path.Contains(@"\WindowsApps\")) Start(new ProcessStartInfo(path, $"\"{u.AbsoluteUri.Replace("\"", "%22")}\"") { UseShellExecute = false });
+        // In quotes and without any of its own, an address cannot turn into something else. The browser is started like from the desktop: otherwise it would hold on to the pipes of this program for as long as it runs.
+        if (path != null && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !path.Contains(@"\WindowsApps\")) Start(new ProcessStartInfo(path, $"\"{u.AbsoluteUri.Replace("\"", "%22")}\"") { UseShellExecute = true });
         else if ((string)Browser()["bundle"] == bundle) Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true });
         else throw new Failure("That app cannot be opened with an address. Open the app first, then type the address.");
       } else if (Open(bundle) is Pane p) Where.Raise(p.Window);

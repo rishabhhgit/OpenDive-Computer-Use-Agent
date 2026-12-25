@@ -30,6 +30,8 @@ jobs:
         run: |
           dotnet build windows/hands -c Release -o windows/dist/hands --artifacts-path windows/dist/hands-build -v quiet
           dotnet build test/pad -c Release -o windows/dist/pad --artifacts-path windows/dist/pad-build -v quiet
+      # Otherwise its welcome comes first, which people have seen long ago.
+      - run: reg add HKLM\SOFTWARE\Policies\Microsoft\Edge /v HideFirstRunExperience /t REG_DWORD /d 1 /f
       - name: Make the screen larger
         if: matrix.scale == 150
         run: ./test/large.ps1
@@ -64,6 +66,8 @@ jobs:
       - name: The logic
         if: always()
         run: node --test test/windows.test.ts
+      # Otherwise its welcome comes first, which people have seen long ago.
+      - run: reg add HKLM\SOFTWARE\Policies\Microsoft\Edge /v HideFirstRunExperience /t REG_DWORD /d 1 /f
       - name: The hands and eyes, on the screen
         if: always()
         run: node --test --test-timeout=60000 test/windows.screen.ts

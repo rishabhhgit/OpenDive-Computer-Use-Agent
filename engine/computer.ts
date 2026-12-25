@@ -188,8 +188,13 @@ async function place(c: Call, i: any): Promise<Point> {
 /** How long a page may take to arrive. */
 const ARRIVE = seconds('OPENDIVE_ARRIVE_SECONDS', 8) * 1000
 /** What a browser shows as long as there is no page: nothing, a word for that, or only an address. */
-const EMPTY = /^(new (private |incognito )?tab|untitled|loading.*|about:blank|start page|private browsing|\S+\.\S+)?$/i
-const titled = (t: string) => t.replace(/\s+[-–—]\s+(google chrome|chromium|brave( browser)?|(microsoft.?)?edge|mozilla firefox|firefox|opera|vivaldi|arc|safari)(\s+[-–—].*)?$/i, '').trim()
+const EMPTY = /^(new (private |incognito |inprivate )?tab|untitled|loading.*|about:blank|start page|private browsing|\S+\.\S+|neuer tab|nouvel onglet|nueva pestaña|nova guia|nuova scheda|новая вкладка|yeni sekme|नया टैब|नवीन टॅब|新しいタブ|新(建)?标签页|새 탭)?$/i
+/** Edge writes its profile between the page and its own name: "New tab - Personal - Microsoft Edge". These are its usual profiles, which hardly any page is called like. */
+const PROFILE = /( and \d+ more pages?)?\s+[-–—]\s+(profile \d+|personal|work|guest|default|\[?inprivate\]?)$/i
+const titled = (t: string) => {
+  const page = t.replace(/\s+[-–—]\s+(google chrome|chromium|brave( browser)?|(microsoft.?)?edge|mozilla firefox|firefox|opera|vivaldi|arc|safari)(\s+[-–—].*)?$/i, '')
+  return (/^\s+[-–—]\s+(microsoft.?)?edge/i.test(t.slice(page.length)) ? page.replace(PROFILE, '').replace(/^(new (inprivate )?tab)\s+[-–—].*$/i, '$1') : page).trim()
+}
 export const empty = (title: string) => EMPTY.test(titled(title))
 /** Waits until a page is there. A picture of an empty page looks as if nothing had happened, and then everything is done a second time. `before`: the title until now. `opened`: a page is surely on its way. */
 async function arrive(c: Call, before: string, opened: boolean) {

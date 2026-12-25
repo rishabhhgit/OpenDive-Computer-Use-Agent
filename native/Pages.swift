@@ -131,14 +131,6 @@ struct AccountsPage: View {
     Page(title: "Accounts", about: "Whose AI does the thinking. You can change it at any time.") {
       Accounts(b: b, first: false)
       if !b.notice.isEmpty { Notice(text: b.notice, problem: false).padding(.horizontal, 4).padding(.top, 16) }
-      HStack(alignment: .top, spacing: 12) {
-        Image(systemName: "lock.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(b.theme.accent).padding(.top, 1).accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: 3) {
-          Text("OpenDive never sees your password").font(.system(size: 13, weight: .semibold))
-          Text("You sign in with your browser, and the company’s own program keeps that.").font(.system(size: 13)).lineSpacing(2).foregroundStyle(Tone.soft).fixedSize(horizontal: false, vertical: true)
-        }
-      }
-      .padding(.horizontal, 6).padding(.top, 20)
     }
   }
 }

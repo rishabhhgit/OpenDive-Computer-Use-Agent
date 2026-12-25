@@ -123,8 +123,7 @@ function person(a: Account, first: boolean): Kid {
       h('div', { class: 'pair', style: { padding: '10px 0 0' } }, wide('Not now', () => act('confirm', ''), 'soft'), ...ask[2].map(([t, v], i) => wide(t, () => { act('confirm', ''); act(ask[0], v) }, i ? 'soft' : 'strong')))))
 }
 const people = () => page('accounts', title('Accounts', 'Whose AI does the thinking. You can change it at any time.'), h('div', { class: 'people' }, ...accounts(false)),
-  b.notice && h('div', { key: 'notice', class: 'aside' }, note(b.notice, false)),
-  h('div', { class: 'promise' }, sign('lock', 16), h('div', null, h('b', { style: { 'font-size': '13px' } }, 'OpenDive never sees your password'), soft('You sign in with your browser, and the company’s own program keeps that.', 13, { 'margin-top': '3px' }))))
+  b.notice && h('div', { key: 'notice', class: 'aside' }, note(b.notice, false)))
 
 // ---------- the pet and the look ----------
 const cell = (name: string, on: boolean, go: () => void, what: Kid) => h('button', { key: name, type: 'button', class: `press bare cell${on ? ' on' : ''}`, title: name, 'aria-label': name, 'aria-pressed': String(on), onclick: go }, what)

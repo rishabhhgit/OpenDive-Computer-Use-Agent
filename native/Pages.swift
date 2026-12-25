@@ -268,11 +268,11 @@ struct SettingsPage: View {
 
   private var twice: String {
     switch b.ears.state {
-    case "off": return "A second listener catches what the first one mishears. Loads 750 MB once"
-    case "missing": return "Comes when you talk the next time, but not over a phone's hotspot. 750 MB, once"
+    case "off": return "A second listener catches what the first one mishears, and knows 28 more languages. Loads 780 MB once"
+    case "missing": return "Comes when you talk the next time, but not over a phone's hotspot. 780 MB, once"
     case "loading": return "Loading the second listener: \(Int(b.ears.part * 100)) %. You can talk meanwhile"
     case "error": return b.ears.text + " Press On to try again"
-    default: return "Two listeners on this Mac: one catches what the other mishears"
+    default: return "Two listeners on this Mac: one catches what the other mishears, and together they know 41 languages"
     }
   }
   private var version: String {

@@ -61,6 +61,15 @@ test('an instruction ends with a short pause, but not in the middle of a sentenc
   // Stop was pressed in the middle of the first sentence, so all of it is forgotten, and only what comes after it counts.
   assert.equal(said(pressed).length, 1, pressed.join('\n')); assert.match(said(pressed)[0], /^show me the calendar/i)
   for (const l of [two, late, open, stop]) assert.match(l.at(-1)!, /^hearing [1-9]\d* true$/)
+  // The second listener knows languages that the first one only writes down by their sound. Then its text is the right one, and the other goes along.
+  const [other, same, halt] = await Promise.all([
+    hear('other', 'Überprüfe meine Mail.', 'Samantha', 'second=!Überprüfe meine E-Mails.'),
+    hear('same', 'Check my mail.', 'Samantha', 'second=Check my male.'),
+    hear('halt', 'Arretez.', 'Samantha', 'second=!Arrêtez.'),
+  ])
+  const also = (l: string[]) => l.filter(x => x.startsWith('also ')).map(x => x.slice(5))
+  assert.deepEqual(said(other), ['Überprüfe meine E-Mails.'], other.join('\n')); assert.equal(also(other).length, 1)
+  assert.match(said(same).join(), /^check my mail/i); assert.deepEqual(also(same), ['Check my male.']); assert.deepEqual(said(halt), ['Arrêtez.'], halt.join('\n'))
   if (hindi) assert.match(said(await hear('hindi', 'सफ़ारी खोलो और दिल्ली का मौसम दिखाओ', hindi)).join(), /दिल्ली|delhi/i)
 })
 

@@ -7,7 +7,8 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { fetchFile, have } from '../engine/ears/fetch.ts'
-import { astray, open as openEar, recites, type Ear } from '../engine/ears/open.ts'
+import { finder, open as openEar, recites, understand, type Ear } from '../engine/ears/open.ts'
+import { astray, foreign } from '../engine/ears/which.ts'
 import { isOpen, isStop } from '../engine/speech.ts'
 import { readLines } from '../engine/util.ts'
 import { Listener, type Said } from '../windows/app/listen.ts'
@@ -246,8 +247,24 @@ test('what it takes for a language that nobody spoke is read again as English', 
     export const TranscribeModel = { load: async () => ({ backend: 'test', dispose() {}, createSession: () => ({ run: async (s, o) => { asked.push([s.length, o.language]); return { text: o.language === 'en' && s.length !== 3 ? 'That does not make sense.' : texts[s.length] ?? '' } } }) }) }`)}`
   const e = await openEar('', { library }); asked.length = 0
   assert.equal(await e.read(new Float32Array(1)), 'That does not make sense.'); assert.equal(await e.read(new Float32Array(2)), 'सफारी खोलो'); assert.equal(await e.read(new Float32Array(3)), ''); assert.deepEqual(asked, [[1, 'auto'], [1, 'en'], [2, 'auto'], [3, 'auto'], [3, 'en']])
-  assert.ok(!astray('Open the café menu') && !astray('Open Safari और मौसम दिखाओ') && astray('Erzählen Hyorphen alia.') && astray(' … '))
+  const odd = (text: string, mark = '') => astray({ text, mark }); assert.ok(!odd('Open the café menu') && !odd('Open Safari और मौसम दिखाओ') && odd('Erzählen Hyorphen alia.') && odd(' … ') && odd('Tadas in Mail', 'lv') === false && odd('Oli said be warned', 'de'))
   const as: unknown[] = [], l = listen({ async read(_s, _n, how) { as.push(how); return 'That does not make sense.' }, async live() { return { async feed() { return 'Tadas' }, async end() { return 'Tadas mēksants.' } } } }); await play(l.l, noise(0.5), voice(1), noise(1.2)); assert.deepEqual([l.finals(), as], [[{ final: 'That does not make sense.' }], ['en']])
+})
+test('a sentence in another language counts as it is, and Hindi, English and the languages of India stay with the first listener', async () => {
+  const is = (text: string, mark: string, guess: Record<string, number> | null, first?: string) => foreign({ text, mark }, guess, first)
+  assert.ok(is('Überprüfe meine Mail.', 'de', { de: 0.9, nl: 0.05 })); assert.ok(is('Está bien que puedas postear esto', '', { es: 0.8 })); assert.ok(is('오늘 무슨 이벤트 있어?', '', { ko: 1 })); assert.ok(is('Nhiệt độ của ngày mai sẽ nóng hay không', '', { as: 0.6, vi: 0.3 }))
+  // The small model takes the English of India for many things, so it never decides alone.
+  assert.ok(!is('In today era, feminism is a priority', '', { az: 0.83 })); assert.ok(!is('Open the mail', 'en', { cy: 0.4, nl: 0.6 })); assert.ok(!is('तुम्हीं अंदर हम दे पिरामिड्स', '', { mr: 0.9 })); assert.ok(!is('Tadas mēksants if it were cut.', '', { en: 0.7, lv: 0.2 })); assert.ok(!is('', '', { th: 1 }))
+  // Without the small model, letters and marks tell most of it. On a Mac that is set to German only, German is at home.
+  assert.ok(is('Ты принес новые схемы.', '', null) && is('Va te coucher.', 'fr', null) && !is('Open Safari', '', null)); assert.ok(!is('Überprüfe meine Mail.', 'de', { de: 0.9 }, 'de') && is('Open the mail', 'en', { en: 0.9 }, 'de') === false)
+  const asked: unknown[] = []; (globalThis as any).asked = asked
+  const library = `data:text/javascript,${encodeURIComponent(`export const initialize = async () => {}; const texts = { 9001: '\u00dcberpr\u00fcfe meine Mail. <de-DE>', 9002: '\u0938\u092b\u093e\u0930\u0940 \u0916\u094b\u0932\u094b <hi-IN>', 9003: 'Tadas m\u0113ksants <lv-LV>' }
+    export const TranscribeModel = { load: async () => ({ backend: 'test', dispose() {}, createSession: () => ({ run: async (s, o) => { asked.push([s.length, o.language]); const t = o.language === 'en' ? 'That makes sense.' : texts[s.length] ?? ''; return { text: o.keepSpecialTags ? t : t.replace(/ <.*/, '') } } }), createLangIdSession: () => ({ run: async s => { asked.push(['which', s.length]); return { candidates: [{ code: s.length === 9001 ? 'de' : 'en', p: 0.9 }] } } }) }) }`)}`
+  const e = await openEar('', { library }), which = await finder('', library); asked.length = 0
+  assert.deepEqual(await understand(e, new Float32Array(9001), which), { text: 'Überprüfe meine Mail.', foreign: true }); assert.deepEqual(asked, [[9001, 'auto'], ['which', 9001]]); asked.length = 0
+  assert.deepEqual(await understand(e, new Float32Array(9002), which), { text: 'सफारी खोलो', foreign: false }); assert.deepEqual(asked, [[9002, 'auto']], 'Hindi needs no second look'); asked.length = 0
+  assert.deepEqual(await understand(e, new Float32Array(9003), which), { text: 'That makes sense.', foreign: false }); assert.deepEqual(asked, [[9003, 'auto'], ['which', 9003], [9003, 'en']])
+  assert.deepEqual(await which(new Float32Array(100)), {}, 'too short to tell')
 })
 test('the speech model arrives whole or not at all, and an interrupted download goes on', async () => {
   const data = Buffer.from(Array.from({ length: 300_000 }, (_, i) => i * 7 % 251)), dir = mkdtempSync(join(tmpdir(), 'opendive-model-')), asked: (string | undefined)[] = []

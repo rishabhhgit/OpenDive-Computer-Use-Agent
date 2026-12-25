@@ -27,7 +27,7 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
 
 @main struct Checks {
   static func main() async {
-    if CommandLine.arguments.count > 1 { return await ears(CommandLine.arguments[1], open: CommandLine.arguments[2], stop: CommandLine.arguments[3], press: CommandLine.arguments.contains("press"), slow: CommandLine.arguments.contains("slow")) }
+    if CommandLine.arguments.count > 1 { return await ears(CommandLine.arguments[1], open: CommandLine.arguments[2], stop: CommandLine.arguments[3], press: CommandLine.arguments.contains("press"), slow: CommandLine.arguments.contains("slow"), second: CommandLine.arguments.first { $0.hasPrefix("second=") }.map { String($0.dropFirst(7)) }) }
     async let a: Void = typing(); async let b: Void = mouse(); async let c: Void = drawing(); async let d: Void = long()
     await panel(); await windows()
     _ = await (a, b, c, d)
@@ -273,17 +273,19 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
   }
   /// Prints each instruction it understands in a recording. `press`: Stop is pressed as soon as it understands the first words.
   /// `slow`: a new recognizer is ready only after the next instruction is over.
-  @MainActor static func ears(_ file: String, open: String, stop: String, press: Bool, slow: Bool) async {
+  /// `second`: what the second listener makes of it. With "!" in front it was a language that the first one does not know.
+  @MainActor static func ears(_ file: String, open: String, stop: String, press: Bool, slow: Bool, second: String?) async {
     var heard = 0, v: Voice!
     v = Voice { h in
       switch h {
-      case .final(let t, _): print("said", t)
+      case .final(let t, let o): print("said", t); if !o.isEmpty { print("also", o) }
       case .failed(let t): print("failed", t)
       case .hearing(let on): if on { heard += 1; if press, heard == 1 { Task { @MainActor in v.forget() } } }
       default: break
       }
     }
     if slow { v.delay = 6 }
+    if let s = second { v.second = { _ in .init(text: s.hasPrefix("!") ? String(s.dropFirst()) : s, foreign: s.hasPrefix("!")) } }
     v.unfinished = { $0.range(of: open, options: [.regularExpression, .caseInsensitive]) != nil }
     v.urgent = { $0.range(of: stop, options: [.regularExpression, .caseInsensitive]) != nil }
     await v.start(file: URL(fileURLWithPath: file))

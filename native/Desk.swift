@@ -125,7 +125,7 @@ private struct Home: View {
         .onSubmit(send).padding(.leading, 18).padding(.vertical, 16)
       Group {
         if b.working && empty { Round("stop.fill", "Stop", side: 32) { b.act("stop", "") } }
-        else if empty { Round(b.mic ? "stop.fill" : "mic.fill", b.mic ? "Stop listening" : "Say it. Hindi, English or both mixed", side: 32) { b.act("desk-talk", b.mic ? "off" : "on") } }
+        else if empty { Round(b.mic ? "stop.fill" : "mic.fill", b.mic ? "Stop listening" : "Say it, in one of 41 languages", side: 32) { b.act("desk-talk", b.mic ? "off" : "on") } }
         else { Round("arrow.up", "Send", side: 32, action: send) }
       }
       .padding(.trailing, 10).padding(.bottom, 10)

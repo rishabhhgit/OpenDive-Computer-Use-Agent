@@ -118,7 +118,7 @@ Shall I send the slides now?
     snap("16c-hindi-answer") { $0.mic = true; $0.reply = "सफ़ारी में दिल्ली का मौसम खुल गया है। अभी **14 °C** है और कोहरा है।" }
     snap("16d-writing-answer") { $0.status = "running"; $0.doing = "Reading the page"; $0.reply = "The page lists four trains to Agra today. The first one leaves at 07:15 and is the cheapest.\n\nThe second" }
     snap("17-problem") { $0.status = "error"; $0.notice = "Claude has reached its limit: your 5-hour limit resets at 6 pm." }
-    snap("18-notice") { $0.mic = true; $0.notice = "Getting Hindi and English ready…" }
+    snap("18-notice") { $0.mic = true; $0.notice = "Getting my ears ready…" }
     snap("19-drawn") { $0.drawn = true }
     // Where it is.
     snap("20-left-edge") { $0.toLeft = 40; $0.over = true; $0.reply = "Delhi is at **14 °C** with fog." }

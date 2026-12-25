@@ -2,8 +2,8 @@ import AVFoundation
 import Speech
 import os
 
-/// Turns speech into text on this Mac. Apple's Hindi model also understands English and the two mixed in one
-/// sentence, so nobody has to choose a language.
+/// Turns speech into text on this Mac. Apple's Hindi model also understands English, the other languages of India, and
+/// several of them mixed in one sentence, and the second listener knows more. So nobody has to choose a language.
 @MainActor final class Voice {
   /// `hearing`: words are being recognised right now. The words themselves leave this class only when an instruction is complete.
   /// The second text of `final` is how another recognizer has read the same words, or nothing.
@@ -13,8 +13,12 @@ import os
   var urgent: (String) -> Bool = { _ in false }
   /// Whether a text stops in the middle of a sentence, as in "open the".
   var unfinished: (String) -> Bool = { _ in false }
+  /// How another recognizer has read the same sound. `foreign`: it was a language that the first one here does not know, so this text is the right one.
+  struct Second { var text = "", foreign = false }
   /// Another recognizer. It gets the sound of a stretch, 16,000 samples a second, and answers with nothing if it is not there or too slow.
-  var second: (([Int16]) async -> String)?
+  var second: (([Int16]) async -> Second)?
+  /// The language of the first one. "hi" stands for Hindi, English and the other languages of India.
+  var first: String { locale?.language.languageCode?.identifier ?? "hi" }
   /// Words the recognizer should expect, for example the names of what is on the screen.
   var expected: [String] = [] { didSet { if expected != oldValue { wanted = Set(expected.flatMap { $0.lowercased().split(separator: " ").map(String.init) }.filter { $0.count > 3 }); if let p = next { Task { for e in p.ears { try? await e.analyzer.setContext(hints) } } } } } }
   private var wanted: Set<String> = []
@@ -40,7 +44,12 @@ import os
 
   init(_ tell: @escaping (Heard) -> Void) { self.tell = tell }
 
+  /// English and the languages of India, which Apple's Hindi model understands.
+  private static let home: Set<String> = ["en", "hi", "ur", "mr", "ne", "gu", "pa", "bn", "as", "or", "ta", "te", "kn", "ml", "sd", "sa", "kok", "mai", "ks", "doi", "brx", "sat", "mni"]
   static func language() async -> Locale? {
+    // On a Mac that is set to other languages only, its own is the one that is most likely spoken. The second listener finds out about the rest.
+    let own = Locale.preferredLanguages.map { Locale(identifier: $0) }
+    if !own.isEmpty, !own.contains(where: { home.contains($0.language.languageCode?.identifier ?? "") }) { for l in own { if let there = await SpeechTranscriber.supportedLocale(equivalentTo: l) { return there } } }
     if let hindi = await SpeechTranscriber.supportedLocales.first(where: { $0.identifier(.bcp47) == "hi-IN" }) { return hindi }
     if let own = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) { return own }
     return await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US"))
@@ -72,7 +81,7 @@ import os
     /// When its last sound was, and for how long it was quiet after it before somebody went on.
     var loudAt = 0.0, silence: Double?
     /// What the other recognizer makes of it, begun as soon as you may be done: up to which sound, and its answer.
-    var early: (upTo: Double, read: Task<String, Never>)?, reading = false
+    var early: (upTo: Double, read: Task<Second, Never>)?, reading = false
     var text: String { quick.text }
     var inputs: [AsyncStream<AnalyzerInput>.Continuation] { ears.map(\.input) }
     /// What was said, once the stretch is over.
@@ -114,7 +123,7 @@ import os
     let words = SpeechTranscriber(locale: l, preset: .progressiveTranscription)
     if let get = try await AssetInventory.assetInstallationRequest(supporting: [words]) {
       if !load { return }
-      tell(.state("Getting Hindi and English ready. This happens once."))
+      tell(.state("Getting my ears ready. This happens once."))
       preparing = true; defer { preparing = false }
       try await get.downloadAndInstall()
     }
@@ -254,7 +263,7 @@ import os
   private func close(_ p: Piece) {
     open = nil; closing += 1; p.over = true; closed = p; p.loudAt = feed?.loudAt ?? 0
     let sound = feed?.taken() ?? []
-    var twice: Task<String, Never>?
+    var twice: Task<Second, Never>?
     if let e = p.early, e.upTo == p.loudAt { twice = e.read } else if let f = second, p.era == era, sound.count > 4000 { twice = Task { await f(sound) } }
     feed?.ready(next?.inputs)
     for e in p.ears { e.input.finish() }
@@ -267,16 +276,18 @@ import os
       await before?.value
       // A stop word does not wait for anybody.
       let t = p.read, now = self.map { $0.urgent(t) || $0.urgent(p.text) } ?? true
-      var o = ""
-      if !now, let twice { o = await twice.value.trimmingCharacters(in: .whitespacesAndNewlines) }
+      var o = "", foreign = false
+      if !now, let twice { let r = await twice.value; o = r.text.trimmingCharacters(in: .whitespacesAndNewlines); foreign = r.foreign }
       guard let s = self, mine == s.run else { return }
       s.closing -= 1
       guard p.era == s.era else { return }
-      if t.contains(where: { $0.isLetter || $0.isNumber }) { s.also = s.joined(s.also, o.isEmpty ? t : o); s.said = s.joined(s.said, t); s.broke = 0 }
-      else if o.contains(where: { $0.isLetter || $0.isNumber }) { s.also = s.joined(s.also, o); s.said = s.joined(s.said, o) }
+      let some = { (x: String) in x.contains(where: { $0.isLetter || $0.isNumber }) }
+      if some(t), !foreign || !some(o) { s.also = s.joined(s.also, o.isEmpty ? t : o); s.said = s.joined(s.said, t); s.broke = 0 }
+      // In a language it does not know, the first one writes down what it sounds like. That goes along too, in case the second one was wrong about that.
+      else if some(o) { s.also = s.joined(s.also, some(t) ? t : o); s.said = s.joined(s.said, o); s.broke = 0 }
       s.unsent = s.soFar
       // One short word is easily misheard, and missing "stop" matters most, so the other guesses count too.
-      if let stop = ([t] + (t.split(separator: " ").count < 3 ? [p.text] + p.careful.others + p.quick.others : [])).first(where: s.urgent) { s.said = stop; s.also = stop; s.send() }
+      if let stop = ([t] + (t.split(separator: " ").count < 3 ? [p.text] + p.careful.others + p.quick.others : []) + (foreign || o.split(separator: " ").count < 3 ? [o] : [])).first(where: s.urgent) { s.said = stop; s.also = stop; s.send() }
       // On a busy Mac the reading can take longer than your pause, and you are already saying the next thing. The pause still counts.
       else if let q = p.silence, q > s.rest { s.send() }
     }

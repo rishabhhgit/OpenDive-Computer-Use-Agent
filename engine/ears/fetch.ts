@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 /** A file that is too large to come with the app. It is fetched once, from a fixed version, and used only if it is exactly the expected one. */
 export interface Wanted { file: string; size: number; sha256: string; url: string }
-/** Reads Hindi, English and both mixed. Made by NVIDIA (Nemotron 3.5 ASR, licence OpenMDW-1.1), packed for transcribe.cpp. */
+/** Reads Hindi, English and both mixed, and 25 other languages. Made by NVIDIA (Nemotron 3.5 ASR, licence OpenMDW-1.1), packed for transcribe.cpp. */
 export const NEMOTRON: Wanted = {
   file: 'nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf', size: 751_094_240, sha256: 'b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c',
   url: 'https://huggingface.co/handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf/resolve/53ce288f69326b415aeef030cfcb02a08a8096dd/nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf',
@@ -13,6 +13,11 @@ export const NEMOTRON: Wanted = {
 export const QWEN: Wanted = {
   file: 'Qwen3-ASR-1.7B-Q5_K_M.gguf', size: 1_517_290_464, sha256: '034c557fe92ff8fcd9a9c041cbdaad347be0a86a58d3a348f63cf3f0180879d0',
   url: 'https://huggingface.co/handy-computer/Qwen3-ASR-1.7B-gguf/resolve/0e0a596e3959c3f3f2ab7d443a5b6f0f4a4bba6f/Qwen3-ASR-1.7B-Q5_K_M.gguf',
+}
+/** Tells 107 languages apart. Made by SpeechBrain (VoxLingua107 ECAPA-TDNN, licence Apache 2.0), packed for transcribe.cpp. */
+export const FINDER: Wanted = {
+  file: 'lang-id-voxlingua107-ecapa-Q8_0.gguf', size: 26_693_632, sha256: '063e6cb0af3d53085fc7d68356dfde5ecee2ffa7bc79855f7e4ff930081bfe3a',
+  url: 'https://huggingface.co/handy-computer/lang-id-voxlingua107-ecapa-gguf/resolve/e59f0f3847e77723b7d58447ef9456fa0c7e9436/lang-id-voxlingua107-ecapa-Q8_0.gguf',
 }
 export const path = (dir: string, m: Wanted) => join(dir, m.file)
 export const have = (dir: string, m: Wanted) => { try { return statSync(path(dir, m)).size === m.size } catch { return false } }

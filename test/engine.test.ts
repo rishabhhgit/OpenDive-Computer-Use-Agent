@@ -283,6 +283,17 @@ test('your settings are kept, checked, and used from the next task on', async ()
   assert.ok((await (await mac.task(), mac.act({ do: 'key', key: 'option+ctrl+space' }))).error, 'the agent may not press the panel\'s shortcut'); mac.stop(); await mac.idle()
   mac.prefs({ instructions: '', speed: 'balanced', shortcut: 'ctrl+space', model: 'fast' }); await until(() => mac.config.model === 'fast', 'the settings')
 })
+test('knows the words for stop, yes and no in other languages, and none of them in the middle of something else', () => {
+  for (const t of ['थांबा', 'thamba', 'band kara', 'നിർത്തൂ.', 'nirthu', 'நிறுத்துங்க!', 'niruththu', 'ఆపండి', 'aapu', 'ನಿಲ್ಲಿಸಿ', 'nillisu', 'থামো।', 'bondho koro', 'રોકો', 'ਰੁਕ ਜਾਓ', 'رک جاؤ', '¡Para!', 'Arrêtez, s\'il vous plaît.', 'Stopp jetzt', 'Halt, stopp!', 'Стоп, стоп.', '停！', 'やめて。', '멈춰!', 'Dừng lại.', 'توقف', 'หยุด', 'Dur!', 'Nein, stopp']) assert.ok(isStop(t), t)
+  // These mean something else in Hindi, or are the beginning of a request.
+  for (const t of ['chalu karo', 'acha', 'dost', 'seis', 'Para mañana pon una alarma a las siete', 'Para Rahul bhej do', 'alto car dikhao', 'dur se dikhao', 'थांब नको म्हणून सांग', 'arrête la musique', 'mach die Musik aus', 'hey, thambi ko call karo']) assert.ok(!isStop(t) && !isHalt(t), t)
+  assert.ok(isHalt('Stopp, das ist das falsche Fenster.')); assert.ok(isHalt('¡Para! Ese no.'))
+  for (const t of ['Sí, claro', 'Oui', 'Ja, genau', 'Да, хорошо', 'はい', '好的', '네', 'അതെ', 'होय', 'avunu', 'thik achey']) { assert.ok(isYes(t), t); assert.ok(isCheer(t), `${t} never allows anything`) }
+  for (const t of ['nako', 'വേണ്ട', 'vendam', 'Nein.', 'Non !', 'нет', 'いいえ', '不要', '아니요', 'لا']) { assert.ok(isNo(t), t); assert.ok(!isYes(t), t) }
+  for (const t of ['no, das andere', 'हो पण दुसरं उघड', 'oui mais l\'autre', 'sí, pero la otra ventana']) assert.ok(!isYes(t), t)
+  // A word that is in two lists would double the time with every repetition.
+  for (const t of ['ja ', 'para ', 'thamba ', 'nu ', 'stop ', 'kara ', 'da ']) { const slow = Date.now(); for (const f of [isStop, isHalt, isYes, isCheer]) f(t.repeat(400) + 'x'); assert.ok(Date.now() - slow < 300, `${t} ${Date.now() - slow} ms`) }
+})
 test('recognises stop, yes, no, praise, noise and unfinished sentences in Hindi and English', () => {
   for (const t of ['Stop, stop.', 'Stop?', 'Stop right now.', 'Hey, stop.', 'No. Stop.', 'Wait, wait.', 'रुको रुको', 'अरे रुको', 'रुक जाइए', 'रुको भाई', 'बस बस', 'बन्द करो', 'स्टॉप', 'Arey ruko', 'Nahin, ruko', 'ruko yaar', 'Rukiye', 'ruk jaiye', 'bas bas', 'ek minute ruko', 'stop', 'Stop.', 'Stop it.', 'ruko', 'Ruko Ruko.', 'Rugo.', 'ruk Jao', 'Ruk Jaao', 'rukh Jao', 'Bas karo', 'Bus.', 'band karo', 'रुको', 'रुक जाओ', 'बस करो', 'ok stop', 'cancel', 'nahi ruko', 'ruko na', 'ruko ji', 'bas karo na', 'band kar', 'theek hai ruko', 'Hold on.', 'stop everything', 'रुको ना', 'बस करो ना']) assert.ok(isStop(t), t)
   for (const t of ['Stop, that\'s the wrong window.', 'ruko ruko galat hai', 'arey ruko, dusri file']) { assert.ok(isHalt(t), t); assert.ok(!isStop(t), t) }

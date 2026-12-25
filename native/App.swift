@@ -57,7 +57,7 @@ import SwiftUI
   /// Whether the Mac is connected through a phone, or should save data.
   private let net = NWPathMonitor()
   /// What the second listener has been asked and not answered yet.
-  private var asking = 0, waiting: [Int: CheckedContinuation<String, Never>] = [:]
+  private var asking = 0, waiting: [Int: CheckedContinuation<Voice.Second, Never>] = [:]
   /// When something last happened here. After a while of nothing the pet falls asleep.
   private var stirred = 0.0
   /// When the last step began, so that what it changes on the screen is noticed also if that happens at once.
@@ -80,7 +80,7 @@ import SwiftUI
     }
     ui.panel.toggle = { [weak self] in self?.swap() }
     b.me = Personal(prefs.dictionary(forKey: "personal") ?? [:])
-    voice.second = { [weak self] in await self?.listenTwice($0) ?? "" }; net.start(queue: .main)
+    voice.second = { [weak self] in await self?.listenTwice($0) ?? .init() }; net.start(queue: .main)
     // So that the first click on the microphone is as quick as the next ones.
     if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized { Task { try? await Task.sleep(for: .seconds(2)); await voice.warm() } }
     b.$draft.map(\.isEmpty).removeDuplicates().sink { [weak self] empty in if !empty { self?.getReady() } }.store(in: &bag)
@@ -238,7 +238,7 @@ import SwiftUI
       greet()
       return [:]
     case "status": return permissions()
-    case "heard": answered(Int(num(o, "n")), o["text"] as? String ?? ""); return [:]
+    case "heard": answered(Int(num(o, "n")), .init(text: o["text"] as? String ?? "", foreign: o["foreign"] as? Bool ?? false)); return [:]
     case "ears": b.ears = ears(o); return [:]
     case "update":
       let u = Update(state: o["state"] as? String ?? "off", version: o["version"] as? String ?? "", text: o["text"] as? String ?? "")
@@ -483,15 +483,15 @@ import SwiftUI
     if keep && !unsent.isEmpty { heard(.final(unsent, "")) }
   }
   /// Another recognizer reads the same sound, see engine/ears.ts. It gets as long as it needs on a Mac that is not busy, and then you do not wait for it.
-  private func listenTwice(_ sound: [Int16]) async -> String {
-    if b.ears.state != "ready" { return "" }
+  private func listenTwice(_ sound: [Int16]) async -> Voice.Second {
+    if b.ears.state != "ready" { return .init() }
     asking += 1
     let n = asking
-    event("ears", ["do": "hear", "n": n, "sound": sound.withUnsafeBytes { Data($0) }.base64EncodedString()])
-    Task { try? await Task.sleep(for: .seconds(1 + Double(sound.count) / 16000 * 0.25)); self.answered(n, "") }
+    event("ears", ["do": "hear", "n": n, "first": voice.first, "sound": sound.withUnsafeBytes { Data($0) }.base64EncodedString()])
+    Task { try? await Task.sleep(for: .seconds(1 + Double(sound.count) / 16000 * 0.25)); self.answered(n, .init()) }
     return await withCheckedContinuation { waiting[n] = $0 }
   }
-  private func answered(_ n: Int, _ t: String) { waiting.removeValue(forKey: n)?.resume(returning: t) }
+  private func answered(_ n: Int, _ t: Voice.Second) { waiting.removeValue(forKey: n)?.resume(returning: t) }
   private func stir() { stirred = uptime(); if b.asleep { b.asleep = false } }
   // MARK: What the logo and the pet notice
 

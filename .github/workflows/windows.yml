@@ -9,8 +9,19 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-concurrency: { group: windows, cancel-in-progress: true }
+# A newer change replaces an older one that is still being tested. A published version is always finished.
+concurrency: { group: 'windows ${{ github.event_name }}', cancel-in-progress: "${{ github.event_name == 'push' }}" }
 jobs:
+  accounts:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: The programs of the three companies
+        run: node test/windows.accounts.ts
   build:
     runs-on: windows-latest
     timeout-minutes: 40

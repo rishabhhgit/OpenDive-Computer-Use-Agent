@@ -12,7 +12,7 @@ let words: Record<string, RegExp> = {}, review = false, listener: Listener | nul
 const hits = (kind: string, t: string) => words[kind]?.test(t.trim()) ?? false
 const note = () => { const m = { talking: listener?.talking ?? false, unsent: listener?.unsent ?? '' }, now = JSON.stringify(m); if (now !== was) { was = now; tell(m) } }
 
-const ear = open(process.argv[2], process.argv[3] === 'cpu' ? 'cpu' : 'auto')
+const ear = open(process.argv[2], 'auto', process.argv[3])
 ear.then(e => tell({ ready: e.device }), e => { console.error(e); tell({ failed: e instanceof Error ? e.message : String(e) }) })
 /** One after the other, also while the model is still being loaded. */
 let line: Promise<void> = ear.then(() => {}, () => {})

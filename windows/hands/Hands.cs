@@ -58,11 +58,9 @@ namespace OpenDive {
 
     // MARK: Events
     static readonly int size = Marshal.SizeOf(typeof(Win.Input));
-    /// When something was last sent from here.
-    public static double Sent;
     /// Replaced in tests, so that nothing real is clicked or typed.
     public static Action<Win.Input[]> Deliver = l => { if (Win.SendInput((uint)l.Length, l, size) != l.Length) throw new Failure("Windows did not accept the mouse or keyboard. It may be locked, or asking something itself."); };
-    public static void Send(params Win.Input[] list) { Sent = Clock.Now; Deliver(list); }
+    public static void Send(params Win.Input[] list) => Deliver(list);
     static Win.Input Mouse(uint flags, int data = 0, Spot? to = null) {
       var i = new Win.Input { Type = 0 };
       i.With.Mouse = new Win.Mouse { Flags = flags, Data = data, Extra = (IntPtr)Ours };

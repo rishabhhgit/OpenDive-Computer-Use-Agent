@@ -25,7 +25,6 @@ jobs:
         run: node --test test/windows.test.ts
       - name: The hands and eyes, on the screen
         if: always()
-        env: { OPENDIVE_TRACE: '1' }
         run: node --test --test-timeout=60000 test/windows.screen.ts
       - name: Keep the speech model
         if: always()

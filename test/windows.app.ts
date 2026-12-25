@@ -91,7 +91,7 @@ test('while it works the agent does not see it, and its clicks go through it', o
 })
 test('what you say is understood on this PC and done', { ...only, skip: only.skip || !hears ? 'Only with the speech model' : false }, async () => {
   const from = Date.now(); await bar.run(() => (window as any).opendive.send('mic', 'on')); await until(() => bar.run(() => /Listening|Got it/.test(document.body.innerText)), 'it to listen'); await shot('app-9-listening')
-  await until(() => bar.run(() => !!document.querySelector('.card .blocks')), 'the answer to what was said', 40_000); await sleep(600); await shot('app-10-heard')
+  await until(() => bar.run(() => !!document.querySelector('.card .blocks')), 'the answer to what was said', 40_000).catch(async e => { const log = join(dir, 'ears.log'); console.log('the bar says:', await bar.text(), '| errors:', bar.errors.join(' '), '| ears.log:', existsSync(log) ? readFileSync(log, 'utf8').slice(-1500) : 'none'); await shot('app-10-not-heard'); throw e }); await sleep(600); await shot('app-10-heard')
   const said = await bar.run(() => document.querySelector('.card .blocks')!.textContent!); console.log(`heard after ${((Date.now() - from) / 1000).toFixed(1)} s: ${said}`)
   assert.match(said, /open the calendar and show me tomorrow/i); await bar.run(() => (window as any).opendive.send('mic', 'off'))
 })

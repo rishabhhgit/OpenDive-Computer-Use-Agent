@@ -10,7 +10,6 @@ namespace OpenDive {
   sealed class You : NativeWindow {
     /// From how much movement on it counts: a nudge of the desk is not you taking over.
     const double Nudge = 12;
-    static readonly bool Trace = Environment.GetEnvironmentVariable("OPENDIVE_TRACE") != null;
     static readonly AutoResetEvent news = new AutoResetEvent(false);
     static readonly object gate = new object();
     static double far; static bool touched, moving;
@@ -45,11 +44,9 @@ namespace OpenDive {
     }
     void Read() {
       var kind = BitConverter.ToInt32(data, 0);
-      var device = IntPtr.Size == 8 ? BitConverter.ToInt64(data, 8) : BitConverter.ToInt32(data, 8);
       var mark = kind == 0 ? BitConverter.ToInt32(data, head + 20) : kind == 1 ? BitConverter.ToInt32(data, head + 12) : 0;
-      if (Trace) Program.Log($"raw {kind} device {device} mark {mark:x} {(Clock.Now - Hands.Sent):0.000}");
-      // What OpenDive does itself comes from no device.
-      if (mark == Hands.Ours || device == 0 && Clock.Now - Hands.Sent < 0.15) return;
+      // What OpenDive does itself is marked.
+      if (mark == Hands.Ours) return;
       if (kind == 1) {
         int up = BitConverter.ToUInt16(data, head + 2) & 1, key = BitConverter.ToUInt16(data, head + 6);
         // Shift, Ctrl, Alt and the Windows key do nothing by themselves.

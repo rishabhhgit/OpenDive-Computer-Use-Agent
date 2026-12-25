@@ -215,3 +215,10 @@ test('long calls and long waits end so the agent looks, and speaking ends them a
   assert.match((await mac.act({ do: 'wait', seconds: 9 }, { do: 'wait', seconds: 9 }, click)).text, /1 of 3 steps.*You have waited 1 second/); assert.equal(mac.actions.length, 0); assert.ok(Date.now() - since < 3000)
   since = Date.now(); const w = mac.act({ do: 'wait', seconds: 1 }, click); await sleep(150); mac.say('jaldi karo'); assert.match((await w).text, /jaldi karo/); assert.ok(Date.now() - since < 900); assert.equal(mac.actions.length, 0)
 }))
+test('a second reading of what you said reaches the AI where it differs, and never the panel', async () => {
+  mac.event({ event: 'said', text: 'Open the male from Asha.', other: 'Open the mail from Asha' }); await until(() => mac.prompts.some(p => /male from Asha/.test(p)), 'the task'); await mac.idle()
+  assert.match(mac.prompts.find(p => /male from Asha/.test(p))!, /Open the male from Asha\.\n\(The same words as a second listener heard them: Open the mail from Asha\)/)
+  mac.event({ event: 'said', text: 'Play some music.', other: 'play some music' }); await until(() => mac.prompts.some(p => /Play some music/.test(p)), 'the next task'); await mac.idle()
+  assert.doesNotMatch(mac.prompts.find(p => /Play some music/.test(p))!, /second listener/)
+  assert.doesNotMatch(JSON.stringify(mac.told.map(({ op, doing, notice, title, detail }) => op === 'config' ? '' : [doing, notice, title, detail])), /Asha|second listener/)
+})

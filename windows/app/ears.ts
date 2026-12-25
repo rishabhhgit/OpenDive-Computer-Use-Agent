@@ -1,11 +1,15 @@
-import { utilityProcess, type UtilityProcess } from 'electron'
+import { app, utilityProcess, type UtilityProcess } from 'electron'
 import { closeSync, existsSync, openSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { fetchFile, have, NEMOTRON, path } from '../../engine/ears/fetch.ts'
 import type { Board } from '../ui/board.ts'
 import type { FromApp } from '../ui/bridge.ts'
 import type { FromEars, ToEars } from './hear.ts'
 import type { Heard } from './panel.ts'
+
+/** The speech library is a program of its own beside the app's archive, because Windows cannot start anything from inside that. */
+const LIBRARY = pathToFileURL(join(app.isPackaged ? join(process.resourcesPath, 'app.asar.unpacked') : join(import.meta.dirname, '../..'), 'node_modules/transcribe-cpp/dist/index.js')).href
 
 /** Looks after everything that listening needs: the model, which is fetched once, the process that reads what you say, and the microphone, which is in the page. */
 export class Ears {
@@ -22,7 +26,7 @@ export class Ears {
     clearTimeout(this.rest)
     if (this.child) return
     try { if (statSync(this.log).size > 1_000_000) rmSync(this.log) } catch { /* there is none yet */ }
-    const c = this.child = utilityProcess.fork(join(import.meta.dirname, 'hear.js'), [path(this.dir, NEMOTRON)], { serviceName: 'OpenDive ears', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...(this.plain ? { TRANSCRIBE_BACKENDS: 'cpu' } : {}) } }), log = openSync(this.log, 'a', 0o600)
+    const c = this.child = utilityProcess.fork(join(import.meta.dirname, 'hear.js'), [path(this.dir, NEMOTRON), LIBRARY], { serviceName: 'OpenDive ears', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...(this.plain ? { TRANSCRIBE_BACKENDS: 'cpu' } : {}) } }), log = openSync(this.log, 'a', 0o600)
     for (const s of [c.stdout, c.stderr]) s?.on('data', d => { try { writeSync(log, d) } catch { /* the disk is full */ } })
     c.on('message', (m: FromEars) => this.received(m))
     c.on('exit', () => {

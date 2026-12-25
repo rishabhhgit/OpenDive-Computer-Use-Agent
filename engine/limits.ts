@@ -7,6 +7,8 @@ export interface Target { app: string; bundle: string; title: string; label?: st
 export const SECRETS = '1password|agilebits|bitwarden|dashlane|lastpass|keepass|keychainaccess|com\\.apple\\.passwords|enpass|nordpass|proton\\.?pass|keepersecurity|keepermac|keeperpassword|roboform|robotaskbaricon|macpass|strongbox'
 export const secrets = new RegExp(SECRETS, 'i')
 export const TERMINALS = /com\.apple\.terminal|iterm|warp|ghostty|kitty|alacritty|wezterm|hyper|tabby|termius|waveterm|cmux|\.rio$|windowsterminal|canonicalgroup|^(cmd|powershell(_ise)?|pwsh|wt|conhost|openconsole|mintty|git-bash|bash|wsl\w*|ubuntu.*|debian|conemu\w*|cmder|putty|mobaxterm.*|rio)$/i
+/** Where pages are opened. */
+export const BROWSERS = WIN ? /^(chrome|msedge|brave|firefox|opera|vivaldi|arc|chromium|zen|comet|atlas|duckduckgo)$/i : /^(com\.apple\.safari|com\.google\.chrome|com\.brave\.browser|com\.microsoft\.edgemac|org\.chromium|com\.vivaldi|company\.thebrowser|com\.operasoftware|org\.mozilla|app\.zen|ai\.perplexity|com\.openai\.atlas|com\.duckduckgo|com\.kagi)/i
 export const SETTINGS = /systempreferences|systemsettings|immersivecontrolpanel/i
 /** Settings pages that decide who may see, control or sign in to this computer. Names in another script cannot be checked, so they count as well. */
 const GUARDED = WIN ? /privacy|security|accounts?|sign-?in|your info|other users|family|developer|recovery|activation|remote desktop|[^\x20-\x7e]/i : /privacy|security|accessibility|recording|full disk|input monitoring|developer|automation|app management|filevault|firewall|login|users|password|touch id|lock screen|sharing|profile|device management|[^\x20-\x7e]/i

@@ -70,7 +70,7 @@ function showQuestion() {
 // ---------- instructions ----------
 /** Stops everything at once. Returns whether there was anything to stop. */
 function stopAll(): boolean {
-  cut++
+  cut++; heard = { words: '', at: 0 }
   computer.pause()
   // Neither may what waits for access or a permission start by itself afterwards.
   const waited = !!held || !!later, was = busy()
@@ -87,11 +87,19 @@ function stopWord(text: string) {
   if (!recent && settings.access !== 'none' && isMedia(text)) return start(text)
   show({ notice: 'Nothing is running.' })
 }
+/** What was said last. A stop forgets it, because after that the same words are a new start. */
+let heard = { words: '', at: 0 }
 /** Something the user said or typed. `other`: the same words as a second listener has read them. */
 async function instruct(text: string, spoken: boolean, other = ''): Promise<void> {
   text = text.trim().slice(0, 20_000)
   if (!text || (spoken && isNoise(text))) return
   if (isStop(text)) return stopWord(text)
+  // A whole sentence twice within seconds is the same request. A short one can be meant: "next", "scroll down".
+  if (spoken) {
+    const words = text.toLowerCase().replace(/[\p{P}\p{S}]+/gu, '').trim(), again = words === heard.words && words.split(/\s+/).length > 3 && Date.now() - heard.at < 6000
+    heard = { words, at: Date.now() }
+    if (again) return
+  }
   if (settings.access === 'none') return askAccess(text)
   if (agent.question) {
     // Speech can refuse a request but never allow one: anyone nearby could say it.

@@ -82,12 +82,12 @@ final class Watcher: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
     if (e as? SCStreamError)?.code == .userStopped { ended() }
   }
 
-  /// Waits until the screen has been still for a moment, but not longer than `most`.
-  func settle(least: Double, most: Double) async {
-    let from = uptime()
+  /// Waits until the screen has been still for a moment, but not longer than `most`. `change`: so long it waits for the first change since `since`, because an app that is busy reacts late.
+  func settle(least: Double, most: Double, change: Double = 0, since: Double = 0) async {
+    let from = uptime(), begun = since > 0 ? min(since, from) : from
     while true {
       let now = uptime(), changed = state.withLockUnchecked { $0.changed }
-      if now - from > most || now - from > least && now - max(changed, from) > 0.16 { return }
+      if now - from > most || now - from > least && (changed > begun || now - from > change) && now - max(changed, from) > 0.16 { return }
       try? await Task.sleep(for: .milliseconds(20))
     }
   }

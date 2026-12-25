@@ -17,6 +17,8 @@ type Screen = typeof START & {
   slow: number
   /** The user says no to a review; `hold`: the review stays open; `changes`: what is in front when it ends. */
   deny: boolean; hold: boolean; changes: Partial<Screen>
+  /** An app that is told to quit asks something first. */
+  stays: boolean
 }
 
 /** Runs the real engine and plays the Mac app: it has a screen, notes what it is told to do, and passes on what the user says. */
@@ -69,6 +71,7 @@ export class Mac {
       case 'target': return { app: s.app, bundle: s.bundle, title: s.title, label: m.x != null && s.under ? s.under(m.x, m.y) : s.label, kind: s.kind }
       case 'find': return m.app === 'Nothing' ? { error: 'There is no app called "Nothing".' } : { app: m.app, bundle: `test.${m.app.toLowerCase()}` }
       case 'browser': return { app: 'Safari', bundle: 'com.apple.Safari' }
+      case 'quit': if (this.halted) return { error: 'STOPPED' }; this.actions.push(m); return { done: !s.stays }
     }
     if (this.halted || this.haltedAt > begun) return { error: 'STOPPED' }
     this.actions.push(m); if (m.op === 'scroll') this.scrolled++

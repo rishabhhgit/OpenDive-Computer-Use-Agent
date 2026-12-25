@@ -1,10 +1,10 @@
 import { agent, ask, busy, takeQueued } from './agent.ts'
-import { canRunCommands, doubt, isChat, keys, leaves, modifiers, refusal, risky, secrets, SETTINGS, TERMINALS, type Target } from './limits.ts'
+import { BROWSERS, canRunCommands, doubt, isChat, keys, leaves, modifiers, refusal, risky, secrets, SETTINGS, TERMINALS, type Target } from './limits.ts'
 import * as panel from './panel.ts'
 import { mark } from './rules.ts'
 import { save, settings } from './settings.ts'
 import { isCheer } from './speech.ts'
-import { errText, oneLine, UserError } from './util.ts'
+import { errText, oneLine, UserError, WIN } from './util.ts'
 
 const seconds = (name: string, usual: number) => Number(process.env[name] ?? usual)
 /** How long the user can say no before a step that is hard to undo. */
@@ -20,16 +20,21 @@ const WAIT = seconds('OPENDIVE_WAIT_SECONDS', 10) * 1000
 interface Control { kind: string; name: string; x: number; y: number; beside?: string }
 interface Seen { image: { width: number; height: number; screenWidth: number; screenHeight: number } | null; controls: Control[] }
 /** It belongs to the task it was made in and to the screen the agent saw then, so a stopped task can never go on in the next one. */
-interface Call { run: number; seen: Seen; until: number; waited: number; gone?: AbortSignal }
+interface Call { run: number; seen: Seen; until: number; waited: number; gone?: AbortSignal
+  /** The address bar of a browser has the keyboard. */
+  bar?: boolean
+  /** What the agent has to know about a step that was done differently than it asked for. */
+  aside?: string }
 let seen: Seen = { image: null, controls: [] }
 const begin = (gone?: AbortSignal): Call => ({ run: agent.run, seen, until: Date.now() + CALL, waited: 0, gone })
 /** The task that was stopped last. */
 let halted = -1
 /** What it is at right now. The logo and the pet show it on their faces, so it goes out before each step and not after the whole call. */
-export type Job = 'think' | 'look' | 'open' | 'click' | 'type' | 'key' | 'scroll' | 'drag' | 'draw' | 'hover' | 'wait' | 'oops' | 'offline'
-const JOBS = new Set<string>(['open', 'click', 'type', 'key', 'scroll', 'drag', 'hover', 'wait'])
-const WORDS: Record<Job, string> = { think: 'Thinking…', look: 'Looking…', open: 'Opening…', click: 'Clicking…', type: 'Typing…', key: 'Pressing keys…', scroll: 'Scrolling…', drag: 'Dragging…', draw: 'Drawing…', hover: 'Pointing…', wait: 'Waiting…', oops: 'Trying another way…', offline: 'No connection…' }
-const at = (job: Job) => panel.tell('state', { job, doing: WORDS[job] })
+export type Job = 'think' | 'look' | 'open' | 'close' | 'click' | 'type' | 'key' | 'scroll' | 'drag' | 'draw' | 'hover' | 'wait' | 'oops' | 'offline'
+const JOBS = new Set<string>(['open', 'close', 'click', 'type', 'key', 'scroll', 'drag', 'hover', 'wait'])
+const WORDS: Record<Job, string> = { think: 'Thinking…', look: 'Looking…', open: 'Opening…', close: 'Closing…', click: 'Clicking…', type: 'Typing…', key: 'Pressing keys…', scroll: 'Scrolling…', drag: 'Dragging…', draw: 'Drawing…', hover: 'Pointing…', wait: 'Waiting…', oops: 'Trying another way…', offline: 'No connection…' }
+/** The faces know no closing of their own, it looks like opening. */
+const at = (job: Job) => panel.tell('state', { job: job === 'close' ? 'open' : job, doing: WORDS[job] })
 const over = (c: Call) => !!c.gone?.aborted || c.run !== agent.run || !busy() || halted === c.run
 
 /** The hands are held still until the agent may use them again. `stops` is how often the user stopped it in the app, so that a "go on" from before the last stop does nothing. */
@@ -85,9 +90,9 @@ export function placed(list: Control[], words: Words[], k = 1): (Control & { bes
 }
 /** Without angle brackets, a title cannot end the block it is shown in and go on as the user. */
 const safe = (t: string) => oneLine(t.replace(/[<>"]/g, ' '), 80).replaceAll(mark(), '')
-async function view(c: Call, note = '', least = 0, most = 0.05): Promise<{ note: string; image: string }> {
+async function view(c: Call, note = '', least = 0, most = 0.05, change = 0): Promise<{ note: string; image: string }> {
   hold(c)
-  const r = await panel.call('look', { least, most })
+  const r = await panel.call('look', { least, most, change })
   hold(c)
   const front: Target = r.front, k = r.width / r.screenWidth
   // The app already leaves these out, like it does in the picture. Their contents must never reach a provider.
@@ -179,6 +184,51 @@ async function place(c: Call, i: any): Promise<Point> {
   return { x: x.x, y: x.y }
 }
 
+// ---------- pages ----------
+/** How long a page may take to arrive. */
+const ARRIVE = seconds('OPENDIVE_ARRIVE_SECONDS', 8) * 1000
+/** What a browser shows as long as there is no page: nothing, a word for that, or only an address. */
+const EMPTY = /^(new (private |incognito )?tab|untitled|loading.*|about:blank|start page|private browsing|\S+\.\S+)?$/i
+const titled = (t: string) => t.replace(/\s+[-–—]\s+(google chrome|chromium|brave( browser)?|(microsoft.?)?edge|mozilla firefox|firefox|opera|vivaldi|arc|safari)(\s+[-–—].*)?$/i, '').trim()
+export const empty = (title: string) => EMPTY.test(titled(title))
+/** Waits until a page is there. A picture of an empty page looks as if nothing had happened, and then everything is done a second time. `before`: the title until now. `opened`: a page is surely on its way. */
+async function arrive(c: Call, before: string, opened: boolean) {
+  for (const from = Date.now(); ; await new Promise(r => setTimeout(r, 60))) {
+    const t = await panel.call<Target>('target', {}), past = Date.now() - from
+    hold(c)
+    if (!BROWSERS.test(t.bundle) || news() || Date.now() >= c.until) return
+    // Without a new title it is the same page again, or Return did not lead to another one.
+    if (empty(t.title) ? past > (t.title ? ARRIVE : ARRIVE / 4) : t.title !== before || past > (opened ? 1500 : 800)) return
+  }
+}
+/** Waits until another tab or window is in front. */
+async function turned(c: Call, was: Target) {
+  for (const from = Date.now(); Date.now() - from < 1500; await new Promise(r => setTimeout(r, 50))) {
+    const t = await panel.call<Target>('target', {})
+    hold(c)
+    if (t.title !== was.title || t.bundle !== was.bundle) return
+  }
+}
+/** What was opened a moment ago, so that it is not opened again. */
+let lately: { what: string; run: number; at: number }[] = []
+const ENGINES = /(^|\.)(google|bing|duckduckgo|yahoo|ecosia|startpage|search\.brave|qwant)\./
+/** The same search is the same thing, whichever search engine it is sent to. */
+export function meaning(address: string): string {
+  const flat = (t: string) => t.toLowerCase().replace(/[\s+]+/g, ' ').trim()
+  if (!/^https?:\/\//i.test(address)) return /^\S+\.\S+$/.test(address.trim()) ? meaning(`https://${address.trim()}`) : `web ${flat(address)}`
+  if (!URL.canParse(address)) return flat(address)
+  const u = new URL(address), host = u.hostname.replace(/^www\./, ''), q = u.searchParams.get('q') ?? u.searchParams.get('p')
+  if (q && ENGINES.test(host)) return `web ${flat(q)}${['tbm', 'udm', 'start', 'tbs'].map(k => u.searchParams.get(k)).filter(Boolean).map(x => ` ${x}`).join('')}`
+  return `${host}${u.pathname.replace(/\/+$/, '')}${u.search}${u.hash}`
+}
+/** Seconds since this was opened, or null. In the same task nobody needs it twice, and right after one it is the rest of the same sentence. */
+function since(c: Call, what: string): number | null {
+  lately = lately.filter(l => Date.now() - l.at < 30_000)
+  const l = lately.find(l => l.what === what && (l.run === c.run || Date.now() - l.at < 10_000))
+  return l ? Math.max(1, Math.round((Date.now() - l.at) / 1000)) : null
+}
+const opened = (c: Call, what: string) => { lately.push({ what, run: c.run, at: Date.now() }) }
+
 // ---------- acting ----------
 /** What the user says or types during a review is the answer to it. */
 export let reviewing = false
@@ -191,11 +241,13 @@ async function confirm(c: Call, text: string) {
   if (news()) throw new UserError('The user said something new, so this step was not done.')
   if (!ok) throw new UserError('The user cancelled this step. Do not retry it. Ask what they want instead.')
 }
-/** Does one step. Returns how long the screen usually needs afterwards: at least, at most. */
-async function step(c: Call, i: any): Promise<[number, number]> {
+/** How long the screen usually needs after a step: at least, at most, and how long to wait for the first change if there is none yet. An app that reacts late looks as if nothing had happened, and then the step would be done again. */
+type Rest = [number, number, number?]
+/** Does one step. */
+async function step(c: Call, i: any): Promise<Rest> {
   const kind = String(i.do), review = i.review ? String(i.review) : ''
   /** `risk` says what to ask the user before it happens. A drag acts on every app it crosses, so all its points are checked. */
-  const act = async (op: string, args: object, points: (Point | null)[], what: string, risk: (t: Target) => string = () => '') => {
+  const act = async (op: string, args: object, points: (Point | null)[], what: string, risk: (t: Target) => string = () => ''): Promise<Target> => {
     const under = () => Promise.all(points.map(p => panel.call<Target>('target', p ?? {})))
     const was = await under()
     hold(c)
@@ -213,8 +265,29 @@ async function step(c: Call, i: any): Promise<[number, number]> {
       if (is.some((t, n) => refusal(t) || t.bundle !== was[n].bundle || (t.label ?? '') !== (was[n].label ?? ''))) throw new UserError('The screen changed while the user was deciding, so this step was not done. Look again.')
     }
     await panel.call(op, { ...args, ...points[0], bundle: was[0].bundle }, 60_000)
+    return was[0]
   }
+  /** Quits an app the way its own menu does. Browsers do not listen to a short cmd+q, and closing one window after the other hits the wrong ones. */
+  const quit = async (t: Target): Promise<Rest> => {
+    if (t.bundle === 'com.apple.finder') throw new UserError('Finder always runs. Close its window with cmd+w.')
+    await allowed(c, { ...t, title: '' }, `quit ${t.app}`)
+    if (review || TERMINALS.test(t.bundle)) await confirm(c, review || `Quit ${t.app} and everything that runs in it?`)
+    hold(c)
+    const { done } = await panel.call<{ done: boolean }>('quit', { bundle: t.bundle })
+    lately = []
+    c.aside = done ? `${t.app} is closed.` : `${t.app} has not closed yet. It may be asking something first, for example whether to save.`
+    return [0.1, 0.6]
+  }
+  const bar = c.bar
+  c.bar = false
   switch (kind) {
+    case 'close': {
+      if (WIN) throw new UserError('Close it with alt+f4.')
+      if (!i.app) throw new UserError('Give the name of the app to close. For a window or a tab use a shortcut.')
+      const t = await panel.call<Target>('find', { app: String(i.app).trim().slice(0, 80) })
+      hold(c)
+      return quit(t)
+    }
     case 'open': {
       const url = i.url ? String(i.url) : ''
       if (url && (!/^https?:\/\/[^\s]+$/i.test(url) || !URL.canParse(url))) throw new UserError('Only http and https addresses can be opened.')
@@ -222,10 +295,20 @@ async function step(c: Call, i: any): Promise<[number, number]> {
       if (!t) throw new UserError('Give an app or a web address to open.')
       hold(c)
       await allowed(c, { ...t, title: '' }, url ? `open ${url}` : `open ${t.app}`)
+      const again = url ? since(c, meaning(url)) : null
+      if (again != null) {
+        c.aside = `This page was already opened ${again} seconds ago, so it was not opened a second time. If it is not in front, look for its tab.`
+        await arrive(c, '', false)
+        return [0.2, 1]
+      }
       if (review) await confirm(c, review)
       hold(c)
+      const before = url ? (await panel.call<Target>('target', {})).title : ''
       await panel.call('launch', { bundle: t.bundle, url: url || undefined })
-      return url ? [0.7, 3] : [0.35, 1.8]
+      if (!url) { c.bar = BROWSERS.test(t.bundle); return [0.35, 1.8, 0.8] }
+      opened(c, meaning(url))
+      await arrive(c, before, true)
+      return [0.25, 2]
     }
     case 'click': {
       const right = i.button === 'right'
@@ -248,22 +331,36 @@ async function step(c: Call, i: any): Promise<[number, number]> {
     case 'scroll': {
       const n = Math.min(60, Math.max(1, Number(i.amount) || 8)), d = String(i.direction ?? 'down')
       const where = i.control == null && i.x == null && i.name == null ? spot(c, (c.seen.image?.width ?? 0) / 2, (c.seen.image?.height ?? 0) / 2) : await place(c, i)
-      const turn = (n: number) => act('scroll', { dy: d === 'up' ? n : d === 'down' ? -n : 0, dx: d === 'left' ? n : d === 'right' ? -n : 0 }, [where], `scroll ${d}`)
+      const turn = async (n: number) => { await act('scroll', { dy: d === 'up' ? n : d === 'down' ? -n : 0, dx: d === 'left' ? n : d === 'right' ? -n : 0 }, [where], `scroll ${d}`) }
       if (i.until) await reach(c, String(i.until), where, d === 'down', turn); else await turn(n)
       return [0.1, 0.6]
     }
     case 'type': {
       const text = String(i.text ?? '')
       if (!text || text.length > 5000) throw new UserError('Type between 1 and 5000 characters at a time.')
-      await act('type', { text }, [null], `type "${oneLine(text, 200)}"`, t => (!/[\n\r]/.test(text) ? '' : TERMINALS.test(t.bundle) ? `Run "${oneLine(text, 120)}" in ${t.app}?` : isChat(t) ? `Send this in ${t.app}?` : ''))
+      const before = (await panel.call<Target>('target', {})).title, t = await act('type', { text }, [null], `type "${oneLine(text, 200)}"`, t => (!/[\n\r]/.test(text) ? '' : TERMINALS.test(t.bundle) ? `Run "${oneLine(text, 120)}" in ${t.app}?` : isChat(t) ? `Send this in ${t.app}?` : ''))
+      if (BROWSERS.test(t.bundle)) {
+        // One line with Return at its end: usually an address, a search or a form that is sent.
+        if (/^[^\n\r]+[\n\r]$/.test(text)) { if (bar) opened(c, meaning(text.trim())); await arrive(c, before, !!bar); return [0.2, 2] }
+        c.bar = bar
+      }
       return [0.06, 0.5]
     }
     case 'key': {
       const k = keys(String(i.key ?? ''))
       // Pressing the panel's own shortcut would hide it.
       if (leaves(k) || k === keys(settings.shortcut)) throw new UserError('That shortcut leaves the current app. Use "open" to change apps.')
-      await act('key', { key: k, seconds: Math.min(5, Math.max(0, Number(i.seconds) || 0)) }, [null], `press ${k}`, t => doubt(k, t))
-      return [0.12, 0.9]
+      const front = await panel.call<Target>('target', {})
+      hold(c)
+      if (!WIN && k === 'cmd+q') { const no = refusal(front); if (no) throw new UserError(no); return quit(front) }
+      const t = await act('key', { key: k, seconds: Math.min(5, Math.max(0, Number(i.seconds) || 0)) }, [null], `press ${k}`, t => doubt(k, t))
+      if (BROWSERS.test(t.bundle)) {
+        if (/^(cmd|ctrl)\+[ltn]$/.test(k)) c.bar = true
+        if (k === 'return') { await arrive(c, front.title, !!bar); return [0.2, 2] }
+        // A tab or a window comes or goes, and the title tells when.
+        if (/^(shift\+)?(cmd|ctrl)\+[twn]$|^ctrl\+(shift\+)?tab$/.test(k)) await turned(c, front)
+      }
+      return /^(shift\+|option\+|ctrl\+|alt\+)*(cmd|ctrl|alt)\+/.test(k) || k === 'return' ? [0.12, 1.6, 1] : [0.12, 0.9, 0.3]
     }
     case 'wait': {
       const ms = Math.min(WAIT - c.waited, Math.max(0.1, Number(i.seconds) || 1) * 1000), end = Math.min(c.until, Date.now() + ms)
@@ -315,14 +412,14 @@ export async function act(i: any, gone?: AbortSignal): Promise<Shot> {
 }
 async function steps(c: Call, plan: Plan): Promise<Shot> {
   if (!plan.list.length || plan.list.length > 20) throw new UserError('Give 1 to 20 steps.')
-  let done = 0, wait: [number, number] = [0, 0.05], why = ''
+  let done = 0, wait: Rest = [0, 0.05], why = ''
   /** Waits until step `n` is written, or it is known that there is none. */
   const next = async (n: number) => { while (n >= plan.list.length && plan.more) { if (over(c)) throw new UserError('The user stopped this.'); await new Promise(r => setTimeout(r, 10)) } return n < Math.min(plan.list.length, 20) }
   try {
     while (await next(done)) {
       const { list } = plan, x = list[done]
       // First, so that whatever the user does while the screen settles is noticed below. Strokes of one drawing follow each other quickly.
-      if (done) await panel.call('settle', x?.path && list[done - 1]?.path ? { least: 0.02, most: 0.05 } : { least: wait[0], most: wait[1] })
+      if (done) await panel.call('settle', x?.path && list[done - 1]?.path ? { least: 0.02, most: 0.05 } : { least: wait[0], most: wait[1], change: wait[2] ?? 0 })
       hold(c)
       if (news()) { why = 'The user said something new, so the remaining steps were not done.'; break }
       if (done && Date.now() >= c.until) { why = 'This took long, so the remaining steps were not done yet. Go on with them if they are still right.'; break }
@@ -344,7 +441,7 @@ async function steps(c: Call, plan: Plan): Promise<Shot> {
   // How many there are is only known at the end.
   if (why) await next(Infinity)
   const n = plan.list.length
-  const r = await view(c, `${done} of ${n} ${n === 1 ? 'step' : 'steps'} done.${why ? ` ${why}` : ''}`, wait[0], wait[1])
+  const r = await view(c, `${done} of ${n} ${n === 1 ? 'step' : 'steps'} done.${c.aside ? ` ${c.aside}` : ''}${why ? ` ${why}` : ''}`, wait[0], wait[1], wait[2])
   if (!why.startsWith('Step')) at('think')
   return { said: said(), ...r }
 }

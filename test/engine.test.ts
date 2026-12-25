@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { whole } from '../engine/backends/claude.ts'
-import { placed } from '../engine/computer.ts'
+import { empty, meaning, placed } from '../engine/computer.ts'
 import { isCheer, isHalt, isMedia, isNo, isNoise, isOpen, isStop, isYes } from '../engine/speech.ts'
 import { Mac, sleep, until } from './helper.ts'
 
@@ -76,6 +76,35 @@ test('a step begins as soon as it is written, and none is ever done twice', asyn
   // Stopped while it is still being written: nothing goes on, and the next task is free.
   mac.actions = []; mac.screen = { slow: 150 }; mac.type(`WRITE ${json}`); await until(() => mac.state.job === 'click', 'the first step'); mac.stop(); await mac.idle(); await sleep(400); assert.deepEqual(ops(), [])
   mac.screen = {}; await mac.task(); assert.match((await mac.act(steps[2])).text, /1 of 1 step done/)
+})
+test('a page is waited for, and neither a page nor a search nor a sentence is done twice', async () => {
+  for (const t of ['', 'Untitled', 'about:blank', 'New Tab - Google Chrome', 'New Private Tab - Brave', 'search.brave.com/search?q=castor+oil', 'Start Page', 'Loading…']) assert.ok(empty(t), t)
+  for (const t of ['castor oil - Google Search - Brave', 'YouTube', 'castor oil - Google Search - Google Chrome – Asha', 'Inbox (3) - Gmail']) assert.ok(!empty(t), t)
+  // The same search is the same, wherever it is sent. Pictures of it, or the same words on another site, are not.
+  const web = meaning('https://www.google.com/search?q=castor+oil')
+  for (const a of ['https://search.brave.com/search?q=Castor%20oil', 'https://duckduckgo.com/?q=castor+oil&ia=web', 'castor oil']) assert.equal(meaning(a), web, a)
+  for (const a of ['https://www.google.com/search?q=castor+oil&udm=2', 'https://www.youtube.com/results?search_query=castor+oil', 'https://www.google.com/search?q=castor+oil+price']) assert.notEqual(meaning(a), web, a)
+  assert.equal(meaning('https://www.youtube.com/'), meaning('youtube.com'))
+  await mac.task(); const open = (url: string) => ({ do: 'open', url }), page = { app: 'Safari', bundle: 'com.apple.Safari' }
+  // The picture is only taken when the page is there.
+  mac.screen = { ...page, title: 'Untitled' }; const from = Date.now(), first = mac.act(open('https://www.google.com/search?q=castor+oil')); await until(() => ops().includes('launch'), 'the page'); await sleep(400); mac.screen = { ...page, title: 'castor oil - Google Search' }
+  assert.match((await first).text, /castor oil - Google Search/); assert.ok(Date.now() - from >= 400)
+  const twice = await mac.act(open('https://search.brave.com/search?q=castor+oil')); assert.match(twice.text, /already opened \d+ seconds ago, so it was not opened a second time/); assert.deepEqual(ops(), ['launch'])
+  // Typed into the address bar it counts as well, and anything else is opened as always.
+  mac.actions = []; await mac.act({ do: 'key', key: 'cmd+l' }, { do: 'type', text: 'olive oil\n' }, open('https://www.google.com/search?q=olive+oil'), open('https://example.com/a')); assert.deepEqual(ops(), ['key', 'type', 'launch'])
+  mac.stop(); await mac.idle()
+  const heard = () => mac.prompts.filter(p => p.startsWith('open the picture of my cat')).length, was = heard()
+  mac.say('Open the picture of my cat.'.toLowerCase()); mac.say('open the picture of my cat'); await until(() => heard() > was, 'the task'); await mac.idle(); await sleep(150); assert.equal(heard(), was + 1)
+})
+test('"close" quits one app once, also for cmd+q, and says if it is still there', async () => {
+  await mac.task(); mac.screen = { app: 'Brave Browser', bundle: 'com.brave.Browser', title: 'YouTube' }
+  let r = await mac.act({ do: 'close', app: 'Brave' }); assert.deepEqual(mac.actions.map(a => [a.op, a.bundle]), [['quit', 'test.brave']]); assert.match(r.text, /Brave is closed\./)
+  mac.actions = []; r = await mac.act({ do: 'key', key: 'cmd+q' }); assert.deepEqual(mac.actions.map(a => [a.op, a.bundle]), [['quit', 'com.brave.Browser']])
+  mac.screen = { stays: true }; r = await mac.act({ do: 'close', app: 'Notes' }); assert.match(r.text, /has not closed yet\. It may be asking something/)
+  // A terminal may be in the middle of something, so there is time for a no. OpenDive itself and what guards the Mac stay out of reach.
+  mac.actions = []; mac.screen = { app: 'Terminal', bundle: 'com.apple.Terminal', deny: true }; assert.match((await mac.act({ do: 'key', key: 'cmd+q' })).text, /cancelled this step/); assert.deepEqual(ops(), ['review'])
+  mac.actions = []; for (const bundle of ['local.opendive', 'com.apple.finder', 'com.1password.1password']) { mac.screen = { app: 'X', bundle }; assert.ok((await mac.act({ do: 'key', key: 'cmd+q' })).error, bundle) }
+  assert.deepEqual(ops(), []); mac.stop(); await mac.idle()
 })
 test('a step that is hard to undo waits for a possible "no" also while the call is being written', async () => {
   const send = { do: 'click', x: 640, y: 400, review: 'Send this email to Asha?' }

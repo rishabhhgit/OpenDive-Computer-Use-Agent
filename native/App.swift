@@ -35,7 +35,7 @@ import SwiftUI
   /// The window. Not in the tests.
   private var desk: Desk?
   /// What the agent needs the screen for. Before any of it the window gets out of the way.
-  private static let onScreen: Set<String> = ["look", "settle", "target", "find", "click", "hover", "drag", "scroll", "type", "key", "launch", "browser", "draw"]
+  private static let onScreen: Set<String> = ["look", "settle", "target", "find", "click", "hover", "drag", "scroll", "type", "key", "launch", "quit", "browser", "draw"]
   private var b: Board { ui.board }
   private lazy var voice = Voice { [weak self] h in self?.heard(h) }
   private var bag: Set<AnyCancellable> = [], item: NSStatusItem?, hot: EventHotKeyRef?, monitors: [Any] = []
@@ -60,6 +60,8 @@ import SwiftUI
   private var asking = 0, waiting: [Int: CheckedContinuation<String, Never>] = [:]
   /// When something last happened here. After a while of nothing the pet falls asleep.
   private var stirred = 0.0
+  /// When the last step began, so that what it changes on the screen is noticed also if that happens at once.
+  private var actedAt = 0.0
   /// The window was opened at the start, if something was missing.
   private var greeted = false
   /// You asked macOS for the screen, and a fresh copy of the app is looking whether it may see it now.
@@ -269,7 +271,7 @@ import SwiftUI
         return ["image": d.base64EncodedString(), "width": size.width, "height": size.height]
       }
       try await openEyes()
-      await watcher.settle(least: num(o, "least"), most: max(0.05, num(o, "most")))
+      await watcher.settle(least: num(o, "least"), most: max(0.05, num(o, "most")), change: num(o, "change"), since: actedAt)
       let d = try await watcher.picture()
       looked = uptime()
       var t = target(at: nil)
@@ -279,7 +281,7 @@ import SwiftUI
       let (list, texts) = hide ? ([], []) : await Task.detached { controls(app, screen: screen) }.value
       expect(names(in: list))
       return ["image": d.base64EncodedString(), "width": watcher.size.width, "height": watcher.size.height, "screenWidth": screen.width, "screenHeight": screen.height, "front": t.json, "controls": list, "texts": texts]
-    case "settle": await watcher.settle(least: num(o, "least"), most: num(o, "most")); return [:]
+    case "settle": await watcher.settle(least: num(o, "least"), most: num(o, "most"), change: num(o, "change"), since: actedAt); return [:]
     case "target":
       let p = o["x"] == nil ? nil : try spot(o), t = target(at: p)
       var j = t.json
@@ -302,6 +304,7 @@ import SwiftUI
       guard let a = findApp(o["app"] as? String ?? "") else { throw Failure("There is no app called \"\(o["app"] as? String ?? "")\".") }
       return ["app": a.name, "bundle": a.bundle]
     case "launch": try await launch(o["bundle"] as? String ?? "", o["url"] as? String); return [:]
+    case "quit": return ["done": try await quit(o["bundle"] as? String ?? "")]
     case "browser":
       guard let u = URL(string: "https://example.com"), let a = NSWorkspace.shared.urlForApplication(toOpen: u), let id = Bundle(url: a)?.bundleIdentifier else { throw Failure("No web browser was found.") }
       return ["app": FileManager.default.displayName(atPath: a.path), "bundle": id]
@@ -337,6 +340,7 @@ import SwiftUI
     ui.stepAside(!mouse ? [] : !path.isEmpty ? smooth(path) : [try spot(o)] + (op == "drag" ? [try spot(o, "x2", "y2")] : [])); defer { ui.stepAside(nil) }
     if !ui.panel.isKeyWindow { hands.panelHasKeys = false }
     if op == "click" { ui.point(try spot(o)) }
+    actedAt = uptime()
     if mouse { ui.swim(to: try path.last ?? (op == "drag" ? spot(o, "x2", "y2") : spot(o))) }
     acted = true
     switch op {
@@ -348,9 +352,21 @@ import SwiftUI
     default: try await hands.key(o["key"] as? String ?? "", bundle, hold: num(o, "seconds"))
     }
   }
+  /// Asks an app to quit, as its own menu does, so it can still ask about what is not saved. Returns whether it has gone.
+  private func quit(_ bundle: String) async throws -> Bool {
+    if hands.stopped { throw Failure("STOPPED") }
+    if drafting { throw Failure("The user is typing to you, so nothing was done. Look again in a moment.") }
+    let all = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).filter { $0.processIdentifier != getpid() && !$0.isTerminated }
+    if all.isEmpty { return true }
+    acted = true; actedAt = uptime()
+    for a in all { a.terminate() }
+    let from = uptime()
+    while !all.allSatisfy(\.isTerminated), uptime() - from < 4 { if hands.stopped { throw Failure("STOPPED") }; try? await Task.sleep(for: .milliseconds(40)) }
+    return all.allSatisfy(\.isTerminated)
+  }
   private func launch(_ bundle: String, _ url: String?) async throws {
     if hands.stopped { throw Failure("STOPPED") }
-    acted = true
+    acted = true; actedAt = uptime()
     let w = NSWorkspace.shared, how = NSWorkspace.OpenConfiguration(); how.activates = true
     guard let app = w.urlForApplication(withBundleIdentifier: bundle) else { throw Failure("That app could not be opened.") }
     if let url {

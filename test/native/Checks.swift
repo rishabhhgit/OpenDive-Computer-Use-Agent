@@ -256,6 +256,8 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     v.unfinished = { $0.range(of: open, options: [.regularExpression, .caseInsensitive]) != nil }
     v.urgent = { $0.range(of: stop, options: [.regularExpression, .caseInsensitive]) != nil }
     await v.start(file: URL(fileURLWithPath: file))
+    // On a busy Mac the reading takes longer than the silence at the end of the recording.
+    for _ in 0..<300 where v.talking || !v.unsent.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
     print("hearing", heard, v.unsent.isEmpty)
     v.stop()
   }

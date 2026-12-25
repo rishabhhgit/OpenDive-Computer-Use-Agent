@@ -32,7 +32,7 @@ import os
   private var locale: Locale?, format: AVAudioFormat?
   /// Changes when what was being said no longer counts.
   private var era = 0
-  private var next: Piece?, open: Piece?, closing = 0, said = "", last: Task<Void, Never>?, broke = 0
+  private var next: Piece?, open: Piece?, closed: Piece?, closing = 0, said = "", last: Task<Void, Never>?, broke = 0
   /// The same as `said`, as the other recognizer has read it.
   private var also = ""
 
@@ -67,6 +67,8 @@ import os
     var reached = 0.0, wordsAt = 0.0, era = 0
     /// `over`: it was ended here. `broken`: it ended by itself, as when the speech service is restarted, and hears nothing more.
     var over = false, broken = false
+    /// When its last sound was, and for how long it was quiet after it before somebody went on.
+    var loudAt = 0.0, silence: Double?
     var text: String { quick.text }
     var inputs: [AsyncStream<AnalyzerInput>.Continuation] { ears.map(\.input) }
     /// What was said, once the stretch is over.
@@ -123,7 +125,7 @@ import os
       locale = l; format = f
       let first = try await piece()
       guard mine == run else { return await drop(first) }
-      next = first; open = nil; closing = 0; said = before; also = before
+      next = first; open = nil; closed = nil; closing = 0; said = before; also = before
       let from: AVAudioFormat, e = AVAudioEngine()
       var played: AVAudioFile?, clean = false
       if file == nil, cancel, (try? e.inputNode.setVoiceProcessingEnabled(true)) != nil {
@@ -138,7 +140,7 @@ import os
       self.feed = feed
       feed.ready(first.inputs)
       watching = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)); self?.watch() } }
-      if let played { tell(.state("")); return try await play(played, feed) }
+      if let played { tell(.state("")); return await play(played, feed) }
       e.inputNode.installTap(onBus: 0, bufferSize: 2048, format: from) { b, _ in feed.add(b) }
       e.prepare()
       do { try e.start() } catch {
@@ -176,7 +178,7 @@ import os
     feed?.ready(nil); feed = nil
     watching?.cancel(); watching = nil
     for p in [next, open].compactMap({ $0 }) { p.over = true; for e in p.ears { e.input.finish(); e.reader?.cancel(); Task { await e.analyzer.cancelAndFinishNow() } } }
-    next = nil; open = nil; said = ""; also = ""; closing = 0; unsent = ""
+    next = nil; open = nil; closed = nil; said = ""; also = ""; closing = 0; unsent = ""
   }
 
   /// Someone may be speaking, even if no word has been recognised yet.
@@ -192,6 +194,8 @@ import os
     if a.isEmpty || b.isEmpty { return a + b }
     return (unfinished(a) ? a.trimmingCharacters(in: CharacterSet(charactersIn: " .।…")) : a) + " " + b
   }
+  /// Seconds of silence that end what has been said so far.
+  private var rest: Double { unfinished(said) ? longPause : pause }
   private func watch() {
     guard let feed else { return }
     let now = ProcessInfo.processInfo.systemUptime, quiet = now - feed.loudAt
@@ -202,7 +206,7 @@ import os
       Task { await drop(p) }; prepare()
     }
     if let p = open, p.broken { close(p) }
-    if open == nil, feed.speaking, let p = next { p.era = era; open = p; next = nil; prepare() }
+    if open == nil, feed.speaking, let p = next { p.era = era; open = p; next = nil; if let c = closed { c.silence = feed.beganAt - c.loudAt; closed = nil }; prepare() }
     if let p = open {
       // A short burst is often a command such as "stop", so it is read quickly. If more follows, the parts are joined.
       let short = feed.loudAt - feed.beganAt < 1.2
@@ -212,7 +216,7 @@ import os
     }
     if closing == 0, !said.isEmpty {
       // With music in the room there is always sound, but sound without words is not you going on. The first word can take two seconds to be recognised.
-      if let p = open { if p.text.isEmpty, p.reached > (unfinished(said) ? 3.5 : 2.4) { send() } } else if quiet > (unfinished(said) ? longPause : pause) || !feed.speaking && urgent(said) { send() }
+      if let p = open { if p.text.isEmpty, p.reached > (unfinished(said) ? 3.5 : 2.4) { send() } } else if quiet > rest || !feed.speaking && urgent(said) { send() }
     }
   }
   private func prepare() {
@@ -228,7 +232,7 @@ import os
     }
   }
   private func close(_ p: Piece) {
-    open = nil; closing += 1; p.over = true
+    open = nil; closing += 1; p.over = true; closed = p; p.loudAt = feed?.loudAt ?? 0
     let sound = feed?.taken() ?? []
     var twice: Task<String, Never>?
     if let f = second, p.era == era, sound.count > 4000 { twice = Task { await f(sound) } }
@@ -253,16 +257,27 @@ import os
       s.unsent = s.soFar
       // One short word is easily misheard, and missing "stop" matters most, so the other guesses count too.
       if let stop = ([t] + (t.split(separator: " ").count < 3 ? [p.text] + p.careful.others + p.quick.others : [])).first(where: s.urgent) { s.said = stop; s.also = stop; s.send() }
+      // On a busy Mac the reading can take longer than your pause, and you are already saying the next thing. The pause still counts.
+      else if let q = p.silence, q > s.rest { s.send() }
     }
   }
-  private func send() { let t = said, o = also; said = ""; also = ""; unsent = ""; if !t.isEmpty { tell(.final(t, o == t ? "" : o)) } }
+  private func send() { let t = said, o = also; said = ""; also = ""; unsent = soFar; if !t.isEmpty { tell(.final(t, o == t ? "" : o)) } }
 
-  private func play(_ f: AVAudioFile, _ feed: Feed) async throws {
+  /// Plays a recording into it. On a thread of its own and by the clock, as a microphone does, so that a busy Mac does not stretch the pauses in it.
+  private func play(_ f: AVAudioFile, _ feed: Feed) async {
     let from = f.processingFormat, size = AVAudioFrameCount(from.sampleRate / 10)
-    func quiet(_ n: Int) async { for _ in 0..<n { let b = AVAudioPCMBuffer(pcmFormat: from, frameCapacity: size)!; b.frameLength = size; feed.add(b); try? await Task.sleep(for: .milliseconds(100)) } }
-    await quiet(5)
-    while f.framePosition < f.length { let b = AVAudioPCMBuffer(pcmFormat: from, frameCapacity: size)!; try f.read(into: b, frameCount: size); feed.add(b); try? await Task.sleep(for: .milliseconds(100)) }
-    await quiet(25)
+    await withCheckedContinuation { done in
+      let t = Thread {
+        var at = ProcessInfo.processInfo.systemUptime
+        func add(_ b: AVAudioPCMBuffer) { feed.add(b); at += 0.1; Thread.sleep(forTimeInterval: max(0, at - ProcessInfo.processInfo.systemUptime)) }
+        func quiet(_ n: Int) { for _ in 0..<n { let b = AVAudioPCMBuffer(pcmFormat: from, frameCapacity: size)!; b.frameLength = size; add(b) } }
+        quiet(5)
+        while f.framePosition < f.length { let b = AVAudioPCMBuffer(pcmFormat: from, frameCapacity: size)!; if (try? f.read(into: b, frameCount: size)) == nil { break }; add(b) }
+        quiet(25)
+        done.resume()
+      }
+      t.qualityOfService = .userInteractive; t.start()
+    }
   }
 }
 

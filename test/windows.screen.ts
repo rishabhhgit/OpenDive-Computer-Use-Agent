@@ -75,7 +75,7 @@ test('dragging and drawing are smooth and end where they should', only, async ()
 })
 test('you come first: your mouse and keys interrupt it, and stop is quick', only, async () => {
   const [l, t] = spots.sheet, c = { x: l + 200, y: t + 100, bundle: b }
-  await step('click', { ...at(spots.text), bundle: b }); await sleep(300); events.length = 0; await hands.call('free'); begin('you', 'move'); await until(() => events.some(e => e.event === 'you' && e.used && !e.touched), 'it to notice the mouse', 8000).catch(e => { console.log('it told:', JSON.stringify(events.slice(-20))); throw e })
+  await step('click', { ...at(spots.text), bundle: b }); await sleep(300); events.length = 0; await hands.call('free'); const other = begin('you', 'move'); let did = ''; other.stdout!.on('data', d => { did += d }); await until(() => events.some(e => e.event === 'you' && e.used && !e.touched), 'it to notice the mouse', 8000).catch(e => { console.log('it told:', JSON.stringify(events.slice(-20)), '| the other person:', did.trim()); throw e })
   assert.match(await fails('click', c), /using the mouse/)
   await until(async () => (await hands.call<any>('free')).ago > 1, 'quiet'); events.length = 0; const typing = fails('type', { text: 'a'.repeat(4000), bundle: b }); await sleep(100); begin('you', 'esc'); const why = await typing
   assert.match(why, /already typed|not finished/); assert.ok(events.some(e => e.event === 'esc'))

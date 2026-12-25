@@ -9,7 +9,7 @@ using System.Windows.Forms;
 /// A window that writes down what happens to it. With "you" it does not show anything, and moves the mouse or presses a key like somebody else would.
 static class Pad {
   [StructLayout(LayoutKind.Sequential)] struct Input { public uint Type; public int X, Y, Data; public uint Flags, Time; public IntPtr Extra; }
-  [DllImport("user32")] static extern uint SendInput(uint n, [In] byte[] list, int size);
+  [DllImport("user32", SetLastError = true)] static extern uint SendInput(uint n, [In] byte[] list, int size);
   [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr w);
 
   static readonly Stream output = Console.OpenStandardOutput();
@@ -22,8 +22,9 @@ static class Pad {
     BitConverter.GetBytes(type).CopyTo(d, 0);
     if (type == 0) { BitConverter.GetBytes(a).CopyTo(d, at); BitConverter.GetBytes(b).CopyTo(d, at + 4); BitConverter.GetBytes(flags).CopyTo(d, at + 12); }
     else { BitConverter.GetBytes((ushort)a).CopyTo(d, at); BitConverter.GetBytes(flags).CopyTo(d, at + 4); }
-    SendInput(1, d, d.Length);
+    tried++; if (SendInput(1, d, d.Length) == 1) sent++; else error = Marshal.GetLastWin32Error();
   }
+  static int tried, sent, error;
 
   [DllImport("user32")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32")] static extern bool GetCursorPos(out Point p);
@@ -50,6 +51,7 @@ static class Pad {
         if (a == "esc") { Send(1, 0x1B, 0, 0); Send(1, 0x1B, 0, 2); }
         if (a == "wait") Thread.Sleep(300);
       }
+      GetCursorPos(out var now); Console.WriteLine($"sent {sent} of {tried}, last error {error}, pointer {now.X},{now.Y}");
       return;
     }
     var f = new Form { Text = "Pad", StartPosition = FormStartPosition.Manual, Location = new Point(100, 60), ClientSize = new Size(700, 520), KeyPreview = true };

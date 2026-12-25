@@ -29,7 +29,9 @@ namespace OpenDive {
       // A finger on a touch screen.
       RawInput(0x0D, 4);
     }
-    void RawInput(ushort page, ushort usage) => Win.RegisterRawInputDevices(new[] { new Win.RawDevice { Page = page, Usage = usage, Flags = 0x100, Window = Handle } }, 1, (uint)Marshal.SizeOf(typeof(Win.RawDevice)));
+    void RawInput(ushort page, ushort usage) {
+      if (!Win.RegisterRawInputDevices(new[] { new Win.RawDevice { Page = page, Usage = usage, Flags = 0x100, Window = Handle } }, 1, (uint)Marshal.SizeOf(typeof(Win.RawDevice)))) Program.Log($"Windows does not tell about your input: {page} {usage}, error {Marshal.GetLastWin32Error()}");
+    }
 
     readonly byte[] data = new byte[4096];
     static readonly int head = 8 + 2 * IntPtr.Size;

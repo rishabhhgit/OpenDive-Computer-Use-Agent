@@ -1,11 +1,13 @@
 # OpenDive
 
-Say or type what you want, and it does it on your Mac with your mouse and keyboard, in any app.
+Say or type what you want, and it does it on your computer with your mouse and keyboard, in any app.
 An AI you already have an account with does the thinking: Claude, ChatGPT or Gemini.
 
 ![The logo and its bar while it works](pictures/36-pet-working-on-light.png)
 
-OpenDive is a small floating logo with one line of glass below it that says what is going on. Everything else is in a window, like in any other app. It is open source, it is built on your own Mac, and it has no server of its own.
+OpenDive is a small floating logo with one line of glass below it that says what is going on. Everything else is in a window, like in any other app. It is open source, it is built on your own computer, and it has no server of its own.
+
+The Mac app is finished and in use. The [Windows app](#windows) is new: it is in this repository, but there is no download of it yet.
 
 ![The window](pictures/40-desk-home.png)
 
@@ -27,7 +29,7 @@ You do this once. macOS may close the app when you allow something. It then come
 
 ## Updates
 
-OpenDive looks for a new version when it starts and every five minutes. It downloads it and builds it on your Mac while you go on working. Then a button says **Restart to Update**: at the logo, in the window and in the menus. It takes a few seconds, and your settings and what you allowed in macOS stay as they are.
+OpenDive looks for a new version when it starts and every five minutes. It downloads it and builds it on your Mac while you go on working. Then a dot appears on the tab of the settings, and a button there says **Restart to Update**. It takes a few seconds, and your settings and what you allowed in macOS stay as they are.
 Nothing is replaced before you press the button, and never during a task. Only versions signed by the maker of your copy are taken.
 
 To publish a version, commit your changes and run `npm run release` (or `npm run release 1.2.0`). It tests the engine, builds the app once the way the others will, signs it and puts it on GitHub.
@@ -58,7 +60,8 @@ The agent works in whatever app is in front, so the window moves out of the way 
 
 ![The logo in its moods and colours](pictures/51-logo.png)
 
-One stroke of a thick pen that dives from the surface twice, the second time deeper, and comes up again. It follows your pointer, dives with your voice while it listens, and a light runs along it while it works.
+OpenDive itself is a fluffy little diver. It looks at your pointer, blinks, hops when you click it and laughs when you stroke it. It holds a hand to its ear while it listens, pulls its mask over its eyes and dives while it works, and raises its hand when it needs you.
+Its fur was painted hair by hair by a program in this repository, `scripts/figure.swift`, and it comes in six colours.
 
 ## Your pet and your glass
 
@@ -117,10 +120,17 @@ Nothing goes anywhere else. There are no analytics and no accounts with OpenDive
 macOS ties its permissions to the signature of an app. The first start therefore makes a certificate for this Mac and signs the app with it, so what you allowed should last when the app changes and is built again.
 The certificate lies in a keychain of its own, in the folder with the app's data. Your other keychains are not touched, and nothing is told to trust it. It does not protect you from programs that already run under your name: such a program could read it and pass for OpenDive, just as it could change the code in this folder.
 
+## Windows
+
+The Windows app has the same logo, cards, window, pets and engine as the Mac app. It is built with Electron, and a small program of its own (`windows/hands`, C#, which needs nothing but Windows) sees the screen and uses the mouse and keyboard.
+It is still being worked on. The window, the bar, the mouse and the keyboard work in our tests, but it has not run on a real PC yet, and speech is still missing. A ready download will follow.
+
 ## How it is made
 
 * `native/`: the Mac app in Swift and SwiftUI, compiled with Apple's command line tools alone. The logo with its bar and cards, the window, the pet, listening, seeing the screen, the mouse and the keyboard.
-* `engine/`: TypeScript, run by Node directly and without any packages. Talks to the AI programs and decides what may happen.
+* `engine/`: TypeScript, run by Node directly and without any packages. Talks to the AI programs and decides what may happen. It is the same on both systems.
+* `windows/`: the Windows app. `app/` has its windows and what it does, `ui/` its pages, and `hands/` the program that sees the screen and uses the mouse and keyboard.
+* `art/`: the painted parts of the logo.
 * `scripts/`: builds the app, draws its icon and the pictures.
 * `test/`: stand-ins for the three AI programs and for the screen, so the tests need no account and touch nothing. For a few seconds they put windows on the desktop, behind all others.
 

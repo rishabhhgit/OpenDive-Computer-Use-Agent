@@ -1,2 +1,14 @@
 node_modules
 .DS_Store
+# What is made when the Windows app is built.
+windows/dist
+windows/hands/bin
+windows/hands/obj
+test/pad/bin
+test/pad/obj
+# "npm run pictures" draws more than a hundred. Only the ones that the README shows are kept here.
+pictures/*
+!pictures/36-pet-working-on-light.png
+!pictures/40-desk-home.png
+!pictures/50-pets.png
+!pictures/51-logo.png

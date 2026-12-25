@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -37,20 +37,28 @@ function record() {
 
 /** A page of the running app. */
 class Page {
-  private ws: WebSocket; private seq = 0; private waits = new Map<number, (m: any) => void>(); errors: string[] = []
-  constructor(ws: WebSocket) { this.ws = ws; ws.onmessage = e => { const m = JSON.parse(String(e.data)); if (m.method === 'Runtime.exceptionThrown') this.errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); this.waits.get(m.id)?.(m) } }
+  private ws: WebSocket; private seq = 0; private gone = false; private waits = new Map<number, (m: any) => void>(); errors: string[] = []
+  constructor(ws: WebSocket) { this.ws = ws; ws.onmessage = e => { const m = JSON.parse(String(e.data)); if (m.method === 'Runtime.exceptionThrown') this.errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); this.waits.get(m.id)?.(m) }; ws.onclose = () => { this.gone = true; for (const w of this.waits.values()) w(null) } }
   static async open(name: string) {
     const url = await until(async () => { try { return ((await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()) as any[]).find(p => p.url.includes(name))?.webSocketDebuggerUrl as string } catch { return '' } }, name, 40_000), ws = new WebSocket(url)
     await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no })
     const p = new Page(ws); await p.call('Runtime.enable'); return p
   }
-  call(method: string, params = {}) { const id = ++this.seq; return new Promise<any>(ok => { this.waits.set(id, m => ok(m.result)); this.ws.send(JSON.stringify({ id, method, params })) }) }
+  /** A page that is gone or frozen should be known at once, and not only when the whole test takes too long. */
+  call(method: string, params = {}) {
+    const id = ++this.seq
+    return new Promise<any>((ok, no) => {
+      if (this.gone) return no(new Error('The app is gone.'))
+      const late = setTimeout(() => { this.waits.delete(id); no(new Error('The page does not answer.')) }, 12_000)
+      this.waits.set(id, m => { clearTimeout(late); this.waits.delete(id); if (m) ok(m.result); else no(new Error('The app is gone.')) }); this.ws.send(JSON.stringify({ id, method, params }))
+    })
+  }
   async run<T>(f: (...a: any[]) => T, ...a: unknown[]): Promise<T> { const r = await this.call('Runtime.evaluate', { expression: `(${f})(...${JSON.stringify(a)})`, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'The page failed'); return r.result.value }
   text() { return this.run(() => document.body.innerText.replace(/\s+/g, ' ')) }
   /** The middle of something on the page, in real pixels of the screen. */
   async spot(css: string) { return until(() => this.run((css: string) => { const e = document.querySelector(css), r = e?.getBoundingClientRect(), k = devicePixelRatio; return r && r.width ? { x: Math.round((screenX + r.left + r.width / 2) * k), y: Math.round((screenY + r.top + r.height / 2) * k) } : null }, css), css) }
 }
-let bar: Page, desk: Page, app: ReturnType<typeof spawn>
+let bar: Page, desk: Page, app: ReturnType<typeof spawn>, ending = false
 /** What the screen looks like now. */
 async function shot(name: string) { writeFileSync(join(SHOTS, `${name}.jpg`), Buffer.from((await hands.call<any>('look', { least: 0, most: 0.05 })).image, 'base64')) }
 /** Moves the mouse there and clicks, like a hand. */
@@ -62,13 +70,18 @@ before(async () => {
   mkdirSync(SHOTS, { recursive: true }); writeFileSync(join(dir, 'settings.json'), JSON.stringify({ access: 'full' }))
   hands.start(HANDS, [], process.env, join(SHOTS, 'hands2.log')); await until(() => hands.running, 'the hands')
   if (hears) { mkdirSync(join(dir, 'models')); copyFileSync(path(MODELS, NEMOTRON), path(join(dir, 'models'), NEMOTRON)); record() }
-  app = spawn(APP, [`--remote-debugging-port=${PORT}`, ...(hears ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${sound}%noloop`] : [])], { env: { ...process.env, PATH: [join(ROOT, 'test/bin'), process.env.PATH].join(delimiter), OPENDIVE_ONLY_PATH: '1', OPENDIVE_DATA: dir, OPENDIVE_REVIEW_SECONDS: '3' }, stdio: ['ignore', 'ignore', 'ignore'] })
+  app = spawn(APP, [`--remote-debugging-port=${PORT}`, ...(hears ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${sound}%noloop`] : [])], { env: { ...process.env, PATH: [join(ROOT, 'test/bin'), process.env.PATH].join(delimiter), OPENDIVE_ONLY_PATH: '1', OPENDIVE_DATA: dir, OPENDIVE_REVIEW_SECONDS: '3', ELECTRON_ENABLE_LOGGING: '1' }, stdio: ['ignore', openSync(join(SHOTS, 'app.log'), 'w'), openSync(join(SHOTS, 'app-errors.log'), 'w')] })
+  app.on('exit', (code, signal) => { if (!ending) console.log(`the app ended by itself: ${code} ${signal ?? ''}`) })
   bar = await Page.open('bar.html'); desk = await Page.open('desk.html')
 }, { timeout: 90_000 })
 after(async () => {
   if (only.skip) return
+  // What the parts of the app have to say, if it is gone or something is missing.
+  const say = (why: string) => { console.log(why); for (const f of ['app.log', 'app-errors.log']) console.log(`--- ${f}\n${readFileSync(join(SHOTS, f), 'utf8').slice(-3000)}`); for (const f of ['engine.log', 'hands.log', 'ears.log']) if (existsSync(join(dir, f))) console.log(`--- ${f}\n${readFileSync(join(dir, f), 'utf8').slice(-2000)}`); console.log('running:', names(parts())) }
+  if (app.exitCode !== null || app.signalCode) say('The app was gone before the end.'); else await bar?.text().catch(e => say(String(e)))
+  ending = true
   // Ended the hard way and in the middle of a task, as in a crash. None of its parts may stay, and not the program of the AI either.
-  await bar?.run(() => (window as any).opendive.send('typed', 'HANG')); await until(() => parts().some(p => p.name === 'the AI'), 'the AI', 8000).catch(e => { console.log(String(e)) })
+  await bar?.run(() => (window as any).opendive.send('typed', 'HANG')).then(() => until(() => parts().some(p => p.name === 'the AI'), 'the AI', 8000)).catch(e => { console.log(String(e)) })
   app.kill(); hands.stop(); let left = parts()
   for (const end = Date.now() + 12_000; left.length && Date.now() < end; left = parts()) await sleep(700)
   if (left.length) { console.log('still running after the end of the app:', names(left)); for (const p of left) try { process.kill(p.pid) } catch { /* it has ended meanwhile */ } }

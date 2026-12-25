@@ -222,6 +222,11 @@ test('it hears where an instruction ends, waits in the middle of a sentence, and
   await play(l, voice(0.9), noise(1.1)); assert.equal(finals().length, 1, 'it goes on after "to"'); await play(l, voice(1.4), noise(1.2)); assert.equal(finals()[1].final, 'Write to Asha that I am late.')
   await play(l, noise(6, 0.004)); assert.equal(finals().length, 2, 'a fan is not a voice')
 })
+test('a pause counts as long as it was, also when the reading takes longer', async () => {
+  // Everything is read only after all of it was said.
+  const a = listen(reader(['Open the calculator.', 'Now make the window bigger.'], false, 500)); await play(a.l, noise(0.5), voice(1.4), noise(1.2), voice(1.4), noise(1)); await until(() => a.finals().length > 1, 'both', 4000); assert.deepEqual(a.finals(), [{ final: 'Open the calculator.' }, { final: 'Now make the window bigger.' }])
+  const b = listen(reader(['Open the.', 'calculator', 'and make it bigger.'], false, 500)); await play(b.l, noise(0.5), voice(1.4), noise(1.2), voice(1.3), noise(0.56), voice(1.4), noise(1)); await until(() => b.finals().length, 'the whole sentence', 5000); await sleep(100); assert.deepEqual(b.finals(), [{ final: 'Open the calculator and make it bigger.' }])
+})
 test('"stop" counts at once, and after Stop the rest of the sentence is forgotten', async () => {
   const { l, finals } = listen(reader(['Ruko.', 'and one more thing', 'Open the mail.']))
   await play(l, noise(0.5), voice(0.5), noise(0.4)); assert.deepEqual(finals(), [{ final: 'Ruko.' }], 'without the longer pause')

@@ -6,8 +6,9 @@ import type { Ear, Live } from '../../engine/ears/open.ts'
 export const RATE = 16_000
 export type Said = { level: number } | { hearing: boolean } | { final: string; other?: string }
 
-/** One stretch of speech. `text`: what the quick listener has understood so far, `at`: when that last changed, and `reached`: how far it has listened. */
-interface Piece { sound: Float32Array[]; began: number; era: number; text: string; at: number; reached: number; over: boolean; todo: Float32Array[]; live: Promise<Live | null>; busy: Promise<void> }
+/** One stretch of speech. `text`: what the quick listener has understood so far, `at`: when that last changed, and `reached`: how far it has listened.
+ * `ended`: when its last sound was, and `silence`: for how long it was quiet after it before somebody went on. */
+interface Piece { sound: Float32Array[]; began: number; ended: number; silence: number; era: number; text: string; at: number; reached: number; over: boolean; todo: Float32Array[]; live: Promise<Live | null>; busy: Promise<void> }
 const some = (t: string) => /[\p{L}\p{N}]/u.test(t), size = (l: Float32Array[]) => l.reduce((n, s) => n + s.length, 0)
 export function join(l: Float32Array[]) { const all = new Float32Array(size(l)); let at = 0; for (const s of l) { all.set(s, at); at += s.length } return all }
 
@@ -26,7 +27,7 @@ export class Listener {
   /** Seconds of sound since the start. */
   private t = 0
   private floor = 0.002; private steady = 0; private same = 0; private shown = 0; private recent: Float32Array[] = []
-  private loudAt = -10; private open: Piece | null = null; private closing = 0; private era = 0; private last: Promise<void> = Promise.resolve(); private late = 0
+  private loudAt = -10; private open: Piece | null = null; private closed: Piece | null = null; private closing = 0; private era = 0; private last: Promise<void> = Promise.resolve(); private late = 0
   /** What was said and has not been passed on yet, as each of the two has read it. */
   private said: { a: string; b: string } = { a: '', b: '' }; private shownUnsent = false; private ended = false
 
@@ -67,7 +68,8 @@ export class Listener {
     this.watch()
   }
   private begin(): Piece {
-    const p: Piece = { sound: [], began: this.t, era: this.era, text: '', at: this.t, reached: this.t, over: false, todo: [], live: this.first.live ? this.first.live().catch(() => null) : Promise.resolve(null), busy: Promise.resolve() }
+    if (this.closed) { this.closed.silence = this.t - this.closed.ended; this.closed = null }
+    const p: Piece = { sound: [], began: this.t, ended: this.t, silence: 0, era: this.era, text: '', at: this.t, reached: this.t, over: false, todo: [], live: this.first.live ? this.first.live().catch(() => null) : Promise.resolve(null), busy: Promise.resolve() }
     for (const s of this.recent) this.hear(p, s)
     this.recent = []
     return p
@@ -86,6 +88,8 @@ export class Listener {
       if (text !== p.text) { p.text = text; p.at = to; if (p === this.open) { this.note(); this.watch() } }
     }).catch(() => {})
   }
+  /** Seconds of silence that end what has been said so far. */
+  private get rest() { return this.unfinished(this.said.a) ? this.longPause : this.pause }
   private watch() {
     const quiet = this.t - this.loudAt, p = this.open
     if (p) {
@@ -96,13 +100,12 @@ export class Listener {
       if (quiet > (short ? 0.28 : 0.5) || stuck || this.t - p.began > 40) this.close(p)
     }
     if (this.closing || !this.said.a) return
-    const wait = this.unfinished(this.said.a)
     // With music in the room there is always sound, but sound without words is not you going on. The first word can take a moment to be recognised.
-    if (this.open) { if (this.first.live && !this.open.text && this.open.reached - this.open.began > (wait ? 3.5 : 2.4)) this.send() }
-    else if (quiet > (wait ? this.longPause : this.pause) || this.urgent(this.said.a)) this.send()
+    if (this.open) { if (this.first.live && !this.open.text && this.open.reached - this.open.began > (this.unfinished(this.said.a) ? 3.5 : 2.4)) this.send() }
+    else if (quiet > this.rest || this.urgent(this.said.a)) this.send()
   }
   private close(p: Piece) {
-    p.over = true; this.open = null; this.closing++
+    p.over = true; p.ended = this.loudAt; this.open = null; this.closed = p; this.closing++
     const sound = join(p.sound), before = this.last, seconds = sound.length / RATE
     // What it has understood while you spoke is as good as reading everything again, and it is there sooner.
     const a = p.busy.then(() => p.live).then(l => l?.end() ?? '').catch(() => '').then(t => (some(t) || p.era !== this.era ? t : this.first.read(sound))).catch(() => p.text)
@@ -117,6 +120,8 @@ export class Listener {
       const stop = [t, ...(t.split(/\s+/).length < 3 ? [p.text, o] : [])].find(x => x && this.urgent(x))
       if (stop) { this.said = { a: stop, b: stop }; return this.send() }
       if (some(t)) this.said = { a: this.joined(this.said.a, t), b: this.joined(this.said.b, o) }
+      // On a slow PC the reading can take longer than your pause, and you are already saying the next thing. The pause still counts.
+      if (p.silence > this.rest) return this.send()
       this.note(); this.watch()
     })
   }

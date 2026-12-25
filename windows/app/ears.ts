@@ -65,8 +65,8 @@ export class Ears {
   twice(on: boolean) { this.want = on; if (on) return this.again(); this.second?.abort(); this.second = null; this.send({ second: null }); this.show() }
   private show(part?: number) { this.state({ ready: have(this.dir, NEMOTRON), loading: null, problem: '', twice: !this.want ? 'off' : part !== undefined || this.second ? 'loading' : have(this.dir, QWEN) && !this.slow ? 'on' : this.pace < 9 && !this.able ? 'slow' : 'waiting', part: part ?? 0 }) }
   names(names: string[]) { this.send({ names }) }
-  /** After a while without listening it gives its memory back. */
-  private later() { clearTimeout(this.rest); this.rest = setTimeout(() => { const c = this.child; this.child = null; c?.kill() }, 15 * 60_000) }
+  /** After a while without listening it gives its memory back. It is ready again within one or two seconds, and what you say meanwhile is kept. */
+  private later() { clearTimeout(this.rest); this.rest = setTimeout(() => { const c = this.child; this.child = null; c?.kill() }, 3 * 60_000) }
 
   /** Fetches the model. You can go on meanwhile. */
   load(): Promise<void> {

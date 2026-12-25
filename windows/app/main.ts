@@ -1,5 +1,5 @@
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, net, powerMonitor, protocol, screen, session, shell, systemPreferences, Tray, type Display, type MenuItemConstructorOptions, type NativeImage, type WebContents } from 'electron'
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, normalize, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { cleanEnv, DATA } from '../../engine/util.ts'
@@ -22,6 +22,15 @@ app.setPath('userData', join(DATA, 'app')); app.setAppUserModelId('local.opendiv
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }])
 
+/** What goes wrong here is written down, and it goes on. Otherwise a window full of code would come up and stop everything. */
+function wrong(what: unknown) {
+  const log = join(DATA, 'app.log'), text = `${new Date().toISOString()} ${what instanceof Error ? what.stack : String(what)}\n`
+  console.error(text)
+  try { if (statSync(log).size > 1_000_000) rmSync(log) } catch { /* there is none yet */ }
+  try { appendFileSync(log, text, { mode: 0o600 }) } catch { /* the disk is full */ }
+}
+process.on('uncaughtException', wrong); process.on('unhandledRejection', wrong)
+
 // ---------- what it remembers ----------
 const file = join(DATA, 'app.json')
 let kept: Prefs = prefs((() => { try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return null } })())
@@ -31,8 +40,13 @@ function save(p: Prefs) { kept = p; const text = JSON.stringify(p); try { writeF
 let bar: BrowserWindow, desk: BrowserWindow, ink: BrowserWindow | null = null, panel: Panel, ears: Ears, tray: Tray | null = null, ending = false
 const hands = new Link(), engine = new Link()
 const page = { preload: join(import.meta.dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, devTools: !app.isPackaged }
-/** Nothing in a page can lead anywhere else. */
-function closed(w: BrowserWindow) { w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', e => e.preventDefault()); w.removeMenu?.() }
+/** Nothing in a page can lead anywhere else. If a page ever crashes or freezes, it is loaded again and gets everything it has to show. */
+function closed(w: BrowserWindow) {
+  const c = w.webContents
+  c.setWindowOpenHandler(() => ({ action: 'deny' })); c.on('will-navigate', e => e.preventDefault()); w.removeMenu?.()
+  c.on('render-process-gone', (_, d) => { wrong(`A page ended: ${c.getURL()} ${d.reason} ${d.exitCode}`); if (!ending && !w.isDestroyed() && !tooOften.pages()) c.reload() })
+  w.on('unresponsive', () => { wrong(`A page does not answer: ${c.getURL()}`); c.forcefullyCrashRenderer() })
+}
 const tell = (m: FromApp) => { for (const w of [bar, desk, ink]) if (w && !w.isDestroyed()) w.webContents.send('tell', m) }
 
 /** The screen the logo is on. The agent works on the first one. */
@@ -174,7 +188,7 @@ function window() {
 // ---------- the engine and the hands ----------
 /** Trying again and again would only heat the PC. */
 const often = () => { let l: number[] = []; return () => { const now = Date.now(); l = [...l.filter(t => now - t < 60_000), now]; return l.length > 5 } }
-const tooOften = { engine: often(), hands: often() }
+const tooOften = { engine: often(), hands: often(), pages: often() }
 function startEngine() {
   if (tooOften.engine()) return void setImmediate(() => panel.engineEnded(`Something keeps going wrong. Details are in engine.log in ${DATA}.`))
   engine.received = m => void panel.received(m); engine.ended = () => { if (!ending) panel.engineEnded() }

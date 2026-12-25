@@ -136,6 +136,10 @@ test('it costs little, at rest and while it works', only, async () => {
   await bar.run(() => { const send = (window as any).opendive.send; send('me', { pet: 'otter' }); send('typed', 'HANG') }); await until(async () => /Stop/.test(await bar.run(() => document.querySelector('.bar')?.innerHTML ?? '')), 'the task'); await sleep(1500); await cost('at work with a pet')
   await bar.run(() => (window as any).opendive.send('stop')); await sleep(600)
 })
+test('a page that crashes comes back by itself', only, async () => {
+  void bar.call('Page.crash').catch(() => {}); await sleep(1500); bar = await Page.open('bar.html'); await until(async () => /What should I do/.test(await bar.text()), 'the logo after a crash'); await sleep(500)
+  assert.ok(await bar.run(() => document.getElementById('body')!.classList.contains('up')))
+})
 test('the shortcut hides it and brings it back', only, async () => {
   go(PAD, 'shortcut'); await until(() => bar.run(() => !document.getElementById('body')!.classList.contains('up')), 'it to hide'); go(PAD, 'shortcut'); await until(() => bar.run(() => document.getElementById('body')!.classList.contains('up')), 'it to come back')
 })

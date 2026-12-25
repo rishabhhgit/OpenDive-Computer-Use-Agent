@@ -23,7 +23,7 @@ export interface World {
   /** Points on the page for a point on the screen, as the hands count. */
   page(x: number, y: number): { x: number; y: number }
   mic(): boolean
-  open(what: 'mic' | 'link', url?: string): void
+  open(what: 'mic' | 'link' | 'update', url?: string): void
   /** Looks for a newer version, and puts it in place. See newer.ts. */
   update: { look(asked: boolean): void; restart(): void }
   copy(text: string): void
@@ -376,7 +376,7 @@ export class Panel {
       // "claude console": whose account, and which kind.
       case 'signin': case 'signout': case 'install': case 'cancel': { const [id, way = ''] = v.split(' '); return this.event('account', { do: what, id, way }) }
       // It never interrupts a task.
-      case 'update': if (v !== 'restart') return w.update.look(true); if (b.update.state === 'ready' && !working(b)) w.update.restart(); return
+      case 'update': if (v === 'get') return w.open('update'); if (v !== 'restart') return w.update.look(true); if (b.update.state === 'ready' && !working(b)) w.update.restart(); return
       case 'copy': return w.copy(v)
       case 'link': return w.open('link', v)
       case 'menu': return w.menu(v)

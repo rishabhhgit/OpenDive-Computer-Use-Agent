@@ -144,7 +144,7 @@ async function start() {
     ears,
     page(x, y) { const k = scale(); return { x: x / k, y: y / k } },
     mic: () => (WIN || process.platform === 'darwin') && !test('OPENDIVE_TEST') ? systemPreferences.getMediaAccessStatus('microphone') === 'granted' : true,
-    open(what, url = '') { if (what === 'mic') void shell.openExternal('ms-settings:privacy-microphone'); else if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url) },
+    open(what, url = '') { if (what === 'mic') void shell.openExternal('ms-settings:privacy-microphone'); else if (what === 'update') void shell.openExternal(`${UPDATES!.from}/latest`); else if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url) },
     update: { look: asked => void news.look(asked), restart: () => void news.restart().then(ok => { if (ok) app.quit() }) }, copy: t => clipboard.writeText(t), shortcut: listenFor, tray: on => { busy = on; dress() }, menu: which => menu(which).popup(), save, quit: () => app.quit(),
   }
   const news = new Newer(VERSION, UPDATES, join(DATA, 'update'), u => panel.update(u), () => hands.call('limited', {}, 3000).then(r => r.limited === true, () => false))

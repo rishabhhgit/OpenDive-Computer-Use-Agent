@@ -14,7 +14,7 @@ import { astray, foreign, type Guess, indian, inIndia } from '../engine/ears/whi
 import { isOpen, isStop } from '../engine/speech.ts'
 import { readLines } from '../engine/util.ts'
 import { Listener, type Said } from '../windows/app/listen.ts'
-import { Newer } from '../windows/app/newer.ts'
+import { Newer, start } from '../windows/app/newer.ts'
 import { signed } from '../windows/app/signed.ts'
 import { Panel, personal, prefs, type Prefs, type World } from '../windows/app/panel.ts'
 import { card, phase, type Board } from '../windows/ui/board.ts'
@@ -183,7 +183,8 @@ test('at the first start it asks everything once, on one page', async () => {
 test('a newer version is put in place when you press, and never during a task', async () => {
   t.hands.length = 0; t.panel.pressed('update', 'check'); t.panel.pressed('update', 'restart'); assert.deepEqual(t.hands, ['look for a newer one'], 'there is nothing to restart for yet')
   t.panel.update({ state: 'ready', version: '9.9.9', text: '' }); t.panel.pressed('desk', 'HANG on'); await until(() => t.b.status === 'running', 'the task'); t.hands.length = 0; t.panel.pressed('update', 'restart'); assert.ok(!t.hands.includes('restart to update'))
-  t.panel.pressed('stop'); await idle(t); t.panel.pressed('update', 'restart'); assert.ok(t.hands.includes('restart to update')); t.panel.update({ state: 'current', version: '', text: '' })
+  t.panel.pressed('stop'); await idle(t); t.panel.pressed('update', 'restart'); assert.ok(t.hands.includes('restart to update')); t.panel.update({ state: 'stuck', version: '9.9.9', text: '' }); t.hands.length = 0; t.panel.pressed('update', 'get'); assert.deepEqual(t.hands, ['open update'])
+  t.panel.update({ state: 'current', version: '', text: '' })
 })
 test('the installer of a newer version is taken only if the maker has signed it, and is looked at again before it runs', async () => {
   const mine = generateKeyPairSync('ed25519'), other = generateKeyPairSync('ed25519'), data = Buffer.from('an installer '.repeat(500)), key = mine.publicKey.export({ format: 'der', type: 'spki' }).toString('base64'), page = new Map<string, Buffer | number>(), asked: string[] = [], dirs: string[] = []
@@ -193,9 +194,9 @@ test('the installer of a newer version is taken only if the maker has signed it,
   try {
     // It comes by itself, waits, and runs once.
     publish('1.10.0'); let { n, seen, dir } = make(); await n.look(false); assert.deepEqual(seen, ['getting 1.10.0', 'ready 1.10.0'])
-    const ran: [string, string[]][] = []; assert.deepEqual(await Promise.all([n.restart((f, a) => { ran.push([f, a]) }), n.restart((f, a) => { ran.push([f, a]) })]), [true, false]); assert.deepEqual(ran, [[join(dir, 'OpenDive-Setup-1.10.0.exe'), ['--updated', '/S', '--force-run']]])
     // After the app was quit it is still there and not downloaded again.
     asked.length = 0; const again = make(false, dir); await again.n.look(false); assert.deepEqual(again.seen, ['getting 1.10.0', 'ready 1.10.0']); assert.ok(!asked.some(a => a.endsWith('.exe')))
+    const ran: [string, string[]][] = []; assert.deepEqual(await Promise.all([n.restart((f, a) => { ran.push([f, a]) }), n.restart((f, a) => { ran.push([f, a]) })]), [true, false]); assert.deepEqual(ran, [[join(dir, 'OpenDive-Setup-1.10.0.exe'), ['--updated', '/S', '--force-run']]])
     // Changed on the disk meanwhile: it does not run.
     writeFileSync(join(dir, 'OpenDive-Setup-1.10.0.exe'), Buffer.alloc(data.length)); assert.equal(await again.n.restart(() => assert.fail('it must not run')), false); assert.match(again.seen.at(-1)!, /^error/); assert.ok(!existsSync(join(dir, 'OpenDive-Setup-1.10.0.exe')))
     // Not from the maker, an old one that calls itself new, or changed on the way.
@@ -203,6 +204,12 @@ test('the installer of a newer version is taken only if the maker has signed it,
     // Not newer, or still being tested.
     for (const v of ['1.2.0', '1.1.9']) { publish(v); const x = make(); await x.n.look(true); assert.deepEqual(x.seen, ['checking', 'current']) }
     page.clear(); const none = make(); await none.n.look(true); assert.equal(none.seen.at(-1), 'current')
+    // This file is no program, so it cannot start. A virus scanner can do the same to a real one. Then this app has to stay, because nothing would bring it back.
+    publish('1.4.0'); const stays = make(); await stays.n.look(false); assert.equal(await stays.n.restart(), false); assert.equal(stays.seen.at(-1), 'stuck 1.4.0'); await start(process.execPath, ['-e', ''])
+    // Or it starts and gives up. The next start knows it, does not try the same version again, but the one after it. And once it has worked, it is forgotten.
+    publish('1.4.0'); const gave = make(); await gave.n.look(false); assert.equal(await gave.n.restart(() => {}), true); asked.length = 0
+    const next = make(false, gave.dir); await next.n.look(false); await next.n.look(true); assert.deepEqual(next.seen, ['stuck 1.4.0', 'checking', 'stuck 1.4.0']); assert.ok(!asked.some(a => a.endsWith('.exe'))); assert.equal(await next.n.restart(() => assert.fail('it must not run')), false)
+    publish('1.5.0'); await next.n.look(false); assert.equal(next.seen.at(-1), 'ready 1.5.0'); assert.ok(existsSync(join(gave.dir, 'tried'))); new Newer('1.4.0', { from: 'http://x', key }, gave.dir, () => {}); assert.ok(!existsSync(join(gave.dir, 'tried')))
     // Not over a hotspot, unless you ask. And what fails by itself says nothing.
     publish('1.3.0'); const phone = make(true); await phone.n.look(false); assert.deepEqual(phone.seen, []); await phone.n.look(true); assert.equal(phone.seen.at(-1), 'ready 1.3.0')
     page.set('/latest/download/windows.json', 500); const off = make(); await off.n.look(false); assert.deepEqual(off.seen, []); await off.n.look(true); assert.match(off.seen.at(-1)!, /^error/)

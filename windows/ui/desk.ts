@@ -141,7 +141,7 @@ function twice(): string {
 }
 function settings(): Kid {
   const u = b.update, busy = ['checking', 'getting', 'restarting'].includes(u.state), out = u.state === 'ready'
-  const version = u.state === 'checking' ? 'Looking for a newer one…' : u.state === 'current' ? 'This is the newest one' : u.state === 'getting' ? `Getting ${u.version} ready. You can go on` : out ? `${u.version} is ready${working(b) ? ', once the task is done' : ''}` : u.state === 'restarting' ? 'Restarting…' : u.state === 'error' ? u.text : 'New ones come by themselves'
+  const version = u.state === 'checking' ? 'Looking for a newer one…' : u.state === 'current' ? 'This is the newest one' : u.state === 'getting' ? `Getting ${u.version} ready. You can go on` : out ? `${u.version} is ready${working(b) ? ', once the task is done' : ''}` : u.state === 'restarting' ? 'Restarting…' : u.state === 'stuck' ? `${u.version} could not install itself. Download it and open it yourself` : u.state === 'error' ? u.text : 'New ones come by themselves'
   return page('settings', title('Settings', 'How carefully it thinks, how much it may do, and how you call it.'),
     h('div', { class: 'box' },
       row('Thinking', 'Careful is slower and better at hard tasks', segments('Thinking', [['fast', 'Fast'], ['smart', 'Careful']], b.model, v => act('model', v))), line(),
@@ -150,7 +150,7 @@ function settings(): Kid {
       row('Languages', india(), b.speech.india === 'off' && pill('Load', () => act('speech', 'india'), 'soft', true)), line(),
       ...(b.speech.twice === 'slow' ? [] : [row('Listens twice', twice(), segments('Listens twice', [['yes', 'On'], ['no', 'Off']], b.speech.twice === 'off' ? 'no' : 'yes', v => act('twice', v))), line()]),
       row('Shortcut', 'Brings it from any app', segments('Shortcut', ['ctrl+space', 'ctrl+alt+space', 'ctrl+shift+space', 'ctrl+shift+k'].map(k => [k, pretty(k)]), b.shortcut, v => act('shortcut', v), 'two')), line(),
-      row(`Version ${b.version}`, version, busy ? h('span', { style: { 'margin-right': '6px', display: 'flex' } }, ring(16)) : out ? pill('Restart to Update', () => act('update', 'restart'), 'strong', true) : pill(u.state === 'error' ? 'Try again' : 'Check for Updates', () => act('update', 'check'), 'soft', true))),
+      row(`Version ${b.version}`, version, busy ? h('span', { style: { 'margin-right': '6px', display: 'flex' } }, ring(16)) : out ? pill('Restart to Update', () => act('update', 'restart'), 'strong', true) : u.state === 'stuck' ? pill('Download', () => act('update', 'get'), 'strong', true) : pill(u.state === 'error' ? 'Try again' : 'Check for Updates', () => act('update', 'check'), 'soft', true))),
     b.notice && h('div', { key: 'notice', class: 'aside' }, note(b.notice, true, 13)),
     h('h2', { key: 'own' }, 'Your own instructions'),
     h('textarea', { key: 'instructions', class: 'well own scroll', placeholder: 'For example: use Outlook for email', 'aria-label': 'Your own instructions', spellcheck: 'false', made: (e: HTMLTextAreaElement) => { own_ = e; e.value = b.instructions }, onblur: save }),
@@ -168,7 +168,7 @@ function render() {
   // The first page is only there while something is missing, or while you are on it.
   const tabs = PAGES.filter(([p]) => p !== 'setup' || b.page === 'setup' || left)
   fill(desk, [
-    h('nav', { key: 'tabs' }, segments('Pages', tabs, b.page, v => act('page', v), `tabs${left && b.page !== 'setup' ? ' todo' : ''}${b.update.state === 'ready' && b.page !== 'settings' ? ' newer' : ''}`), h('div', { class: 'corner' }, icon('minus', 'Minimise', () => act('small'), 26), cross('Close the window', () => act('shut'), 26))),
+    h('nav', { key: 'tabs' }, segments('Pages', tabs, b.page, v => act('page', v), `tabs${left && b.page !== 'setup' ? ' todo' : ''}${['ready', 'stuck'].includes(b.update.state) && b.page !== 'settings' ? ' newer' : ''}`), h('div', { class: 'corner' }, icon('minus', 'Minimise', () => act('small'), 26), cross('Close the window', () => act('shut'), 26))),
     b.page === 'setup' ? setup() : b.page === 'accounts' ? people() : b.page === 'look' ? look() : b.page === 'settings' ? settings() : home(),
   ])
   for (const e of desk.querySelectorAll<HTMLElement>('.segments')) slide(e)

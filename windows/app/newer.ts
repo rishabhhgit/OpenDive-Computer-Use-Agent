@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createHash, createPublicKey, verify } from 'node:crypto'
-import { createReadStream, readdirSync, rmSync } from 'node:fs'
+import { createReadStream, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fetchFile, have, path, type Wanted } from '../../engine/ears/fetch.ts'
 import type { Board } from '../ui/board.ts'
@@ -23,7 +23,9 @@ export class Newer {
   private working = false; private asked = false; private state: State = { state: 'idle', version: '', text: '' }
   /** What is downloaded and only waits for the restart. */
   private waits: Found | null = null
-  constructor(own: string, source: Source | undefined, dir: string, show: (u: State) => void, limited: () => Promise<boolean> = async () => false, get: typeof fetch = fetch) { this.own = own; this.source = source; this.dir = dir; this.show = show; this.limited = limited; this.get = get }
+  /** A version that could not put itself in place. It is not tried again and again: you are told, and shown where to get it. The next version is tried as usual. */
+  private stuck: string
+  constructor(own: string, source: Source | undefined, dir: string, show: (u: State) => void, limited: () => Promise<boolean> = async () => false, get: typeof fetch = fetch) { this.own = own; this.source = source; this.dir = dir; this.show = show; this.limited = limited; this.get = get; this.stuck = this.tried() }
   private set(state: string, version = '', text = '') { this.state = { state, version, text }; this.show(this.state) }
 
   /** The newest installer there is, if it is really from the maker of this app. */
@@ -52,6 +54,7 @@ export class Newer {
       const next = await this.latest()
       if (this.leaving()) return
       if (!next || !newer(next.version, this.own)) { this.tidy(''); this.waits = null; return this.set('current') }
+      if (next.version === this.stuck) { this.tidy(''); return this.set('stuck', next.version) }
       if (this.waits?.version === next.version) return this.set('ready', next.version)
       // The connection of a phone is not for 120 MB, unless you ask for it.
       if (!have(this.dir, next) && !this.asked && await this.limited()) return
@@ -67,7 +70,7 @@ export class Newer {
     } finally { this.working = false; this.asked = false }
   }
   /** Runs the installer. It waits until this app has gone, changes it and opens it again. Your settings, models and accounts are in another folder and stay. Returns whether this app may end now. */
-  async restart(run: (file: string, args: string[]) => void = start): Promise<boolean> {
+  async restart(run: (file: string, args: string[]) => void | Promise<void> = start): Promise<boolean> {
     const w = this.waits
     if (!w || this.state.state !== 'ready') return false
     // A second press must not start it twice.
@@ -75,9 +78,15 @@ export class Newer {
     try {
       // It has been lying here since the download, so it is looked at once more.
       if (!await this.right(w)) { rmSync(path(this.dir, w), { force: true }); throw new Error('The update is not what it was any more, so it was thrown away. Try again.') }
-      run(path(this.dir, w), ['--updated', '/S', '--force-run'])
-      return true
     } catch (e) { this.waits = null; this.set('error', w.version, e instanceof Error ? e.message : String(e)); return false }
+    // If Windows does not let it start, as a virus scanner or the rules of a company may want it, this app has to stay. Nothing would bring it back.
+    try { writeFileSync(join(this.dir, 'tried'), w.version); await run(path(this.dir, w), ['--updated', '/S', '--force-run']); return true } catch (e) { console.error('update:', e); this.waits = null; this.stuck = w.version; this.set('stuck', w.version); return false }
+  }
+  /** The version the last installer was for, if this is still an older one. Then that installer has started, but given up. */
+  private tried() {
+    const note = join(this.dir, 'tried')
+    try { const v = readFileSync(note, 'utf8'); if (/^\d+\.\d+\.\d+$/.test(v) && newer(v, this.own)) return v; rmSync(note, { force: true }) } catch { /* there was no update yet */ }
+    return ''
   }
   private leaving() { return this.state.state === 'restarting' }
   private async right(w: Found) {
@@ -86,5 +95,5 @@ export class Newer {
   /** Installers of other versions are of no use any more. */
   private tidy(but: string) { try { for (const f of readdirSync(this.dir)) if (f.startsWith('OpenDive-Setup-') && !(but && f.startsWith(but))) rmSync(join(this.dir, f), { force: true }) } catch { /* there is no such folder yet */ } }
 }
-/** It has to outlive this app. */
-function start(file: string, args: string[]) { spawn(file, args, { detached: true, stdio: 'ignore' }).on('error', e => console.error('update:', e)).unref() }
+/** It has to outlive this app. Whether it could start is only known a moment later. */
+export const start = (file: string, args: string[]) => new Promise<void>((ok, no) => { const p = spawn(file, args, { detached: true, stdio: 'ignore' }); p.once('spawn', () => { p.unref(); ok() }); p.once('error', no) })

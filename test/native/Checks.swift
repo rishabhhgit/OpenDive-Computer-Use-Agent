@@ -164,8 +164,11 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     func scroller(_ v: NSView) -> NSScrollView? { (v as? NSScrollView) ?? v.subviews.lazy.compactMap { scroller($0) }.first }
     let row = await press(v, stride(from: 90, through: 670, by: 10).map { CGPoint(x: $0, y: 26) })
     check(row == ["page Home", "page Accounts", "page Pet and look", "page Settings", "shut"], "every page of the window opens with one click, and its cross closes it \(row)")
-    let update = stride(from: 370, through: 414, by: 4).map { CGPoint(x: 529, y: $0) }, home = await press(v, update)
+    // Wherever its row is: down the column in which the buttons of the settings are.
+    w.setContentSize(NSSize(width: 680, height: 620)); await wait(0.3)
+    let update = stride(from: 100, through: 600, by: 8).map { CGPoint(x: 529, y: $0) }, home = await press(v, update)
     b.desk = .settings; await wait(0.4); let restart = await press(v, update)
+    w.setContentSize(NSSize(width: 680, height: 420))
     check(calm && !home.contains("update restart") && restart.contains("update restart"), "a new version is put in place from the settings, and from nowhere else \(home) \(restart)")
     b.update = Update()
     b.accounts = ["claude", "codex", "gemini"].map { Account(id: $0, title: $0, company: "", state: "out", detail: "Not signed in", problem: false, install: "", signin: "", signout: "") }; b.agent = "claude"; b.screen = false; b.control = false; b.micAllowed = false; b.access = "none"
@@ -244,7 +247,7 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     var heard = 0, v: Voice!
     v = Voice { h in
       switch h {
-      case .final(let t): print("said", t)
+      case .final(let t, _): print("said", t)
       case .failed(let t): print("failed", t)
       case .hearing(let on): if on { heard += 1; if press, heard == 1 { Task { @MainActor in v.forget() } } }
       default: break

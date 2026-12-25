@@ -1,11 +1,13 @@
 import { card, fresh, missing, PERSONAL, phase, question, working, type Account, type Board, type Page, type Personal, type Shape } from '../ui/board.ts'
 import type { FromApp } from '../ui/bridge.ts'
 import { SPECIES, EXTRAS } from '../ui/pets.ts'
+import { echoes, plain } from '../ui/words.ts'
 import { Failure } from './link.ts'
 
 type Json = Record<string, any>
 const uptime = () => performance.now() / 1000, sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
-export type Heard = { state: string } | { level: number } | { hearing: boolean } | { final: string } | { failed: string }
+/** `other`: how a second listener has read the same words. */
+export type Heard = { state: string } | { level: number } | { hearing: boolean } | { final: string; other?: string } | { failed: string }
 
 /** Everything outside of this logic: the windows, the hands, the engine and the ears. The tests have their own. */
 export interface World {
@@ -18,13 +20,15 @@ export interface World {
   /** The logo is there. `through`: every click goes to the app behind, whatever is drawn there. */
   bar: { show(on: boolean): void; keys(on: boolean): void; focused(): boolean; through(on: boolean): void; hidden(on: boolean): void; home(): void; spot(at: [number, number]): void }
   desk: { visible(): boolean; using(): boolean; show(): boolean; away(): void; close(): void; small(): void; carry(way: 'start' | [number, number]): void }
-  ears: { start(): void; stop(): void; forget(): void; unsent(): string; talking(): boolean; expect(words: string[]): void; load(): void }
+  ears: { start(): void; stop(): void; forget(): void; unsent(): string; talking(): boolean; listenFor(words: { stop: string; no: string; open: string }): void; review(on: boolean): void; load(): void; names(names: string[]): void; twice(on: boolean): void }
   /** Reads a text aloud, or is quiet. */
   voice(text: string): void
   /** Points on the page for a point on the screen, as the hands count. */
   page(x: number, y: number): { x: number; y: number }
   mic(): boolean
-  open(what: 'mic' | 'link', url?: string): void
+  open(what: 'mic' | 'link' | 'update', url?: string): void
+  /** Which version is the newest one. */
+  newest(): Promise<Board['update']>
   copy(text: string): void
   shortcut(keys: string): boolean
   tray(working: boolean): void
@@ -33,19 +37,19 @@ export interface World {
   quit(): void
 }
 /** What the app remembers by itself. */
-export interface Prefs { me: Personal; talks: boolean; aloud: boolean; setup: boolean; spot: [number, number] | null; screen: number | null; window: [number, number, number, number] | null }
+export interface Prefs { me: Personal; talks: boolean; aloud: boolean; twice: boolean; setup: boolean; spot: [number, number] | null; screen: number | null; window: [number, number, number, number] | null }
 const text = (v: unknown, n = 24) => (typeof v === 'string' ? v.slice(0, n) : '')
 /** Anything missing or unknown is replaced, so an old or damaged setting never does harm. */
 export function personal(o: any): Personal {
   const d = o ?? {}, pet = text(d.pet)
   return {
-    who: text(d.who), name: text(d.name), theme: ['ocean', 'lagoon', 'violet', 'rose', 'coral', 'graphite'].includes(d.theme) ? d.theme : 'ocean', glass: d.glass === 'dark' ? 'dark' : 'white',
+    who: text(d.who), name: text(d.name), theme: ['cream', 'snow', 'lagoon', 'violet', 'rose', 'coral', 'graphite'].includes(d.theme) ? d.theme : 'cream', glass: d.glass === 'dark' ? 'dark' : 'white',
     pet: d.pet === undefined ? PERSONAL.pet : SPECIES.some(s => s[0] === pet) ? pet : '', coat: Math.max(0, Math.min(3, Math.floor(Number(d.coat)) || 0)), extra: EXTRAS.some(e => e[0] === d.extra) ? d.extra : 'none', swims: d.swims !== false,
   }
 }
 export function prefs(o: any): Prefs {
   const d = o ?? {}, list = (v: unknown, n: number) => (Array.isArray(v) && v.length === n && v.every(x => Number.isFinite(x)) ? v : null)
-  return { me: personal(d.me), talks: d.talks === true, aloud: d.aloud !== false, setup: d.setup === true, spot: list(d.spot, 2) as Prefs['spot'], screen: Number.isFinite(d.screen) ? d.screen : null, window: list(d.window, 4) as Prefs['window'] }
+  return { me: personal(d.me), talks: d.talks === true, aloud: d.aloud !== false, twice: d.twice !== false, setup: d.setup === true, spot: list(d.spot, 2) as Prefs['spot'], screen: Number.isFinite(d.screen) ? d.screen : null, window: list(d.window, 4) as Prefs['window'] }
 }
 
 /** What the agent needs the screen for. Before any of it the window gets out of the way. */
@@ -59,11 +63,11 @@ export class Panel {
   /** Counts how often you stopped it, so a late "go on" from before that is ignored. */
   private stops = 0; private halted = true
   private userAt = 0; private touchedAt = 0; private keyAt = -100; private askedAt = 0; private doneAt = 0; private noticeAt = 0; private stirred = uptime(); private lastEsc = -10
-  private words: Record<string, RegExp> = {}; private expected: string[] = []; private apps: string[] = []; private shapes = 0
+  private words: Record<string, RegExp> = {}; private shapes = 0
   private reviewing: ((ok: boolean) => void) | null = null; private run = 0; private got: NodeJS.Timeout | undefined
   /** You called the task off, it did something on the screen, and you had spoken: this decides how it ends. */
   private calledOff = false; private acted = false; private spoke = false
-  private draft = false; private greeted = false; private later = false; private clock: NodeJS.Timeout
+  private draft = false; private greeted = false; private clock: NodeJS.Timeout
 
   constructor(w: World, p: Prefs, version = '1.0.0') {
     this.w = w; this.p = p
@@ -82,6 +86,7 @@ export class Panel {
     for (const k in change) if (was[k as keyof Board] !== change[k as keyof Board]) some = true
     if (!some) return
     this.b = { ...was, ...change }
+    if (!!this.b.review !== !!was.review) this.w.ears.review(!!this.b.review)
     this.w.pages({ board: change })
     if (working(this.b) !== wasWorking) { this.w.tray(working(this.b)); this.w.bar.hidden(working(this.b)) }
   }
@@ -89,8 +94,8 @@ export class Panel {
   /** Where you have put the window, and on which screen the logo is. */
   remember(window: Prefs['window'], on = this.p.screen) { this.keep({ window, screen: on, ...(on !== this.p.screen ? { spot: null } : {}) }) }
   /** The hands have been started, or started again. They know nothing yet. */
-  handsReady() { const { hands } = this.w; if (this.secrets) hands.send({ op: 'secrets', secrets: this.secrets }); hands.send({ op: 'speed', speed: this.b.speed }); if (!this.halted) hands.send({ op: 'resume' }); if (!this.apps.length) void hands.call('names').then(r => { this.apps = r.names ?? []; this.expect([]) }).catch(() => {}) }
-  private secrets = ''
+  handsReady() { const { hands } = this.w; if (this.secrets) hands.send({ op: 'secrets', secrets: this.secrets }); hands.send({ op: 'speed', speed: this.b.speed }); if (!this.halted) hands.send({ op: 'resume' }) }
+  private secrets = ''; private reading = ''
   private say(notice: string) { this.noticeAt = uptime(); this.set({ notice }) }
   private stir() { this.stirred = uptime(); if (this.b.asleep) this.set({ asleep: false }) }
 
@@ -135,7 +140,7 @@ export class Panel {
   private event(event: string, o: Json = {}) { this.w.engine({ ...o, event }) }
   /** It ended without being asked to. `why` is for you, if starting again is no use. */
   engineEnded(why = '') {
-    this.set({ connected: false, status: 'idle', doing: '', ask: null, you: false, ...(['checking', 'getting', 'restarting'].includes(this.b.update.state) ? { update: { state: 'idle', version: '', text: '' } } : {}) })
+    this.set({ connected: false, status: 'idle', doing: '', ask: null, you: false, })
     this.halt(); this.endReview(false); this.listen(false, false)
     if (why) { this.say(why); this.set({ stuck: true }) } else setTimeout(() => this.begin(), 700)
   }
@@ -169,7 +174,7 @@ export class Panel {
     switch (op) {
       case 'config': {
         for (const k of ['stop', 'no', 'yes', 'open', 'noise']) try { this.words[k] = new RegExp(o[k], 'iu') } catch { /* it stays as it was */ }
-        this.expected = o.expected ?? []; this.expect([])
+        this.w.ears.listenFor({ stop: o.stop, no: o.no, open: o.open })
         this.secrets = String(o.secrets ?? ''); hands.send({ op: 'secrets', secrets: this.secrets }); hands.send({ op: 'speed', speed: o.speed })
         const shortcut = String(o.shortcut ?? this.b.shortcut), new_ = shortcut !== this.b.shortcut || !this.b.connected
         this.set({ model: o.model, speed: o.speed, agent: o.agent, access: o.access, instructions: o.instructions, accounts: o.accounts ?? [], shortcut, connected: true })
@@ -194,13 +199,13 @@ export class Panel {
         if (question(this.b)) this.show()
         return {}
       }
-      case 'update': { const u = { state: String(o.state), version: String(o.version ?? ''), text: String(o.text ?? '') }; if (u.state === 'ready' && u.version !== this.b.update.version) this.later = false; this.set({ update: u }); return {} }
       case 'resume': if (Number(o.n) >= this.stops) { this.halted = false; hands.send({ op: 'resume' }) } return {}
       case 'halt': this.halt(); this.endReview(false); return {}
 
       case 'look': {
         const r = await hands.call('look', o.area ? { area: o.area } : { least: o.least, most: o.most })
-        if (!o.area) this.expect((r.controls ?? []).map((c: Json) => String(c.name)).filter((n: string) => n.length > 2 && n.length < 32 && /\p{L}/u.test(n)))
+        // Names that are on the screen are what people talk about.
+        if (!o.area) this.w.ears.names([...new Set<string>((r.controls ?? []).map((c: Json) => String(c.name)).filter((n: string) => n.length > 2 && n.length < 32 && /\p{L}/u.test(n)))].slice(0, 40))
         return r
       }
       case 'settle': case 'find': case 'browser': return hands.call(op, o, 60_000)
@@ -256,10 +261,6 @@ export class Panel {
   }
 
   // ---------- your voice ----------
-  /** Tells the recognizer what is on the screen. Much longer lists make it worse, not better. */
-  private expect(screen: string[]) { const on = [...new Set(screen)].slice(0, 40); this.w.ears.expect([...this.expected, ...on, ...this.apps.slice(0, Math.max(0, 96 - this.expected.length - on.length))]) }
-  /** These words count at once, before the sentence is over. */
-  urgent(t: string) { return this.hits('stop', t) || (!!this.b.review && this.hits('no', t)) }
   heard(h: Heard) {
     if ('state' in h) this.say(h.state)
     if ('level' in h) this.w.pages({ play: 'level', level: h.level })
@@ -267,10 +268,10 @@ export class Panel {
     if ('failed' in h) { this.set({ mic: false, hearing: false }); this.say(h.failed) }
     if ('final' in h) {
       const t = h.final
-      if (this.hits('stop', t)) { if (this.b.speaking) { this.w.voice(''); if (!working(this.b)) return } return this.stopNow(t) }
-      // While it reads aloud it would hear itself.
-      if (this.b.speaking || this.hits('noise', t) || this.decided(t)) return
-      this.understood(); this.spoke = true; this.note('', true); this.event('said', { text: t })
+      // While it only reads to you, "stop" means the reading.
+      if (this.hits('stop', t)) { const reads = this.b.speaking; this.w.voice(''); return reads && !working(this.b) ? undefined : this.stopNow(t) }
+      if (this.hits('noise', t) || (this.b.speaking && echoes(t, this.reading)) || this.decided(t)) return
+      this.w.voice(''); this.understood(); this.spoke = true; this.note('', true); this.event('said', { text: t, ...(h.other ? { other: h.other } : {}) })
     }
   }
   /** "Got it" for a moment. This is all you see of what you said. */
@@ -296,7 +297,7 @@ export class Panel {
     const { b } = this, aloud = this.spoke && b.aloud
     if (this.calledOff) return
     if (b.status === 'error') return this.w.pages({ play: 'shake' })
-    if (aloud && b.reply.trim()) this.w.voice(b.reply)
+    if (aloud && b.reply.trim()) { this.reading = plain(b.reply); this.w.voice(b.reply) }
     // A question is not the end of the job.
     if (b.reply.trim().endsWith('?')) return this.w.pages({ play: 'look' })
     this.spoke = false
@@ -362,6 +363,7 @@ export class Panel {
       case 'forget': return this.set({ log: b.log.filter(e => e.state === 'running' && working(b)) })
       case 'allow': this.keep({ setup: true }); return w.open('mic')
       case 'speech': return w.ears.load()
+      case 'twice': this.keep({ twice: v === 'yes' }); return w.ears.twice(v === 'yes')
       case 'review': return this.endReview(v === 'yes')
       case 'answer': if (b.ask) { this.event('answer', { ask: b.ask.id, choice: v }); this.set({ ask: null }) } return
       case 'clear': return this.set({ shapes: [] })
@@ -387,8 +389,7 @@ export class Panel {
       case 'confirm': return this.set({ confirm: v })
       // "claude console": whose account, and which kind.
       case 'signin': case 'signout': case 'install': case 'cancel': { const [id, way = ''] = v.split(' '); return this.event('account', { do: what, id, way }) }
-      case 'update': if (v === 'check' || (b.update.state === 'ready' && !working(b))) this.event('update', { do: v }); return
-      case 'later': this.later = true; return
+      case 'update': if (v === 'get') return w.open('update'); return void this.lookForUpdate(true)
       case 'copy': return w.copy(v)
       case 'link': return w.open('link', v)
       case 'menu': return w.menu(v)
@@ -396,8 +397,6 @@ export class Panel {
       case 'quit': this.listen(false, false); this.stopNow(); return w.quit()
     }
   }
-  /** Whether you put off the update card. */
-  get postponed() { return this.later }
   /** Pauses before something that is hard to undo. It goes ahead unless you say no. */
   private async review(t: string, seconds: number): Promise<boolean> {
     if (this.halted) return false
@@ -430,8 +429,15 @@ export class Panel {
   escape() { this.endReview(false); const now = uptime(); if (now - this.lastEsc < 1) { this.lastEsc = -10; this.stopNow() } else this.lastEsc = now }
   /** On a locked or sleeping PC nobody is there: it does not listen, and it types nothing into the lock screen. */
   locked(on: boolean) { this.set({ seen: !on }); if (on) { this.listen(false, false); this.w.voice(''); if (working(this.b)) this.stopNow() } }
+  /** `asked`: you pressed the button, so you are told how it went. */
+  async lookForUpdate(asked: boolean) {
+    if (this.b.update.state === 'checking') return
+    if (asked) this.set({ update: { state: 'checking', version: '', text: '' } })
+    const u = await this.w.newest()
+    if (asked || u.state !== 'error') this.set({ update: u })
+  }
   /** How the ears are doing. */
-  speech(s: Board['speech']) { this.set({ speech: s }) }
+  speech(s: Partial<Board['speech']>) { this.set({ speech: { ...this.b.speech, ...s } }) }
 
   private second() {
     const { b } = this, now = uptime()

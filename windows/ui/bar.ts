@@ -7,6 +7,7 @@ import { cross, icon, main, ring, sign, wear, wide } from './look.ts'
 import { Life, species } from './pet.ts'
 import { Diver, party, Perch } from './petviews.ts'
 import { calm, Logo, Spirit } from './spirit.ts'
+import * as mic from './mic.ts'
 import { speak } from './voice.ts'
 
 // The floating part: OpenDive itself, and under it a small bar of glass that says in one line what is going on. That is all there is until there is
@@ -279,7 +280,7 @@ addEventListener('keydown', e => {
 bridge.on(m => {
   if ('board' in m) { b = { ...b, ...m.board, over: b.over }; return render() }
   if ('place' in m) { const [x, y, w, high] = m.place.work; drawsHere = m.place.ink; work = { x, y, w, h: high }; if (!held) { const s = m.place.spot; at = inside(s ? { x: x + s[0] * w, y: y + s[1] * high } : { x: x + w / 2, y: y + 8 }) } return render() }
-  if ('ears' in m) return
+  if ('ears' in m) { if (ONLY_INK) return; if (m.ears === 'start') void mic.start(); else mic.stop(); return }
   if ('pointer' in m) return held ? undefined : moved(m.pointer && { x: m.pointer[0], y: m.pointer[1] })
   const { play, x = 0, y = 0 } = m
   if (play === 'level') { logo.voice = perch.voice = m.level ?? 0; return }
@@ -310,7 +311,7 @@ function portrait() {
   const key = `${b.me.theme} ${devicePixelRatio}`
   if (key === trayed || ONLY_INK) return
   trayed = key
-  const size = Math.round(32 * Math.max(1, devicePixelRatio)), wearing = WEARS[b.me.theme] ?? WEARS.ocean
+  const size = Math.round(32 * Math.max(1, devicePixelRatio)), wearing = WEARS[b.me.theme] ?? WEARS.cream
   void parts(wearing, size, 1.28).then(d => {
     const shot = (p: Pose) => { const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d')!; g.translate(-size * 0.17, -size * 0.02); paint(g, size * 1.34, p, d, 0); return c.toDataURL('image/png') }
     act('tray', { idle: shot(pose()), busy: shot(pose({ mask: 1 })) })

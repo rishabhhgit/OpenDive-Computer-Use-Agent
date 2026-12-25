@@ -17,6 +17,7 @@
     "stop": "node scripts/app.ts stop",
     "remove": "node scripts/app.ts remove",
     "release": "node scripts/release.ts",
+    "windows": "node scripts/windows.ts",
     "pictures": "node scripts/pictures.ts",
     "figure": "swiftc -swift-version 5 -parse-as-library -O scripts/figure.swift -o /tmp/opendive-figure && /tmp/opendive-figure art && rm /tmp/opendive-figure",
     "typecheck": "tsc --noEmit",

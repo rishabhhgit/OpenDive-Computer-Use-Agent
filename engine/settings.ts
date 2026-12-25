@@ -16,6 +16,8 @@ export interface Settings {
   speed: 'deliberate' | 'balanced' | 'fast'
   instructions: string
   shortcut: string
+  /** A second listener reads what you say as well, on a Mac. */
+  ears: boolean
   /** Makes the mark that shows the model which words are really from the user. */
   secret: string
   /** Apps that can run commands and that you have allowed for good, with limited access. */
@@ -23,7 +25,7 @@ export interface Settings {
 }
 const file = join(DATA, 'settings.json')
 const read = (): Partial<Settings> => { try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return {} } }
-export const settings: Settings = { access: 'none', agent: 'claude', model: 'fast', speed: 'balanced', instructions: '', shortcut: 'ctrl+space', secret: randomBytes(16).toString('hex'), apps: [], ...read() }
+export const settings: Settings = { access: 'none', agent: 'claude', model: 'fast', speed: 'balanced', instructions: '', shortcut: 'ctrl+space', ears: true, secret: randomBytes(16).toString('hex'), apps: [], ...read() }
 if (!isAgent(settings.agent)) settings.agent = 'claude'
 if (!Array.isArray(settings.apps)) settings.apps = []
 // Earlier versions kept a task here while the app was restarted.

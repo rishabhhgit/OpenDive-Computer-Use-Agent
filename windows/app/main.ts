@@ -7,6 +7,7 @@ import { phase, working } from '../ui/board.ts'
 import type { FromApp } from '../ui/bridge.ts'
 import { Ears } from './ears.ts'
 import { Link } from './link.ts'
+import { DOWNLOAD, look } from './newer.ts'
 import { Panel, prefs, type Prefs, type World } from './panel.ts'
 
 // OpenDive for Windows: a logo at the top of the screen that does on your PC what you say or type. This part has the windows, the tray and the shortcut.
@@ -27,7 +28,7 @@ let kept: Prefs = prefs((() => { try { return JSON.parse(readFileSync(file, 'utf
 function save(p: Prefs) { kept = p; const text = JSON.stringify(p); try { writeFileSync(`${file}.new`, text); renameSync(`${file}.new`, file) } catch { try { writeFileSync(file, text) } catch { /* The disk is full. It goes on without. */ } } }
 
 // ---------- windows ----------
-let bar: BrowserWindow, desk: BrowserWindow, ink: BrowserWindow | null = null, panel: Panel, tray: Tray | null = null, ending = false
+let bar: BrowserWindow, desk: BrowserWindow, ink: BrowserWindow | null = null, panel: Panel, ears: Ears, tray: Tray | null = null, ending = false
 const hands = new Link(), engine = new Link()
 const page = { preload: join(import.meta.dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, devTools: !app.isPackaged }
 /** Nothing in a page can lead anywhere else. */
@@ -71,8 +72,15 @@ function pointer() {
   const p = screen.getCursorScreenPoint(), b = bar.getBounds(), inside = p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height
   bar.webContents.send('tell', { pointer: inside ? [p.x - b.x, p.y - b.y] : null } satisfies FromApp)
 }
-// While it takes clicks it looks again by itself, so that it can never keep one that is not for it. Without the hands it has to look all the time.
-setInterval(() => { if (bar && !bar.isDestroyed() && (solid || !hands.running)) pointer() }, 100)
+// While it takes clicks it looks again by itself, so that it can never keep one that is not for it. A pen or another program can also move the pointer without a mouse.
+let last = '', beat = 0
+setInterval(() => {
+  if (!bar || bar.isDestroyed() || !bar.isVisible() || (!solid && hands.running && ++beat % 3)) return
+  const p = screen.getCursorScreenPoint(), now = `${p.x},${p.y}`
+  if (solid || now !== last) { last = now; pointer() }
+}, 100)
+/** Gives the keyboard back to the window you were working in. Windows would choose any other one of this app. */
+const raise = (window: number) => { if (window) hands.call('raise', { window }).catch(() => {}) }
 
 // ---------- starting ----------
 if (!app.requestSingleInstanceLock()) app.quit()
@@ -93,13 +101,13 @@ async function start() {
   session.defaultSession.setPermissionCheckHandler((c, what) => what === 'media' && ours(c))
   Menu.setApplicationMenu(null)
 
-  const ears = new Ears(m => tell(m), h => panel.heard(h), t => panel.urgent(t), t => panel.hits('open', t), s => panel.speech(s))
+  ears = new Ears(DATA, kept.twice, tell, h => panel.heard(h), s => panel.speech(s))
   const world: World = {
     engine: m => engine.send(m), begin: startEngine, hands: { call: (op, a, ms) => hands.call(op, a, ms), send: m => hands.send(m) }, pages: tell,
     bar: {
       show(on) { if (on) { if (!bar.isVisible()) bar.showInactive(); bar.moveTop() } else if (!panel.b.shapes.length) bar.hide() },
       keys(on) {
-        if (!on) { bar.setFocusable(false); bar.setSkipTaskbar(true); if (front) hands.call('raise', { window: front }).catch(() => {}); else bar.blur(); return }
+        if (!on) { bar.setFocusable(false); bar.setSkipTaskbar(true); if (front) raise(front); else bar.blur(); return }
         // The window you are working in gets the keyboard back afterwards.
         hands.call('front', {}, 400).then(r => { front = r.window || front }).catch(() => {}).finally(() => { bar.setFocusable(true); bar.setSkipTaskbar(true); bar.focus(); bar.webContents.focus(); tell({ play: 'focus' }) })
       },
@@ -110,15 +118,19 @@ async function start() {
     },
     desk: {
       visible: () => desk.isVisible() && !desk.isMinimized(), using: () => desk.isFocused(),
-      show() { const fresh = !desk.isVisible(); if (desk.isMinimized()) desk.restore(); desk.show(); desk.focus(); return fresh },
-      away: () => desk.hide(), small: () => desk.minimize(), close() { if (!desk.isVisible()) return; desk.hide(); panel.windowClosed() },
+      show() {
+        const fresh = !desk.isVisible()
+        hands.call('front', {}, 400).then(r => { before = r.window || before }).catch(() => {}).finally(() => { if (desk.isMinimized()) desk.restore(); desk.show(); desk.focus() })
+        return fresh
+      },
+      away: leave, small: () => desk.minimize(), close() { if (!desk.isVisible()) return; leave(); panel.windowClosed() },
       carry(way) { if (way === 'start') { const [x, y] = desk.getPosition(); from = [x, y]; size = desk.getSize() as [number, number]; return } if (Array.isArray(way)) desk.setBounds({ x: Math.round(from[0] + way[0]), y: Math.round(from[1] + way[1]), width: size[0], height: size[1] }) },
     },
     ears, voice: t => tell({ play: 'speak', text: t }),
     page(x, y) { const k = scale(); return { x: x / k, y: y / k } },
     mic: () => (WIN || process.platform === 'darwin') && !test('OPENDIVE_TEST') ? systemPreferences.getMediaAccessStatus('microphone') === 'granted' : true,
-    open(what, url = '') { if (what === 'mic') void shell.openExternal('ms-settings:privacy-microphone'); else if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url) },
-    copy: t => clipboard.writeText(t), shortcut: listenFor, tray: on => { busy = on; dress() }, menu: which => menu(which).popup(), save, quit: () => app.quit(),
+    open(what, url = '') { if (what === 'mic') void shell.openExternal('ms-settings:privacy-microphone'); else if (what === 'update') void shell.openExternal(DOWNLOAD); else if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url) },
+    newest: () => look(VERSION), copy: t => clipboard.writeText(t), shortcut: listenFor, tray: on => { busy = on; dress() }, menu: which => menu(which).popup(), save, quit: () => app.quit(),
   }
   panel = new Panel(world, kept, VERSION)
 
@@ -134,24 +146,27 @@ async function start() {
     panel.pressed(what, value)
   })
   for (const [name, on] of [['focus', true], ['blur', false]] as const) bar.on(name as 'focus', () => panel.keys(on))
-  startHands(); panel.start()
+  startHands(); panel.start(); ears.begin()
+  if (!test('OPENDIVE_TEST')) { setTimeout(() => void panel.lookForUpdate(false), 20_000); setInterval(() => void panel.lookForUpdate(false), 6 * 3_600_000) }
 
   screen.on('display-metrics-changed', moved); screen.on('display-added', moved); screen.on('display-removed', moved)
   powerMonitor.on('lock-screen', () => panel.locked(true)); powerMonitor.on('unlock-screen', () => panel.locked(false)); powerMonitor.on('suspend', () => panel.locked(true)); powerMonitor.on('resume', () => panel.locked(false))
 }
 /** With another screen, positions from the last picture are wrong, so the agent has to look again. */
 function moved() { hands.send({ op: 'changed' }); place() }
-let from: [number, number] = [0, 0], size: [number, number] = [680, 620]
+let from: [number, number] = [0, 0], size: [number, number] = [680, 620], before = 0
+/** The window goes, and the one you came from is in front again. */
+function leave() { const used = desk.isFocused(); desk.hide(); if (used) raise(before) }
 /** The window with the pages. In the middle, and low enough that the logo at the top of the screen does not cover it. */
 function window() {
   const k = screen.getPrimaryDisplay().workArea, top = k.y + 8 + 99 + 16, high = Math.min(620, k.y + k.height - top - 12), s = kept.window
   const seen = s && screen.getAllDisplays().some(d => s[0] + s[2] > d.workArea.x + 60 && s[0] < d.workArea.x + d.workArea.width - 60 && s[1] >= d.workArea.y - 8 && s[1] < d.workArea.y + d.workArea.height - 60)
-  const w = new BrowserWindow({ ...(seen ? { x: s[0], y: s[1], width: s[2], height: s[3] } : { x: Math.round(k.x + k.width / 2 - 340), y: top, width: 680, height: high }), minWidth: 580, minHeight: 400, show: false, frame: false, maximizable: false, fullscreenable: false, backgroundColor: '#F4F9FF', title: 'OpenDive', icon: join(UI, 'art/icon.png'), webPreferences: page })
+  const w = new BrowserWindow({ ...(seen ? { x: s[0], y: s[1], width: s[2], height: s[3] } : { x: Math.round(k.x + k.width / 2 - 340), y: top, width: 680, height: high }), minWidth: 580, minHeight: 400, show: false, frame: false, maximizable: false, fullscreenable: false, backgroundColor: kept.me.glass === 'dark' ? '#23150D' : '#FFFAF4', title: 'OpenDive', icon: join(UI, 'art/icon.png'), webPreferences: page })
   closed(w); void w.loadURL('app://opendive/desk.html')
   const note = () => panel.windowSeen(w.isVisible() && !w.isMinimized(), w.isFocused())
   for (const e of ['focus', 'blur', 'show', 'hide', 'minimize', 'restore']) w.on(e as 'focus', note)
   // Closing it only puts it away.
-  w.on('close', e => { if (ending) return; e.preventDefault(); w.hide(); panel.windowClosed() })
+  w.on('close', e => { if (ending) return; e.preventDefault(); leave(); panel.windowClosed() })
   const keep = () => { if (w.isVisible() && !w.isMinimized()) { const b = w.getBounds(); kept.window = [b.x, b.y, b.width, b.height]; panel.remember(kept.window) } }
   w.on('moved', keep); w.on('resized', keep); w.on('hide', keep)
   return w
@@ -208,7 +223,6 @@ function menu(which: string): Menu {
     : can ? [go(b.mic ? 'Stop Listening' : 'Talk', 'mic', b.mic ? 'off' : 'on'), go('Type', 'typing'), ...(working(b) ? [go('Stop the Task', 'stop')] : [])] : []
   if (list.length) list.push(gap)
   list.push(go('Open the Window', 'page'), go('Settings…', 'page', 'settings'), go('Pet and Look…', 'page', 'look'))
-  if (b.update.state === 'ready' && !working(b)) list.push(go('Restart to Update', 'update', 'restart'))
   if (which === 'bar') {
     if (b.moved) list.push(go('Back to the Top', 'home'))
     if (others.length) list.push({ label: 'To the Other Screen', click: () => { kept.screen = others[0].id; kept.spot = null; panel.remember(kept.window, others[0].id); place(); tell({ play: 'rise' }) } })
@@ -218,4 +232,4 @@ function menu(which: string): Menu {
   return Menu.buildFromTemplate(list)
 }
 app.on('before-quit', () => { ending = true })
-app.on('will-quit', () => { globalShortcut.unregisterAll(); panel?.close(); engine.stop(); hands.stop(); tray?.destroy() })
+app.on('will-quit', () => { globalShortcut.unregisterAll(); panel?.close(); ears?.close(); engine.stop(); hands.stop(); tray?.destroy() })

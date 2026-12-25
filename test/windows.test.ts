@@ -1,13 +1,20 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
+import { fetchFile, have } from '../engine/ears/fetch.ts'
+import { recites, type Ear } from '../engine/ears/open.ts'
+import { isOpen, isStop } from '../engine/speech.ts'
 import { readLines } from '../engine/util.ts'
+import { Listener, type Said } from '../windows/app/listen.ts'
+import { look } from '../windows/app/newer.ts'
 import { Panel, personal, prefs, type Prefs, type World } from '../windows/app/panel.ts'
 import { card, phase, type Board } from '../windows/ui/board.ts'
-import { language, plain } from '../windows/ui/words.ts'
+import { echoes, language, plain } from '../windows/ui/words.ts'
 import { Mac, sleep, until } from './helper.ts'
 
 // The Windows version, as far as it can be tested on any computer: the engine as it is on Windows, and what the app does with the real engine behind it.
@@ -17,7 +24,7 @@ const WIN = { OPENDIVE_PLATFORM: 'win32' }
 /** Runs a little program with the engine's Windows side. */
 function run(code: string, env: Record<string, string> = {}): any {
   const dir = mkdtempSync(join(tmpdir(), 'opendive-win-'))
-  try { return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code.replaceAll('@/', `${join(import.meta.dirname, '../engine')}/`)], { env: { ...process.env, ...WIN, OPENDIVE_DATA: dir, ...env }, encoding: 'utf8' })) } finally { rmSync(dir, { recursive: true, force: true }) }
+  try { return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code.replaceAll('@/', new URL('../engine/', import.meta.url).href)], { env: { ...process.env, ...WIN, OPENDIVE_DATA: dir, ...env }, encoding: 'utf8' })) } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
 test('shortcuts, protected apps and dangerous keys are those of Windows', () => {
@@ -52,7 +59,9 @@ test('what the user and the AI read is about Windows, and nothing of it about a 
   for (const p of Object.values(r.programs) as any[]) assert.match(p.installer[2], /^https:\/\/[^ ]+\/install\.ps1$/)
 })
 
-test('programs that npm installed on Windows are found behind their batch files', () => {
+test('programs that npm installed on Windows are found behind their batch files', t => {
+  // A program for this test can only be a script, and Windows does not start those by themselves.
+  if (process.platform === 'win32') return t.skip('Only where scripts can be programs')
   const dir = mkdtempSync(join(tmpdir(), 'opendive-npm-')), npm = join(dir, 'npm'), exe = (f: string, text = '#!/bin/sh\necho "$0 $@"\n') => { mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, text); chmodSync(f, 0o755) }
   try {
     exe(join(npm, 'node_modules/@openai/codex/bin/codex.js'), 'console.log("codex", ...process.argv.slice(2))'); exe(join(npm, 'node_modules/tool/bin/tool.exe')); exe(join(dir, 'node/node.exe'), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`)
@@ -78,14 +87,14 @@ test('with the Windows engine a task runs, and its keys and questions are right'
 })
 
 // ---------- the app ----------
-interface Tab { screen: any; done: any[]; hands: string[]; said: string[]; pages: any[]; spoken: string[]; b: Board; saved: Prefs | null; close(): Promise<void>; panel: Panel; at: { ago: number; used: boolean }; keys: boolean; window: { on: boolean; using: boolean }; mic: boolean; ears: string[] }
+interface Tab { screen: any; done: any[]; hands: string[]; pages: any[]; spoken: string[]; b: Board; saved: Prefs | null; close(): Promise<void>; panel: Panel; at: { ago: number; used: boolean }; keys: boolean; window: { on: boolean; using: boolean }; mic: boolean; ears: string[] }
 /** The app with the real engine and a made-up AI. Everything around it is played by the test, and notes what it is told. */
 async function open(o: { access?: string; prefs?: object; env?: Record<string, string> } = {}): Promise<Tab> {
   const dir = mkdtempSync(join(tmpdir(), 'opendive-app-'))
   mkdirSync(join(dir, 'home'))
   if (o.access !== 'none') writeFileSync(join(dir, 'settings.json'), JSON.stringify({ access: o.access ?? 'full' }))
   let child: ReturnType<typeof spawn> | null = null
-  const t: Tab = { screen: { app: 'Notepad', bundle: 'notepad', title: 'Note', controls: [] }, done: [], hands: [], said: [], pages: [], spoken: [], saved: null, at: { ago: 5, used: false }, keys: false, window: { on: false, using: false }, mic: true, ears: [], get b() { return t.panel.b }, panel: null as unknown as Panel, async close() { t.panel.close(); child?.stdin!.end(); await until(() => child!.exitCode !== null || child!.signalCode, 'the engine to end'); rmSync(dir, { recursive: true, force: true }) } }
+  const t: Tab = { screen: { app: 'Notepad', bundle: 'notepad', title: 'Note', controls: [] }, done: [], hands: [], pages: [], spoken: [], saved: null, at: { ago: 5, used: false }, keys: false, window: { on: false, using: false }, mic: true, ears: [], get b() { return t.panel.b }, panel: null as unknown as Panel, async close() { t.panel.close(); child?.stdin!.end(); await until(() => child!.exitCode !== null || child!.signalCode, 'the engine to end'); rmSync(dir, { recursive: true, force: true }) } }
   const w: World = {
     engine: m => { child?.stdin!.write(`${JSON.stringify(m)}\n`) },
     begin() {
@@ -96,7 +105,6 @@ async function open(o: { access?: string; prefs?: object; env?: Record<string, s
       send: m => { t.hands.push(m.op) },
       async call(op, a = {}) {
         if (op === 'free') return t.at
-        if (op === 'names') return { names: ['Notepad', 'Paint'] }
         if (op === 'look') return { image: 'anBn', width: 1280, height: 720, screenWidth: 1920, screenHeight: 1080, front: { app: t.screen.app, bundle: t.screen.bundle, title: t.screen.title }, controls: t.screen.controls }
         if (op === 'target') return { ...t.screen, label: t.screen.label ?? '', kind: 'button' }
         if (op === 'settle') return {}
@@ -106,8 +114,8 @@ async function open(o: { access?: string; prefs?: object; env?: Record<string, s
     pages: m => { t.pages.push(m) },
     bar: { show() {}, keys: on => { t.keys = on; t.panel.keys(on) }, focused: () => t.keys, through: on => { t.hands.push(on ? 'through' : 'solid') }, hidden: on => { t.hands.push(on ? 'hidden' : 'seen') }, home() {}, spot() {} },
     desk: { visible: () => t.window.on, using: () => t.window.on && t.window.using, show() { const f = !t.window.on; t.window = { on: true, using: true }; return f }, away() { t.window = { on: false, using: false } }, close() { if (t.window.on) { t.window = { on: false, using: false }; t.panel.windowClosed() } }, small() {}, carry() {} },
-    ears: { start: () => { t.ears.push('start') }, stop: () => { t.ears.push('stop') }, forget: () => { t.ears.push('forget') }, unsent: () => '', talking: () => false, expect: l => { t.said = l }, load() {} },
-    voice: s => { t.spoken.push(s) }, page: (x, y) => ({ x: x / 1.5, y: y / 1.5 }), mic: () => t.mic, open() {}, copy() {}, shortcut: () => true, tray() {}, menu() {}, save: p => { t.saved = p }, quit() {},
+    ears: { start: () => { t.ears.push('start') }, stop: () => { t.ears.push('stop') }, forget: () => { t.ears.push('forget') }, unsent: () => '', talking: () => false, listenFor: w => { t.ears.push(...Object.keys(w)) }, review: on => { t.ears.push(on ? 'review' : 'no review') }, load() {}, names() {}, twice() {} },
+    voice: s => { t.spoken.push(s) }, page: (x, y) => ({ x: x / 1.5, y: y / 1.5 }), mic: () => t.mic, open: what => { t.hands.push(`open ${what}`) }, newest: async () => ({ state: 'ready', version: '9.9.9', text: '' }), copy() {}, shortcut: () => true, tray() {}, menu() {}, save: p => { t.saved = p }, quit() {},
   }
   t.panel = new Panel(w, prefs(o.prefs)); t.panel.start()
   await until(() => t.b.connected && t.b.accounts.every(a => a.state !== 'checking'), 'the engine')
@@ -130,8 +138,9 @@ test('spoken: your words are never kept or shown, and the answer is read to you'
   // The made-up AI repeats the task in its answer, which a real one is told not to do.
   assert.doesNotMatch(JSON.stringify(t.pages.map(p => (p.board ? { ...p.board, reply: '' } : p)).map(p => ({ ...p, log: p.log?.map((e: any) => ({ ...e, reply: '' })) }))), /zebra/)
   assert.equal(t.spoken.at(-1), t.b.reply); assert.ok(t.b.log.at(-1)!.spoken && !t.b.log.at(-1)!.asked)
-  t.panel.speaking(true); t.panel.heard({ final: 'some words it hears from itself' }); await sleep(60); assert.equal(t.b.status, 'idle')
-  t.panel.heard({ final: 'bas' }); assert.equal(t.spoken.at(-1), ''); t.panel.speaking(false); t.panel.pressed('mic', 'off'); t.panel.pressed('dismiss')
+  // It hears itself, and that is not an instruction. What you say meanwhile is one.
+  t.panel.speaking(true); t.panel.heard({ final: t.b.reply }); t.panel.heard({ final: 'haan ok' }); await sleep(60); assert.equal(t.b.status, 'idle')
+  t.panel.heard({ final: 'bas' }); assert.equal(t.spoken.at(-1), ''); t.panel.speaking(true); t.panel.heard({ final: 'open the calendar for tomorrow' }); assert.ok(t.b.heard); await until(() => /calendar/.test(t.b.reply), 'the next answer'); await idle(t); t.panel.speaking(false); t.panel.pressed('mic', 'off'); t.panel.pressed('dismiss')
 })
 test('"ruko" stops the hands at once, and Esc twice as well', async () => {
   t.panel.pressed('typed', 'HANG'); await until(() => t.b.status === 'running' && t.b.doing, 'the task'); assert.ok(t.hands.includes('hidden'))
@@ -170,18 +179,70 @@ test('at the first start it asks everything once, on one page', async () => {
     f.panel.pressed('start'); assert.ok(!f.window.on && f.b.up); f.panel.pressed('me', { pet: 'dragon', coat: 9, who: 'Asha' }); assert.deepEqual([f.b.me.pet, f.b.me.coat, f.b.me.who, f.saved!.me.who], ['', 3, 'Asha', 'Asha'])
   } finally { await f.close() }
 })
+test('it tells when a newer version is out, and only your browser gets it', async () => {
+  t.panel.pressed('update', 'check'); assert.equal(t.b.update.state, 'checking'); await until(() => t.b.update.state === 'ready', 'the answer'); t.hands.length = 0; t.panel.pressed('update', 'get'); assert.deepEqual(t.hands, ['open update'])
+  const says = (o: unknown, status = 200) => look('1.2.0', (async () => new Response(JSON.stringify(o), { status })) as typeof fetch), exe = [{ name: 'OpenDive-Setup.exe' }]
+  assert.deepEqual([(await says({ tag_name: 'v1.10.0', assets: exe })).version, (await says({ tag_name: 'v1.2.0', assets: exe })).state, (await says({ tag_name: 'v1.3.0', assets: [] })).state, (await says({ tag_name: 'evil', assets: exe })).state, (await says({}, 404)).state, (await says({}, 500)).state], ['1.10.0', 'current', 'current', 'current', 'current', 'error'])
+})
 test('damaged settings do no harm', () => {
-  assert.deepEqual(personal({ theme: 4, pet: { a: 1 }, coat: 'x', swims: 'no', extra: 'gun', who: 'x'.repeat(99) }), { who: 'x'.repeat(24), name: '', theme: 'ocean', glass: 'white', pet: '', coat: 0, extra: 'none', swims: true })
+  assert.deepEqual(personal({ theme: 4, pet: { a: 1 }, coat: 'x', swims: 'no', extra: 'gun', who: 'x'.repeat(99) }), { who: 'x'.repeat(24), name: '', theme: 'cream', glass: 'white', pet: '', coat: 0, extra: 'none', swims: true })
   assert.deepEqual(prefs(null).me.pet, 'otter'); assert.equal(prefs({ spot: [1, 'a'] }).spot, null); assert.equal(prefs({ window: [1, 2, 3] }).window, null)
 })
 test('answers are read in their own language, without signs and addresses', () => {
   assert.equal(language('Aapki meeting Friday ko hai, 11 baje'), 'en-IN'); assert.equal(language('आपकी मीटिंग शुक्रवार को है।'), 'hi-IN'); assert.equal(language('Your meeting is on Friday.'), 'en')
+  assert.ok(echoes('train leaves at 7', 'The next train to Pune leaves at 7:10.')); assert.ok(!echoes('ab Safari band karo', 'The next train to Pune leaves at 7:10.'))
   assert.equal(plain('## Trains\n- **Deccan Queen**, 7:10\n- [Vande Bharat](https://x.example/a)\n\n```\ncode\n```\nMore at https://www.irctc.co.in/nget/search?x=1'), 'Trains. Deccan Queen, 7:10. Vande Bharat. More at irctc.co.in')
 })
 test('the Windows app wears the same colours as the one on the Mac', () => {
   const swift = readFileSync(join(import.meta.dirname, '../native/Figure.swift'), 'utf8'), ts = readFileSync(join(import.meta.dirname, '../windows/ui/figure.ts'), 'utf8')
-  for (const name of ['ocean', 'lagoon', 'violet', 'rose', 'coral', 'graphite']) {
+  for (const name of ['cream', 'snow', 'lagoon', 'violet', 'rose', 'coral', 'graphite']) {
     const all = (s: string) => [...s.matchAll(/0x([0-9A-F]{6})/g)].map(m => m[1])
     assert.deepEqual(all(new RegExp(`${name}: \\{(.*)\\}`).exec(ts)![1]), all(new RegExp(`static let ${name} = Wear\\((.*)\\)`).exec(swift)![1]), name)
   }
+})
+
+// ---------- listening ----------
+const rate = 16_000, noise = (seconds: number, loud = 0.0003) => Float32Array.from({ length: Math.round(rate * seconds) }, () => (Math.random() - 0.5) * 2 * loud)
+/** Something with the ups and downs of a voice. */
+const voice = (seconds: number) => Float32Array.from({ length: Math.round(rate * seconds) }, (_, i) => Math.sin(i * 0.07) * (0.10 + 0.09 * Math.sin(i / rate * 23)) * (0.6 + 0.4 * Math.random()))
+/** Plays sound into it ten times faster than a microphone, and gives the readers time in between. */
+async function play(l: Listener, ...parts: Float32Array[]) { for (const p of parts) for (let i = 0; i < p.length; i += 640) { l.add(p.slice(i, i + 640)); await sleep(i % 6400 ? 0 : 4) } await sleep(30) }
+/** A reader that knows beforehand what is said in each stretch. */
+const reader = (texts: string[], live = true, wait = 1): Ear & { heard: number[] } => {
+  let n = 0
+  const e: Ear & { heard: number[] } = { heard: [], async read(s) { e.heard.push(s.length / rate); const t = texts[n++] ?? ''; await sleep(wait); return t } }
+  if (live) e.live = async () => { let long = 0; return { async feed(s) { long += s.length; return long > rate * 0.4 ? (texts[n] ?? '').split(' ').slice(0, Math.ceil(long / rate * 3)).join(' ') : '' }, async end() { return '' } } }
+  return e
+}
+function listen(first: Ear, second: Ear | null = null) { const got: Said[] = [], l = new Listener(s => { if (!('level' in s)) got.push(s) }, first, second); l.urgent = isStop; l.unfinished = isOpen; return { l, got, finals: () => got.filter(s => 'final' in s) as { final: string; other?: string }[] } }
+
+test('it hears where an instruction ends, waits in the middle of a sentence, and loses no beginning', async () => {
+  const ear = reader(['Open the calendar.', 'Write to.', 'Asha that I am late.', 'Thanks.']), { l, got, finals } = listen(ear)
+  await play(l, noise(1), voice(1.5), noise(1.2)); assert.deepEqual(finals(), [{ final: 'Open the calendar.' }]); assert.ok(ear.heard[0] > 1.7, 'the moment before belongs to it'); assert.deepEqual(got.filter(s => 'hearing' in s), [{ hearing: true }, { hearing: false }])
+  await play(l, voice(0.9), noise(1.1)); assert.equal(finals().length, 1, 'it goes on after "to"'); await play(l, voice(1.4), noise(1.2)); assert.equal(finals()[1].final, 'Write to Asha that I am late.')
+  await play(l, noise(6, 0.004)); assert.equal(finals().length, 2, 'a fan is not a voice')
+})
+test('"stop" counts at once, and after Stop the rest of the sentence is forgotten', async () => {
+  const { l, finals } = listen(reader(['Ruko.', 'and one more thing', 'Open the mail.']))
+  await play(l, noise(0.5), voice(0.5), noise(0.4)); assert.deepEqual(finals(), [{ final: 'Ruko.' }], 'without the longer pause')
+  await play(l, noise(0.6), voice(0.7)); l.forget(); assert.equal(l.unsent, ''); await play(l, voice(0.6), noise(1.5)); assert.equal(finals().length, 1); await play(l, voice(1.2), noise(1.2)); assert.equal(finals()[1].final, 'and one more thing')
+})
+test('of two listeners the careful one counts, and nobody waits for it when it is slow', async () => {
+  const a = listen(reader(['Open the male from Asha.']), reader(['Open the mail from Asha.'], false)); await play(a.l, noise(0.5), voice(1.5), noise(1.2)); assert.deepEqual(a.finals(), [{ final: 'Open the mail from Asha.', other: 'Open the male from Asha.' }])
+  const b = listen(reader(['Same words.']), reader(['Same words.'], false)); await play(b.l, noise(0.5), voice(1.5), noise(1.2)); assert.deepEqual(b.finals(), [{ final: 'Same words.' }])
+  const c = listen(reader(['Open the mail.']), reader(['Too late.'], false, 60_000)); await play(c.l, noise(0.5), voice(1), noise(1.5)); await until(() => c.finals().length, 'the quick one', 4000); assert.deepEqual(c.finals(), [{ final: 'Open the mail.' }])
+  let again = 0
+  const d = listen({ async read() { again++; return 'read again' }, async live() { return { async feed() { return 'open' }, async end() { return 'Open the mail.' } } } }); await play(d.l, noise(0.5), voice(1), noise(1.2)); assert.deepEqual([d.finals(), again], [[{ final: 'Open the mail.' }], 0])
+  assert.ok(recites('Send Delete Archive', ['Send', 'Delete', 'Archive', 'Reply'])); assert.ok(!recites('Archive the mail and send a reply', ['Send', 'Delete', 'Archive', 'Reply']))
+})
+test('the speech model arrives whole or not at all, and an interrupted download goes on', async () => {
+  const data = Buffer.from(Array.from({ length: 300_000 }, (_, i) => i * 7 % 251)), dir = mkdtempSync(join(tmpdir(), 'opendive-model-')), asked: (string | undefined)[] = []
+  let cut = true
+  const s = createServer((q, r) => { asked.push(q.headers.range); const from = Number(/bytes=(\d+)-/.exec(q.headers.range ?? '')?.[1] ?? 0); r.writeHead(from ? 206 : 200, { 'content-length': data.length - from }); if (cut) { r.write(data.subarray(from, from + 100_000)); setTimeout(() => r.destroy(), 30) } else r.end(data.subarray(from)) })
+  await new Promise<void>(ok => s.listen(0, '127.0.0.1', ok))
+  const m = { file: 'm.gguf', size: data.length, sha256: createHash('sha256').update(data).digest('hex'), url: `http://127.0.0.1:${(s.address() as { port: number }).port}/` }, parts: number[] = []
+  try {
+    await assert.rejects(fetchFile(dir, m, () => {}), /interrupted/); assert.ok(!have(dir, m)); cut = false; await fetchFile(dir, m, p => parts.push(p)); assert.ok(have(dir, m)); assert.deepEqual(asked, [undefined, 'bytes=100000-']); assert.deepEqual(readFileSync(join(dir, 'm.gguf')), data); assert.equal(parts.at(-1), 1)
+    await assert.rejects(fetchFile(dir, { ...m, file: 'n.gguf', sha256: '0'.repeat(64) }, () => {}), /thrown away/); assert.ok(!existsSync(join(dir, 'n.gguf')) && !existsSync(join(dir, 'n.gguf.part')))
+  } finally { s.close(); rmSync(dir, { recursive: true, force: true }) }
 })

@@ -485,7 +485,7 @@ struct Portrait {
       c.fill(lower, with: .color(mix(k.inner, 0x000000, 0.25))); c.fill(points([(x - 7, y + 1.5), (x, y - 4), (x + 7, y + 1.5), (x, y + 5.5)], round: 1.6), with: fur(k.inner, x, y, 12, 9))
       return
     }
-    let my = id == "axolotl" ? y - 1 : y + 3.4, night = id == "cat" && me.coat == 2
+    let my = id == "axolotl" ? y - 1 : y + 3.4, night = id == "cat" && me.coat == 3
     if open > 0.08 {
       let m = Path { $0.move(to: CGPoint(x: x - 5.4, y: my)); $0.addQuadCurve(to: CGPoint(x: x + 5.4, y: my), control: CGPoint(x: x, y: my + 1.6)); $0.addCurve(to: CGPoint(x: x - 5.4, y: my), control1: CGPoint(x: x + 5, y: my + 15 * open), control2: CGPoint(x: x - 5, y: my + 15 * open)) }
       c.fill(m, with: .color(Color(0x7A2233))); var t = c; t.clip(to: m); t.fill(oval(x, my + 11.5 * open + 1, 7.5, 7), with: .color(Color(0xFF8FA3)))
@@ -502,7 +502,7 @@ struct Portrait {
     }
   }
   /// Closed eyes have to be seen on dark fur too.
-  private func eyeLine(_ ink: Color) -> Color { species.id == "panda" ? .white : coat.iris != nil && me.coat == 2 ? Color(coat.iris!) : ink }
+  private func eyeLine(_ ink: Color) -> Color { species.id == "panda" ? .white : coat.iris != nil && me.coat == 3 ? Color(coat.iris!) : ink }
 
   // MARK: What it wears
 

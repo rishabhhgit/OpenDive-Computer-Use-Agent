@@ -19,6 +19,8 @@ struct Account: Identifiable, Hashable {
   var busy: Bool { ["checking", "signing", "installing", "leaving"].contains(state) }
 }
 struct Review: Equatable { let text: String, until: Date, seconds: Double }
+/// The second listener: none (not on this Mac), off, missing (it comes when you talk), loading, ready or error.
+struct Ears: Equatable { var state = "none", part = 0.0, text = "" }
 /// How it is going with a newer version of the app. The engine looks for it, downloads it and builds it, see engine/update.ts.
 struct Update: Equatable {
   /// off (this copy gets no updates), idle, checking, current, getting, ready, restarting or error
@@ -66,6 +68,9 @@ struct Update: Equatable {
   @Published var heard = false
   /// It reads its answer to you.
   @Published var speaking = false
+  /// It reads answers to you when you asked aloud.
+  @Published var aloud = true
+  @Published var ears = Ears()
   @Published var draft = ""
   /// The bar is open for you to write in.
   @Published var writing = false

@@ -28,7 +28,7 @@ export interface Personal {
   /** It comes out and swims next to the agent's pointer. Otherwise it stays next to the logo. */
   swims: boolean
 }
-export const PERSONAL: Personal = { who: '', theme: 'ocean', glass: 'white', pet: 'otter', coat: 0, extra: 'none', name: '', swims: true }
+export const PERSONAL: Personal = { who: '', theme: 'cream', glass: 'white', pet: 'otter', coat: 0, extra: 'none', name: '', swims: true }
 
 export type Page = 'setup' | 'home' | 'accounts' | 'look' | 'settings'
 export type Phase = 'starting' | 'stuck' | 'setup' | 'asking' | 'working' | 'listening' | 'idle'
@@ -85,16 +85,16 @@ export interface Board {
   /** It reads answers aloud when you spoke. */
   aloud: boolean
   /** How far the download of the speech model is, from 0 to 1. Null: nothing is loading. */
-  speech: { ready: boolean; loading: number | null; problem: string }
+  speech: { ready: boolean; loading: number | null; problem: string; /** The second listener: off, waiting, loading (`part` of it), on, or slow (not on this PC). */ twice: string; part: number }
   shapes: Shape[]
-  /** Which version this is, and how it is going with a newer one: off, idle, checking, current, getting, ready, restarting or error. */
+  /** Which version this is, and what is known about a newer one: off (nothing yet), checking, current, ready (it can be downloaded) or error. */
   version: string; update: { state: string; version: string; text: string }
 }
 export const fresh = (): Board => ({
   connected: false, stuck: false, status: 'idle', doing: '', reply: '', notice: '', you: false, ask: null, review: null,
   mic: false, hearing: false, heard: false, speaking: false, writing: false, up: false, seen: true, over: false, moved: false,
   screen: true, control: true, micAllowed: true, me: { ...PERSONAL }, asleep: false, page: 'home', deskSeen: false, deskKey: false, log: [],
-  accounts: [], confirm: '', agent: 'claude', model: 'fast', speed: 'balanced', access: 'none', shortcut: 'ctrl+space', instructions: '', aloud: true, speech: { ready: true, loading: null, problem: '' }, shapes: [], version: '1.0.0', update: { state: 'off', version: '', text: '' },
+  accounts: [], confirm: '', agent: 'claude', model: 'fast', speed: 'balanced', access: 'none', shortcut: 'ctrl+space', instructions: '', aloud: true, speech: { ready: true, loading: null, problem: '', twice: 'waiting', part: 0 }, shapes: [], version: '1.0.0', update: { state: 'off', version: '', text: '' },
 })
 
 export const ready = (a: Account) => ['checking', 'unknown', 'in'].includes(a.state)

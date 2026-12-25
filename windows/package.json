@@ -5,5 +5,11 @@
   "type": "module",
   "description": "OpenDive for Windows. The app is built with `npm run windows` in the folder above.",
   "license": "MIT",
-  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" }
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "transcribe-cpp": "0.6.0"
+  }
 }

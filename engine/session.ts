@@ -113,10 +113,12 @@ async function instruct(text: string, spoken: boolean, other = ''): Promise<void
   if (isThanks(text)) show({ feel: 'loved' })
   await start(both(text, other))
 }
-/** Two listeners seldom mishear the same word, so the model gets both readings where they differ, and works out what was said. */
-function both(text: string, other: string) {
-  const same = (t: string) => t.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')
-  return !other || same(other) === same(text) ? text : `${text}\n(The same words as a second listener heard them: ${other.trim().slice(0, 20_000)})`
+/** Words that change nothing about what is asked for. */
+const SMALL = new Set('a an the to for of in on at and please ok okay so um uh is it its that this just can could you me my ka ki ke ko mein par pe se hai aur na zara'.split(' '))
+/** Two listeners seldom mishear the same word, so the model gets both readings where they differ in a word that counts. Otherwise two readings only look like two requests. */
+export function both(text: string, other: string) {
+  const words = (t: string) => t.toLowerCase().split(/[\s\p{P}\p{S}]+/u).filter(Boolean), all = (t: string) => words(t).join(''), main = (t: string) => words(t).filter(w => !SMALL.has(w)).join('')
+  return !main(other) || all(other) === all(text) || main(other) === main(text) ? text : `${text}\n(ONE request, said once. A second listener heard this same sentence as: ${other.trim().slice(0, 20_000)})`
 }
 async function start(text: string) {
   // While it works, new words go straight to it.

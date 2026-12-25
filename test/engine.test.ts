@@ -4,6 +4,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { whole } from '../engine/backends/claude.ts'
 import { empty, meaning, placed } from '../engine/computer.ts'
+import { both } from '../engine/session.ts'
 import { isCheer, isHalt, isMedia, isNo, isNoise, isOpen, isStop, isYes } from '../engine/speech.ts'
 import { Mac, sleep, until } from './helper.ts'
 
@@ -307,7 +308,10 @@ test('long calls and long waits end so the agent looks, and speaking ends them a
 }))
 test('a second reading of what you said reaches the AI where it differs, and never the panel', async () => {
   mac.event({ event: 'said', text: 'Open the male from Asha.', other: 'Open the mail from Asha' }); await until(() => mac.prompts.some(p => /male from Asha/.test(p)), 'the task'); await mac.idle()
-  assert.match(mac.prompts.find(p => /male from Asha/.test(p))!, /Open the male from Asha\.\n\(The same words as a second listener heard them: Open the mail from Asha\)/)
+  assert.match(mac.prompts.find(p => /male from Asha/.test(p))!, /Open the male from Asha\.\n\(ONE request, said once\. A second listener heard this same sentence as: Open the mail from Asha\)/)
+  // Two readings that ask for the same thing must not look like two requests.
+  for (const [text, other] of [['Search for the best pizza.', 'search the best pizza'], ['Open YouTube', 'open you tube'], ['gaana chalao na', 'gaana chalao'], ['Close this tab.', '']]) assert.equal(both(text, other), text)
+  assert.match(both('close the tap', 'close the tab'), /ONE request/)
   mac.event({ event: 'said', text: 'Play some music.', other: 'play some music' }); await until(() => mac.prompts.some(p => /Play some music/.test(p)), 'the next task'); await mac.idle()
   assert.doesNotMatch(mac.prompts.find(p => /Play some music/.test(p))!, /second listener/)
   assert.doesNotMatch(JSON.stringify(mac.told.map(({ op, doing, notice, title, detail }) => op === 'config' ? '' : [doing, notice, title, detail])), /Asha|second listener/)

@@ -282,7 +282,6 @@ async function step(c: Call, i: any): Promise<Rest> {
   c.bar = false
   switch (kind) {
     case 'close': {
-      if (WIN) throw new UserError('Close it with alt+f4.')
       if (!i.app) throw new UserError('Give the name of the app to close. For a window or a tab use a shortcut.')
       const t = await panel.call<Target>('find', { app: String(i.app).trim().slice(0, 80) })
       hold(c)

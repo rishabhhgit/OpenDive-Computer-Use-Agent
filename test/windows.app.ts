@@ -91,6 +91,7 @@ after(async () => {
 
 test('the logo comes out at the top of the screen', only, async () => {
   await until(async () => /What should I do/.test(await bar.text()), 'the logo', 30_000); await sleep(1800); await shot('app-1-logo')
+  console.log('the screen:', await bar.run(() => `${Math.round(screen.width * devicePixelRatio)} by ${Math.round(screen.height * devicePixelRatio)}, everything at ${Math.round(devicePixelRatio * 100)} %`))
   assert.deepEqual(bar.errors, []); assert.deepEqual(desk.errors, [])
 })
 test('clicks beside it go to the app behind, and clicks on it do not', only, async () => {

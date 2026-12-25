@@ -185,12 +185,16 @@ test('damaged settings do no harm', () => {
   assert.deepEqual(personal({ theme: 4, pet: { a: 1 }, coat: 'x', swims: 'no', extra: 'gun', who: 'x'.repeat(99) }), { who: 'x'.repeat(24), name: '', theme: 'cream', glass: 'white', pet: '', coat: 0, extra: 'none', swims: true })
   assert.deepEqual(prefs(null).me.pet, 'otter'); assert.equal(prefs({ spot: [1, 'a'] }).spot, null); assert.equal(prefs({ window: [1, 2, 3] }).window, null)
 })
-test('the Windows app wears the same colours as the one on the Mac', () => {
-  const swift = readFileSync(join(import.meta.dirname, '../native/Figure.swift'), 'utf8'), ts = readFileSync(join(import.meta.dirname, '../windows/ui/figure.ts'), 'utf8')
+test('the Windows app has the same logo, glass and pets as the one on the Mac', () => {
+  const read = (f: string) => readFileSync(join(import.meta.dirname, '..', f), 'utf8'), all = (s?: string) => [...(s ?? '').matchAll(/(?:0x|#)([0-9A-F]{6})/g)].map(m => m[1]), same = (win: string[], mac: string[], what: string) => { assert.ok(win.length > 3, what); assert.deepEqual(win, mac, what) }
+  const figures = [read('windows/ui/figure.ts'), read('native/Figure.swift')], looks = [read('windows/ui/look.ts'), read('native/Look.swift')], pets = [read('windows/ui/pet.ts'), read('native/Pet.swift')]
   for (const name of ['cream', 'snow', 'lagoon', 'violet', 'rose', 'coral', 'graphite']) {
-    const all = (s: string) => [...s.matchAll(/0x([0-9A-F]{6})/g)].map(m => m[1])
-    assert.deepEqual(all(new RegExp(`${name}: \\{(.*)\\}`).exec(ts)![1]), all(new RegExp(`static let ${name} = Wear\\((.*)\\)`).exec(swift)![1]), name)
+    same(all(new RegExp(`${name}: \\{(.*)\\}`).exec(figures[0])?.[1]), all(new RegExp(`static let ${name} = Wear\\((.*)\\)`).exec(figures[1])?.[1]), `the fur of ${name}`)
+    // The Mac has one colour more, for its real glass.
+    const mac = new RegExp(`Theme\\("${name}", (light: .*?), glass: 0x\\w+, (bold: .*)`, 'i').exec(looks[1])!
+    same(all(new RegExp(`id: '${name}', (.*)`).exec(looks[0])?.[1]), all(mac[1] + mac[2]), `the glass of ${name}`)
   }
+  for (const id of ['otter', 'cat', 'dog', 'fox', 'bunny', 'panda', 'penguin', 'axolotl']) same(all(new RegExp(`id: '${id}', (.*)`).exec(pets[0])?.[1]), all(new RegExp(`Species\\(id: "${id}",[^\\n]*\\n(.*)`).exec(pets[1])?.[1]), `the ${id}`)
 })
 
 // ---------- listening ----------

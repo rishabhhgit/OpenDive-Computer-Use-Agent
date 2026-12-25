@@ -3,7 +3,7 @@ import { fresh, headline, missing, mood, phase, pretty, ready, signedOut, spirit
 import { act, bridge } from './bridge.ts'
 import { fill, h, own, type Kid } from './dom.ts'
 import { WEARS } from './figure.ts'
-import { badge, brand, cross, emblem, icon, main, pill, ring, sign, THEMES, wear, wide } from './look.ts'
+import { brand, cross, icon, main, pill, ring, sign, THEMES, wear, wide } from './look.ts'
 import { EXTRAS, Life, species, SPECIES } from './pet.ts'
 import { face, Perch, Stage } from './petviews.ts'
 import { Logo, Spirit } from './spirit.ts'
@@ -69,14 +69,10 @@ function setup(): Kid {
 }
 
 // ---------- the first page ----------
+const IDEAS = ['Show me the weather in Delhi', 'Make a note with a shopping list', 'Find the newest PDF in my Downloads', 'Play some relaxing music']
 let text = '', field: HTMLTextAreaElement | null = null
 function send() { const t = text.trim(); if (!t) return; write(''); act('desk', t) }
 function write(t: string) { text = t; if (field && field.value !== t) field.value = t; render() }
-/** Who thinks, how much it may do, and what brings it. Each leads to where you change it. */
-function facts(): Kid {
-  const a = b.accounts.find(a => a.id === b.agent), full = b.access === 'full', fact = (what: string, name: string, help: string, to: Page) => h('button', { key: help, type: 'button', class: 'press soft fact', title: help, 'aria-label': `${name}. ${help}`, onclick: () => act('page', to) }, sign(what, 14), name)
-  return h('div', { key: 'facts', class: 'facts' }, a && fact('stars', a.title, 'Change the account', 'accounts'), fact(full ? 'shield' : 'guard', full ? 'Complete access' : 'Limited access', 'Change how much it may do', 'settings'), fact('keys', pretty(b.shortcut), 'Change the shortcut', 'settings'))
-}
 function home(): Kid {
   const hour = new Date().getHours(), part = hour < 5 ? 'Hello' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening', p = phase(b), n = missing(b).length, empty = !text.trim(), busy = working(b)
   const says = p === 'starting' ? 'Starting…' : p === 'stuck' ? b.notice : p === 'setup' ? (n === 1 ? 'One step is left before it can start.' : `${n} steps are left before it can start.`) : p === 'idle' ? 'I’m OpenDive. What should I do on your PC?' : headline(b)
@@ -85,20 +81,19 @@ function home(): Kid {
     h('button', { key: 'logo', type: 'button', class: 'big', title: b.mic ? 'Stop listening' : 'Talk', 'aria-label': b.mic ? 'Stop listening' : 'Talk', onclick: () => { spirit.hop(); talk() }, onpointerdown: () => spirit.hold(true) }, own(logo(120).canvas)),
     h('h1', { key: 'hello', style: { 'font-size': '28px', 'margin-top': '10px' } }, b.me.who ? `${part}, ${b.me.who}` : part), h('p', { key: 'says', class: 'soft', style: { 'font-size': '15px', 'margin-top': '5px', 'overflow-wrap': 'anywhere' } }, says),
     p === 'setup' && pill('Finish the setup', () => act('page', 'setup'), 'strong', false, { key: 'finish', style: { 'margin-top': '16px' } }), p === 'stuck' && pill('Try again', () => act('again'), 'strong', false, { key: 'again', style: { 'margin-top': '16px' } }),
-    b.connected && !n && facts(),
     h('div', { key: 'field', class: 'field well' }, b.me.pet && own(perch.canvas, { key: 'pet', class: 'perch', title: b.me.name || 'Click for a trick' }),
       h('textarea', { key: 'text', rows: 1, placeholder: hint, 'aria-label': hint, spellcheck: 'false', made: (e: HTMLTextAreaElement) => { field = e; e.value = text; requestAnimationFrame(() => e.focus()) }, oninput: () => write(field!.value), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send() } } }),
       !empty ? main('up', 'Send', send, 32) : busy ? main('stop', 'Stop', () => act('stop'), 32) : main(b.mic ? 'stop' : 'mic', b.mic ? 'Stop listening' : 'Say it. Hindi, English or both mixed', talk, 32)),
-    b.log.length > 0 && today()))
+    b.log.length ? today() : h('div', { key: 'ideas', class: 'ideas' }, ...IDEAS.map(i => h('button', { type: 'button', class: 'press soft', onclick: () => { write(i); field?.focus() } }, h('span', null, i))))))
 }
 /** What you asked for since the app was opened, the newest first. */
 function today(): Kid {
   const mark = (e: Entry): [string, string] => (e.state === 'done' ? ['Done', 'var(--mint)'] : e.state === 'stopped' ? ['Stopped', 'var(--soft)'] : e.state === 'error' ? ['Did not work', 'var(--amber)'] : [working(b) ? 'Working' : 'Waiting', 'var(--accent)'])
   return h('section', { key: 'today', class: 'today' }, h('div', { class: 'head-line' }, h('span', { class: 'grow', style: { 'font-weight': 600, 'padding-left': '4px' } }, 'Today'), pill('Clear', () => act('forget'), 'bare', true, { title: 'Forget this list. It is never saved anyway' })),
     ...b.log.toReversed().map(e => { const [state, color] = mark(e); return h('article', { key: String(e.id), class: 'box entry' },
-      h('div', { class: 'entry-top' }, emblem(e.spoken ? 'wave' : 'keys', 28),
+      h('div', { class: 'entry-top' }, sign(e.spoken ? 'wave' : 'keys', 15, 2, { style: { color: 'var(--soft)', 'margin-top': '3px' } }),
         // What you said is not shown, only that you said something.
-        h('span', { class: 'grow asked' }, e.spoken ? 'Spoken request' : e.asked), badge(state, color), h('span', { class: 'soft', style: { 'font-size': '12px' } }, new Date(e.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))),
+        h('span', { class: 'grow asked' }, e.spoken ? 'Spoken request' : e.asked), h('span', { style: { 'font-size': '12px', 'font-weight': 600, color } }, state), h('span', { class: 'soft', style: { 'font-size': '12px' } }, new Date(e.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))),
       e.reply && h('div', { class: 'reply' }, blocks(e.reply, 14))) }))
 }
 
@@ -112,17 +107,15 @@ function person(a: Account, first: boolean): Kid {
   // Asks first if there is something to know or to choose.
   const c = b.confirm, ask: [what: string, know: string, yes: [string, string][]] | null = c === `${a.id} signin` && ['out', 'unknown'].includes(a.state) ? ['signin', a.signin, a.ways.length ? a.ways.map(w => [w.title, `${a.id} ${w.id}`]) : [['Continue', a.id]]]
     : c === `${a.id} install` && a.state === 'missing' ? ['install', a.install, [['Download and install', a.id]]] : c === `${a.id} signout` && a.state === 'in' ? ['signout', a.signout, [['Sign out', a.id]]] : null
-  // It is chosen, and you are signed in there.
-  const used = mine && a.state === 'in'
-  return h('div', { key: a.id, class: first ? 'person' : `person box own-card${used ? ' used' : ''}`, role: 'group', 'aria-label': `${a.title}, ${a.detail}` },
+  return h('div', { key: a.id, class: first ? 'person' : 'person in-box', role: 'group', 'aria-label': `${a.title}, ${a.detail}` },
     // Anywhere on the row chooses an account that can be used.
     h('div', { class: 'person-top', onclick: (e: MouseEvent) => { if (use && !mine && !(e.target as Element).closest('button')) act('agent', a.id) } },
-      first ? h('span', { class: `mark${mine && use && !waits(a) ? ' on' : waits(a) ? ' wait' : ''}` }, waits(a) ? ring(16, { class: a.state === 'signing' ? 'accent' : '' }) : mine && use ? sign('check', 12, 3.4) : null) : brand(a.id),
-      h('div', { class: 'grow' }, h('div', { class: 'named' }, a.title, !first && (waits(a) ? ring(13, { class: 'accent' }) : used && badge('In use', 'var(--mint)'))), h('p', { class: 'soft', style: { 'font-size': '13px', color: a.problem ? 'var(--amber)' : null } }, a.detail)), button),
+      h('span', { class: `mark${mine && use && !waits(a) ? ' on' : waits(a) ? ' wait' : ''}` }, waits(a) ? ring(16, { class: a.state === 'signing' ? 'accent' : '' }) : mine && use ? sign('check', 12, 3.4) : null), !first && brand(a.id),
+      h('div', { class: 'grow' }, h('div', { style: { 'font-weight': 600 } }, a.title), h('p', { class: 'soft', style: { 'font-size': '13px', color: a.problem ? 'var(--amber)' : null } }, a.detail)), button),
     ask && h('div', { key: ask[0], class: 'ask melt' }, h('p', { style: { 'font-size': '13px', color: 'var(--body)' } }, ask[1]),
       h('div', { class: 'pair', style: { padding: '10px 0 0' } }, wide('Not now', () => act('confirm', ''), 'soft'), ...ask[2].map(([t, v], i) => wide(t, () => { act('confirm', ''); act(ask[0], v) }, i ? 'soft' : 'strong')))))
 }
-const people = () => page('accounts', title('Accounts', 'Whose AI does the thinking. You can change it at any time.'), h('div', { class: 'people' }, ...accounts(false)),
+const people = () => page('accounts', title('Accounts', 'Whose AI does the thinking. Each one signs in with its company’s own program.'), h('div', { class: 'box', style: { padding: '6px 0' } }, ...accounts(false)),
   b.notice && h('div', { key: 'notice', class: 'aside' }, note(b.notice, false)))
 
 // ---------- the pet and the look ----------
@@ -150,7 +143,7 @@ let own_: HTMLTextAreaElement | null = null
 const save = () => { if (own_ && own_.value !== b.instructions) act('instructions', own_.value) }
 function twice(): string {
   const { twice: t, part } = b.speech
-  return t === 'off' ? 'A second listener catches what the first one mishears. Loads 1.5 GB once' : t === 'loading' ? `Loading the second listener: ${Math.round(part * 100)} %. You can talk meanwhile` : t === 'on' ? 'Two listeners on this PC: one catches what the other mishears' : 'Comes by itself on a quick PC, but not over a connection with a limit. 1.5 GB, once'
+  return t === 'off' ? 'A second listener catches what the first one mishears. Loads 1.5 GB once' : t === 'loading' ? `Loading the second listener: ${Math.round(part * 100)} %. You can talk meanwhile` : t === 'on' ? 'Two listeners on this PC: one catches what the other mishears' : 'Comes by itself on a quick PC: 1.5 GB, once, and not over a hotspot'
 }
 function settings(): Kid {
   const u = b.update, busy = u.state === 'checking', out = u.state === 'ready', version = busy ? 'Looking for a newer one…' : u.state === 'current' ? 'This is the newest one' : out ? `Version ${u.version} is out` : u.state === 'error' ? u.text : 'You are told here when there is a newer one'

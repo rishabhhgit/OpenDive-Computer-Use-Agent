@@ -81,6 +81,16 @@ jobs:
         timeout-minutes: 15
         env: { OPENDIVE_MODELS: '${{ github.workspace }}/speech', TIMES: "${{ inputs.times || '1' }}" }
         run: for ($i = 0; $i -lt [int]$env:TIMES; $i++) { node --test --test-timeout=90000 test/windows.app.ts; if ($LASTEXITCODE) { exit 1 } }
+      - name: The same at 150 %, as on many laptops
+        if: github.event_name == 'workflow_dispatch'
+        timeout-minutes: 8
+        env: { OPENDIVE_MODELS: '${{ github.workspace }}/speech', OPENDIVE_SHOTS: '${{ github.workspace }}/windows/dist/shots/large' }
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -Namespace OpenDive -Name Screen -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint what, int steps, IntPtr none, uint save);'
+          [OpenDive.Screen]::SystemParametersInfo(0x9F, 2, [IntPtr]::Zero, 1); Start-Sleep 4
+          node --test --test-timeout=60000 test/windows.screen.ts; $hands = $LASTEXITCODE
+          node --test --test-timeout=90000 test/windows.app.ts; exit ($hands + $LASTEXITCODE)
       - name: Uninstall it
         run: |
           $dir = Split-Path $env:OPENDIVE_APP

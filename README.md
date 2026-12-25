@@ -57,10 +57,10 @@ The key that signs updates is in `~/.config/opendive/release-key.pem`. Keep a co
 | | |
 |---|---|
 | Show or hide it | Control + Space, from anywhere (you can change it in the settings) |
-| Talk | Click the logo or the microphone. Hindi, English or both mixed, with no need to choose. A short pause sends what you said |
+| Talk | Click the logo or the microphone and speak [your language](#languages), also mixed. You never choose one. A short pause sends what you said |
 | Type | Click the words in the bar, or write into the window, and press Return |
 | Change direction | Just say or type it while it works |
-| Stop | Say "stop", "ruko" or "bas", press the black button, or press Esc twice |
+| Stop | Say "stop", "ruko", "bas" or the word for it in your language, press the black button, or press Esc twice |
 | Take over | Use the mouse or keyboard. It waits, looks again and goes on |
 | Move it | Take it anywhere: at the logo, the bar, the pet or a card. It stays where you leave it. A right click on it has "Back to the Top" |
 | Close it | The bar, every card and the window have a cross |
@@ -72,6 +72,15 @@ Before it sends, deletes, buys or runs something, a countdown of a few seconds g
 
 The window has a line to type or speak, your accounts, your pet and the settings. OpenDive keeps no list of what you asked for.
 The agent works in whatever app is in front, so the window moves out of the way when a task starts, and the bar shows how it is going.
+
+## Languages
+
+It finds out by itself which language you speak, sentence by sentence, and answers in the same one.
+
+* **On a Mac, 41:** Hindi, English, Marathi, Malayalam, Tamil, Telugu, Kannada, Bengali, Gujarati, Punjabi, Odia, Nepali, Urdu, Spanish, Portuguese, French, Italian, German, Dutch, Swedish, Danish, Norwegian, Finnish, Estonian, Polish, Czech, Slovak, Croatian, Romanian, Hungarian, Bulgarian, Greek, Russian, Ukrainian, Turkish, Arabic, Hebrew, Vietnamese, Chinese, Japanese and Korean. The last 28 need the second listener, which loads by itself when you first talk.
+* **On Windows:** Hindi and English for now, and both mixed.
+
+It is best at Hindi, English and both mixed. In the others it mishears more, and the AI works out what you meant. You can also type in any language your AI knows.
 
 ## The logo
 
@@ -120,7 +129,7 @@ A computer agent can make mistakes, and text on a web page or in a message can t
 
 ## What leaves your computer
 
-Speech is turned into text on your own computer. On a Mac two recognizers do that: Apple's, and a second one that is loaded once when you first talk (750 MB, not over a phone's hotspot, and you can switch it off). Two of them seldom mishear the same word, so where they differ the AI gets both readings and works out what you said. On Windows it is the same second model, and a more exact one joins it on quick PCs. The sound itself never leaves your computer. The text of your instructions goes to the AI you chose, through its company's program. While it works, so do pictures of the main screen, the name of the app in front, the title of its window, and the names of its buttons and fields.
+Speech is turned into text on your own computer. On a Mac two recognizers do that: Apple's, and a second one that is loaded once when you first talk (780 MB, not over a phone's hotspot, and you can switch it off). Two of them seldom mishear the same word, so where they differ the AI gets both readings and works out what you said. A small third model only names the language. On Windows it is the same second model, and a more exact one joins it on quick PCs. The sound itself never leaves your computer. The text of your instructions goes to the AI you chose, through its company's program. While it works, so do pictures of the main screen, the name of the app in front, the title of its window, and the names of its buttons and fields.
 To look for updates, the app asks GitHub for the newest version. It sends nothing about you or your computer with that, but GitHub sees your internet address, as with any page.
 Nothing goes anywhere else. There are no analytics and no accounts with OpenDive.
 
@@ -161,4 +170,4 @@ The code is meant to stay small: no packages at run time, no build system beyond
 
 [MIT](LICENSE)
 
-The speech models are not part of this repository. The app loads them from Hugging Face when you use speech, in the form that the authors of transcribe.cpp have made of them: [Nemotron 3.5 ASR](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) by NVIDIA (OpenMDW 1.1), [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) by Alibaba (Apache 2.0), both run by [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT).
+The speech models are not part of this repository. The app loads them from Hugging Face when you use speech, in the form that the authors of transcribe.cpp have made of them: [Nemotron 3.5 ASR](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) by NVIDIA (OpenMDW 1.1), [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) by Alibaba (Apache 2.0) and [VoxLingua107 ECAPA-TDNN](https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa) by SpeechBrain (Apache 2.0), all run by [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT).

@@ -38,16 +38,15 @@ You need Windows 11, or Windows 10 from version 2004 on, and a PC with an x64 pr
 What is different there:
 
 * Windows does not let any app click in windows that run as administrator, and nobody but you can answer its own security questions. There OpenDive stops and tells you.
-* It does not update itself. The settings show when a newer version is out, and a button opens the download.
 
 Every change is built and tested on a real Windows on GitHub: clicking, typing, drawing, speech and the installed app itself. It is new and has not run on many different PCs yet, so please open an issue if something does not work on yours.
 
 ## Updates
 
-On a Mac, OpenDive looks for a new version when it starts and every five minutes. It downloads it, and builds it if you have built the app yourself, while you go on working. Then a dot appears on the tab of the settings, and a button there says **Restart to Update**. It takes a few seconds, and your settings and what you allowed in macOS stay as they are.
+OpenDive looks for a new version when it starts and every five minutes, on the Mac and on Windows. It downloads it, and builds it if you have built the app yourself, while you go on working. On Windows this works from version 1.0.9 on. Then a dot appears on the tab of the settings, and a button there says **Restart to Update**. It takes a few seconds, and your settings and what you allowed in macOS stay as they are.
 Nothing is replaced before you press the button, and never during a task. Only versions signed by the maker of your copy are taken.
 
-To publish a version, commit your changes and run `npm run release` (or `npm run release 1.2.0`). It tests the engine, builds the app once the way the others will, signs it and puts it on GitHub. There the installer for Windows is built and added to it a few minutes later.
+To publish a version, commit your changes and run `npm run release` (or `npm run release 1.2.0`). It tests the engine, builds the app once the way the others will, signs it and puts it on GitHub. There the app for Windows is built and tested, which takes about ten minutes. Until then nobody gets the version, and then everybody does, on both systems at the same moment. If you have to stop meanwhile, `npm run release finish` goes on.
 The key that signs updates is in `~/.config/opendive/release-key.pem`, and the certificate of the finished Mac app in the folder `mac` beside it. Keep a copy of the whole folder `~/.config/opendive`: without the key, the apps that are out there cannot be updated any more, and without the certificate everybody has to allow the app everything again. If you publish your own version of OpenDive, change `updates` in `package.json` to your repository and empty its `key`.
 
 ## Use

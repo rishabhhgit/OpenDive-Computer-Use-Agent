@@ -80,7 +80,7 @@ export interface Board {
   /** How far the download of the speech model is, from 0 to 1. Null: nothing is loading. */
   speech: { ready: boolean; loading: number | null; problem: string; /** The second listener: off, waiting, loading (`part` of it), on, or slow (not on this PC). */ twice: string; part: number; /** The model for the languages of India: off, waiting, loading (`indiaPart` of it) or on. */ india: string; indiaPart: number }
   shapes: Shape[]
-  /** Which version this is, and what is known about a newer one: off (nothing yet), checking, current, ready (it can be downloaded) or error. */
+  /** Which version this is, and what is known about a newer one: off (nothing yet), idle, checking, current, getting, ready (it waits for the restart), restarting or error. */
   version: string; update: { state: string; version: string; text: string }
 }
 export const fresh = (): Board => ({

@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -14,7 +14,8 @@ import { astray, foreign, type Guess, indian, inIndia } from '../engine/ears/whi
 import { isOpen, isStop } from '../engine/speech.ts'
 import { readLines } from '../engine/util.ts'
 import { Listener, type Said } from '../windows/app/listen.ts'
-import { look } from '../windows/app/newer.ts'
+import { Newer } from '../windows/app/newer.ts'
+import { signed } from '../windows/app/signed.ts'
 import { Panel, personal, prefs, type Prefs, type World } from '../windows/app/panel.ts'
 import { card, phase, type Board } from '../windows/ui/board.ts'
 import { Mac, sleep, until } from './helper.ts'
@@ -117,7 +118,7 @@ async function open(o: { access?: string; prefs?: object; env?: Record<string, s
     bar: { show() {}, keys: on => { t.keys = on; t.panel.keys(on) }, focused: () => t.keys, through: on => { t.hands.push(on ? 'through' : 'solid') }, hidden: on => { t.hands.push(on ? 'hidden' : 'seen') }, home() {}, spot() {} },
     desk: { visible: () => t.window.on, using: () => t.window.on && t.window.using, show() { const f = !t.window.on; t.window = { on: true, using: true }; return f }, away() { t.window = { on: false, using: false } }, close() { if (t.window.on) { t.window = { on: false, using: false }; t.panel.windowClosed() } }, small() {}, carry() {} },
     ears: { start: () => { t.ears.push('start') }, stop: () => { t.ears.push('stop') }, forget: () => { t.ears.push('forget') }, unsent: () => '', talking: () => false, listenFor: w => { t.ears.push(...Object.keys(w)) }, review: on => { t.ears.push(on ? 'review' : 'no review') }, load() {}, addIndia() {}, names() {}, twice() {} },
-    page: (x, y) => ({ x: x / 1.5, y: y / 1.5 }), mic: () => t.mic, open: what => { t.hands.push(`open ${what}`) }, newest: async () => ({ state: 'ready', version: '9.9.9', text: '' }), copy() {}, shortcut: () => true, tray() {}, menu() {}, save: p => { t.saved = p }, quit() {},
+    page: (x, y) => ({ x: x / 1.5, y: y / 1.5 }), mic: () => t.mic, open: what => { t.hands.push(`open ${what}`) }, update: { look: asked => { t.hands.push(asked ? 'look for a newer one' : 'look') }, restart: () => { t.hands.push('restart to update') } }, copy() {}, shortcut: () => true, tray() {}, menu() {}, save: p => { t.saved = p }, quit() {},
   }
   t.panel = new Panel(w, prefs(o.prefs)); t.panel.start()
   await until(() => t.b.connected && t.b.accounts.every(a => a.state !== 'checking'), 'the engine')
@@ -179,12 +180,33 @@ test('at the first start it asks everything once, on one page', async () => {
     f.panel.pressed('start'); assert.ok(!f.window.on && f.b.up); f.panel.pressed('me', { pet: 'dragon', coat: 9, who: 'Asha' }); assert.deepEqual([f.b.me.pet, f.b.me.coat, f.b.me.who, f.saved!.me.who], ['', 3, 'Asha', 'Asha'])
   } finally { await f.close() }
 })
-test('it tells when a newer version is out, and only your browser gets it', async () => {
-  t.panel.pressed('update', 'check'); assert.equal(t.b.update.state, 'checking'); await until(() => t.b.update.state === 'ready', 'the answer'); t.hands.length = 0; t.panel.pressed('update', 'get'); assert.deepEqual(t.hands, ['open update'])
-  const says = (o: unknown, status = 200) => look('1.2.0', (async () => new Response(JSON.stringify(o), { status })) as typeof fetch), exe = [{ name: 'OpenDive-Setup.exe' }]
-  assert.deepEqual([(await says({ tag_name: 'v1.10.0', assets: exe })).version, (await says({ tag_name: 'v1.2.0', assets: exe })).state, (await says({ tag_name: 'v1.3.0', assets: [] })).state, (await says({ tag_name: 'evil', assets: exe })).state, (await says({}, 404)).state, (await says({}, 500)).state], ['1.10.0', 'current', 'current', 'current', 'current', 'error'])
-  // The installer of the version before stands in for a new one that is still being tested.
-  assert.equal((await says({ tag_name: 'v1.3.0', assets: [{ name: 'OpenDive-Setup.exe', label: 'OpenDive-Setup.exe (1.2.0, until the new one is tested)' }] })).state, 'current'); assert.equal((await says({ tag_name: 'v1.3.0', assets: [{ name: 'OpenDive-Setup.exe', label: 'OpenDive-Setup.exe' }] })).state, 'ready')
+test('a newer version is put in place when you press, and never during a task', async () => {
+  t.hands.length = 0; t.panel.pressed('update', 'check'); t.panel.pressed('update', 'restart'); assert.deepEqual(t.hands, ['look for a newer one'], 'there is nothing to restart for yet')
+  t.panel.update({ state: 'ready', version: '9.9.9', text: '' }); t.panel.pressed('desk', 'HANG on'); await until(() => t.b.status === 'running', 'the task'); t.hands.length = 0; t.panel.pressed('update', 'restart'); assert.ok(!t.hands.includes('restart to update'))
+  t.panel.pressed('stop'); await idle(t); t.panel.pressed('update', 'restart'); assert.ok(t.hands.includes('restart to update')); t.panel.update({ state: 'current', version: '', text: '' })
+})
+test('the installer of a newer version is taken only if the maker has signed it, and is looked at again before it runs', async () => {
+  const mine = generateKeyPairSync('ed25519'), other = generateKeyPairSync('ed25519'), data = Buffer.from('an installer '.repeat(500)), key = mine.publicKey.export({ format: 'der', type: 'spki' }).toString('base64'), page = new Map<string, Buffer | number>(), asked: string[] = [], dirs: string[] = []
+  const get = (async (u: string) => { const p = new URL(u).pathname; asked.push(p); const a = page.get(p) ?? 404; return typeof a === 'number' ? new Response('', { status: a }) : new Response(new Uint8Array(a)) }) as unknown as typeof fetch
+  const publish = (version: string, { by = mine.privateKey, says = version, file = data } = {}) => { page.clear(); const sha256 = createHash('sha256').update(data).digest('hex'); page.set('/latest/download/windows.json', Buffer.from(JSON.stringify({ version: says, size: data.length, sha256, signature: sign(null, signed(version, data.length, sha256), by).toString('base64') }))); page.set(`/download/v${says}/OpenDive-Setup.exe`, file) }
+  const make = (limited = false, dir = mkdtempSync(join(tmpdir(), 'opendive-newer-'))) => { dirs.push(dir); const seen: string[] = [], n = new Newer('1.2.0', { from: 'http://x', key }, dir, u => seen.push([u.state, u.version].filter(Boolean).join(' ')), async () => limited, get); return { n, seen, dir } }
+  try {
+    // It comes by itself, waits, and runs once.
+    publish('1.10.0'); let { n, seen, dir } = make(); await n.look(false); assert.deepEqual(seen, ['getting 1.10.0', 'ready 1.10.0'])
+    const ran: [string, string[]][] = []; assert.deepEqual(await Promise.all([n.restart((f, a) => { ran.push([f, a]) }), n.restart((f, a) => { ran.push([f, a]) })]), [true, false]); assert.deepEqual(ran, [[join(dir, 'OpenDive-Setup-1.10.0.exe'), ['--updated', '/S', '--force-run']]])
+    // After the app was quit it is still there and not downloaded again.
+    asked.length = 0; const again = make(false, dir); await again.n.look(false); assert.deepEqual(again.seen, ['getting 1.10.0', 'ready 1.10.0']); assert.ok(!asked.some(a => a.endsWith('.exe')))
+    // Changed on the disk meanwhile: it does not run.
+    writeFileSync(join(dir, 'OpenDive-Setup-1.10.0.exe'), Buffer.alloc(data.length)); assert.equal(await again.n.restart(() => assert.fail('it must not run')), false); assert.match(again.seen.at(-1)!, /^error/); assert.ok(!existsSync(join(dir, 'OpenDive-Setup-1.10.0.exe')))
+    // Not from the maker, an old one that calls itself new, or changed on the way.
+    for (const how of [() => publish('1.3.0', { by: other.privateKey }), () => publish('1.1.0', { says: '1.3.0' }), () => publish('1.3.0', { file: Buffer.alloc(data.length) })]) { how(); const x = make(); await x.n.look(true); assert.match(x.seen.at(-1)!, /^error/); assert.equal(await x.n.restart(() => assert.fail('it must not run')), false) }
+    // Not newer, or still being tested.
+    for (const v of ['1.2.0', '1.1.9']) { publish(v); const x = make(); await x.n.look(true); assert.deepEqual(x.seen, ['checking', 'current']) }
+    page.clear(); const none = make(); await none.n.look(true); assert.equal(none.seen.at(-1), 'current')
+    // Not over a hotspot, unless you ask. And what fails by itself says nothing.
+    publish('1.3.0'); const phone = make(true); await phone.n.look(false); assert.deepEqual(phone.seen, []); await phone.n.look(true); assert.equal(phone.seen.at(-1), 'ready 1.3.0')
+    page.set('/latest/download/windows.json', 500); const off = make(); await off.n.look(false); assert.deepEqual(off.seen, []); await off.n.look(true); assert.match(off.seen.at(-1)!, /^error/)
+  } finally { for (const d of dirs) rmSync(d, { recursive: true, force: true }) }
 })
 test('damaged settings do no harm', () => {
   assert.deepEqual(personal({ theme: 4, pet: { a: 1 }, coat: 'x', swims: 'no', extra: 'gun', who: 'x'.repeat(99) }), { who: 'x'.repeat(24), name: '', theme: 'cream', glass: 'white', pet: '', coat: 0, extra: 'none', swims: true })

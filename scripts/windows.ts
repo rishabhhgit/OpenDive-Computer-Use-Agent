@@ -8,7 +8,7 @@ import { join } from 'node:path'
  * npm run windows folder: only the app in its folder, without an installer.
  */
 const ROOT = join(import.meta.dirname, '..'), HERE = join(ROOT, 'windows'), OUT = join(HERE, 'dist'), APP = join(OUT, 'app'), HANDS = join(OUT, 'hands'), WIN = process.platform === 'win32'
-const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string }
+const { version, updates } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string; updates: { from: string; key: string } }
 const run = (cmd: string, args: string[], o: ExecFileSyncOptions = {}) => execFileSync(cmd, args, { cwd: ROOT, stdio: 'inherit', ...o })
 /** On Windows npm is a batch file, so it is started through Node itself. */
 const npm = (args: string[], cwd: string) => { const cli = join(process.execPath, '../node_modules/npm/bin/npm-cli.js'); if (WIN && existsSync(cli)) run(process.execPath, [cli, ...args], { cwd }); else run(WIN ? 'npm.cmd' : 'npm', args, { cwd, shell: WIN }) }
@@ -24,7 +24,7 @@ rmSync(join(APP, 'test'), { recursive: true, force: true })
 for (const f of readdirSync(join(HERE, 'ui')).filter(f => /\.(html|css)$/.test(f))) cpSync(join(HERE, 'ui', f), join(APP, 'windows/ui', f))
 cpSync(join(ROOT, 'art'), join(APP, 'windows/ui/art'), { recursive: true }); cpSync(join(HERE, 'icon.png'), join(APP, 'windows/ui/art/icon.png')); cpSync(join(ROOT, 'LICENSE'), join(APP, 'LICENSE'))
 const { dependencies } = JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf8')) as { dependencies: Record<string, string> }
-writeFileSync(join(APP, 'package.json'), JSON.stringify({ name: 'opendive', productName: 'OpenDive', version, description: 'Does on your PC what you say or type', author: 'OpenDive contributors', license: 'MIT', type: 'module', main: 'windows/app/main.js', dependencies }, null, 2))
+writeFileSync(join(APP, 'package.json'), JSON.stringify({ name: 'opendive', productName: 'OpenDive', version, description: 'Does on your PC what you say or type', author: 'OpenDive contributors', license: 'MIT', type: 'module', main: 'windows/app/main.js', updates: { from: updates.from, key: updates.key }, dependencies }, null, 2))
 
 console.log('Getting what it needs at run time.')
 const parts = join(OUT, 'parts')

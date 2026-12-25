@@ -15,18 +15,6 @@ permissions:
 # A newer change replaces an older one that is still being tested. A published version is always finished.
 concurrency: { group: 'windows ${{ github.event_name }} ${{ inputs.hands }}', cancel-in-progress: "${{ github.event_name == 'push' }}" }
 jobs:
-  # Until the installer of a new version has passed all tests, the link to the newest one leads to the one before.
-  bridge:
-    if: github.event_name == 'release'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', TAG: '${{ github.event.release.tag_name }}' }
-    steps:
-      - run: |
-          for old in $(gh release list --exclude-drafts --exclude-pre-releases --limit 20 --json tagName -q '.[].tagName' | grep -vxF "$TAG"); do
-            gh release download "$old" -p OpenDive-Setup.exe || continue
-            gh release upload "$TAG" "OpenDive-Setup.exe#OpenDive-Setup.exe (${old#v}, until the new one is tested)"; break
-          done
   hands:
     if: inputs.hands
     runs-on: windows-latest
@@ -122,6 +110,9 @@ jobs:
         timeout-minutes: 15
         env: { OPENDIVE_MODELS: '${{ github.workspace }}/speech', TIMES: "${{ inputs.times || '1' }}" }
         run: for ($i = 0; $i -lt [int]$env:TIMES; $i++) { node --test --test-timeout=90000 test/windows.app.ts; if ($LASTEXITCODE) { exit 1 } }
+      - name: It updates itself
+        timeout-minutes: 8
+        run: node --test --test-timeout=420000 test/windows.update.ts
       - name: The same at 150 %, as on many laptops
         if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 8

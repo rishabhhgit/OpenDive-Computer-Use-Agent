@@ -8,14 +8,14 @@ import type { FromApp } from '../ui/bridge.ts'
 import { Ears } from './ears.ts'
 import { inIndia } from '../../engine/ears/which.ts'
 import { Link } from './link.ts'
-import { DOWNLOAD, look } from './newer.ts'
+import { Newer, type Source } from './newer.ts'
 import { Panel, prefs, type Prefs, type World } from './panel.ts'
 
 // OpenDive for Windows: a logo at the top of the screen that does on your PC what you say or type. This part has the windows, the tray and the shortcut.
 // What it does with them is in panel.ts. The engine is the same as on the Mac, and the hands and eyes are a small program of their own, see windows/hands.
 
 const ROOT = join(import.meta.dirname, '../..'), UI = join(ROOT, 'windows/ui'), WIN = process.platform === 'win32'
-const VERSION = (JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string }).version
+const { version: VERSION, updates: UPDATES } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string; updates?: Source }
 /** Only for the tests, never in the app that is installed: with these, any program could give it hands of its own. */
 const test = (name: string) => (app.isPackaged ? undefined : process.env[name])
 app.setPath('userData', join(DATA, 'app')); app.setAppUserModelId('local.opendive'); app.enableSandbox()
@@ -144,9 +144,10 @@ async function start() {
     ears,
     page(x, y) { const k = scale(); return { x: x / k, y: y / k } },
     mic: () => (WIN || process.platform === 'darwin') && !test('OPENDIVE_TEST') ? systemPreferences.getMediaAccessStatus('microphone') === 'granted' : true,
-    open(what, url = '') { if (what === 'mic') void shell.openExternal('ms-settings:privacy-microphone'); else if (what === 'update') void shell.openExternal(DOWNLOAD); else if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url) },
-    newest: () => look(VERSION), copy: t => clipboard.writeText(t), shortcut: listenFor, tray: on => { busy = on; dress() }, menu: which => menu(which).popup(), save, quit: () => app.quit(),
+    open(what, url = '') { if (what === 'mic') void shell.openExternal('ms-settings:privacy-microphone'); else if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url) },
+    update: { look: asked => void news.look(asked), restart: () => void news.restart().then(ok => { if (ok) app.quit() }) }, copy: t => clipboard.writeText(t), shortcut: listenFor, tray: on => { busy = on; dress() }, menu: which => menu(which).popup(), save, quit: () => app.quit(),
   }
+  const news = new Newer(VERSION, UPDATES, join(DATA, 'update'), u => panel.update(u), () => hands.call('limited', {}, 3000).then(r => r.limited === true, () => false))
   panel = new Panel(world, kept, VERSION)
 
   bar = glass('bar', home())
@@ -161,7 +162,7 @@ async function start() {
   })
   for (const [name, on] of [['focus', true], ['blur', false]] as const) bar.on(name as 'focus', () => panel.keys(on))
   startHands(); panel.start(); ears.begin()
-  if (!test('OPENDIVE_TEST')) { setTimeout(() => void panel.lookForUpdate(false), 20_000); setInterval(() => void panel.lookForUpdate(false), 6 * 3_600_000) }
+  if (!test('OPENDIVE_TEST')) { setTimeout(() => void news.look(false), 20_000); setInterval(() => void news.look(false), 300_000) }
 
   screen.on('display-metrics-changed', moved); screen.on('display-added', moved); screen.on('display-removed', moved)
   powerMonitor.on('lock-screen', () => panel.locked(true)); powerMonitor.on('unlock-screen', () => panel.locked(false)); powerMonitor.on('suspend', () => panel.locked(true)); powerMonitor.on('resume', () => panel.locked(false))

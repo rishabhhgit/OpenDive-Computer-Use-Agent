@@ -71,6 +71,8 @@ import os
     var over = false, broken = false
     /// When its last sound was, and for how long it was quiet after it before somebody went on.
     var loudAt = 0.0, silence: Double?
+    /// What the other recognizer makes of it, begun as soon as you may be done: up to which sound, and its answer.
+    var early: (upTo: Double, read: Task<String, Never>)?, reading = false
     var text: String { quick.text }
     var inputs: [AsyncStream<AnalyzerInput>.Continuation] { ears.map(\.input) }
     /// What was said, once the stretch is over.
@@ -106,6 +108,22 @@ import os
     return p
   }
 
+  /// Finds out the language and the form of sound this Mac needs, once. `load`: also gets the speech model from Apple if it is not there yet.
+  private func learn(load: Bool) async throws {
+    guard SpeechTranscriber.isAvailable, let l = await Voice.language() else { throw Failure("This Mac cannot turn speech into text.") }
+    let words = SpeechTranscriber(locale: l, preset: .progressiveTranscription)
+    if let get = try await AssetInventory.assetInstallationRequest(supporting: [words]) {
+      if !load { return }
+      tell(.state("Getting Hindi and English ready. This happens once."))
+      preparing = true; defer { preparing = false }
+      try await get.downloadAndInstall()
+    }
+    guard let f = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [words]) else { throw Failure("No sound format works for speech on this Mac.") }
+    locale = l; format = f
+  }
+  /// At the start of the app, so that the first click does not have to wait for it. The microphone stays closed.
+  func warm() async { if format == nil { try? await learn(load: false) } }
+
   /// `file` replaces the microphone in tests. `cancel` takes out what the Mac itself is playing, so a video cannot give
   /// instructions. `before` is what was already said when listening has to start again.
   func start(file: URL? = nil, cancel: Bool = true, before: String = "") async {
@@ -116,18 +134,9 @@ import os
       if file == nil {
         guard await AVCaptureDevice.requestAccess(for: .audio) else { throw Failure("The microphone is off for this app. Turn it on in System Settings > Privacy & Security > Microphone.") }
       }
-      guard SpeechTranscriber.isAvailable, let l = await Voice.language() else { throw Failure("This Mac cannot turn speech into text.") }
-      let words = SpeechTranscriber(locale: l, preset: .progressiveTranscription)
-      if let get = try await AssetInventory.assetInstallationRequest(supporting: [words]) {
-        tell(.state("Getting Hindi and English ready. This happens once."))
-        preparing = true; defer { preparing = false }
-        try await get.downloadAndInstall()
-      }
-      guard let f = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [words]) else { throw Failure("No sound format works for speech on this Mac.") }
-      locale = l; format = f
-      let first = try await piece()
-      guard mine == run else { return await drop(first) }
-      next = first; open = nil; closed = nil; closing = 0; said = before; also = before
+      if format == nil { try await learn(load: true) }
+      guard mine == run, let f = format else { return }
+      next = nil; open = nil; closed = nil; closing = 0; said = before; also = before
       let from: AVAudioFormat, e = AVAudioEngine()
       var played: AVAudioFile?, clean = false
       if file == nil, cancel, (try? e.inputNode.setVoiceProcessingEnabled(true)) != nil {
@@ -140,7 +149,8 @@ import os
       guard let one = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: from.sampleRate, channels: 1, interleaved: false) else { throw Failure("No microphone was found.") }
       let feed = Feed(one, f) { [weak self] v in Task { @MainActor in self?.tell(.level(v)) } }
       self.feed = feed
-      feed.ready(first.inputs)
+      // The recognizers get ready while the microphone opens. What you say meanwhile is kept, so you can begin right after the click.
+      prepare()
       watching = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)); self?.watch() } }
       if let played { tell(.state("")); return await play(played, feed) }
       e.inputNode.installTap(onBus: 0, bufferSize: 2048, format: from) { b, _ in feed.add(b) }
@@ -214,6 +224,11 @@ import os
       let short = feed.loudAt - feed.beganAt < 1.2
       // In a noisy room there is never silence, so words that stopped changing also count.
       let gone = p.era != era, stuck = (gone || !p.text.isEmpty) && p.reached - p.wordsAt > (gone ? 2 : urgent(p.text) ? 0.5 : 2.5)
+      // If you go on after all, that was for nothing, and it reads again at the end. In a long speech it waits for the end.
+      if let f = second, quiet > 0.2, !p.reading, !gone, p.early?.upTo != feed.loudAt, now - feed.beganAt < 15, !urgent(p.text) {
+        let sound = feed.soFar
+        if sound.count > 4000 { p.reading = true; p.early = (feed.loudAt, Task { let t = await f(sound); p.reading = false; return t }) }
+      }
       if quiet > (short ? 0.28 : 0.5) || stuck || now - feed.beganAt > 40 { close(p) }
     }
     if closing == 0, !said.isEmpty {
@@ -240,7 +255,7 @@ import os
     open = nil; closing += 1; p.over = true; closed = p; p.loudAt = feed?.loudAt ?? 0
     let sound = feed?.taken() ?? []
     var twice: Task<String, Never>?
-    if let f = second, p.era == era, sound.count > 4000 { twice = Task { await f(sound) } }
+    if let e = p.early, e.upTo == p.loudAt { twice = e.read } else if let f = second, p.era == era, sound.count > 4000 { twice = Task { await f(sound) } }
     feed?.ready(next?.inputs)
     for e in p.ears { e.input.finish() }
     let mine = run, before = last, slow = p.careful.analyzer
@@ -323,6 +338,8 @@ private final class Feed: @unchecked Sendable {
   }
   /// The sound of the stretch that is over, for the other recognizer. Empty if the speech model wants a form that one does not know.
   func taken() -> [Int16] { state.withLockUnchecked { let s = $0.sound; $0.sound = []; return s } }
+  /// The same while it is still going on.
+  var soFar: [Int16] { state.withLockUnchecked { $0.sound } }
   private static func samples(_ b: AVAudioPCMBuffer) -> [Int16] {
     guard b.format.sampleRate == 16000 else { return [] }
     let n = Int(b.frameLength), step = b.format.isInterleaved ? Int(b.format.channelCount) : 1

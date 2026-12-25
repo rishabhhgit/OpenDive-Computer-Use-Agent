@@ -52,8 +52,8 @@ test('an instruction ends with a short pause, but not in the middle of a sentenc
   ])
   if (two.some(l => l.startsWith('failed'))) return t.skip(two.join(' '))
   assert.equal(said(two).length, 2, two.join('\n'))
-  // Nothing that is said while no recognizer is ready may be lost.
-  assert.equal(said(late).length, 2, late.join('\n')); assert.match(said(late)[1], /window bigger/i)
+  // Nothing that is said while no recognizer is ready may be lost, also right after the click. It may arrive as one.
+  assert.match(said(late).join(' '), /calculator.*window bigger/i, late.join('\n'))
   assert.equal(said(open).length, 1, open.join('\n')); assert.match(said(open)[0], /^open the calculator/i)
   assert.equal(said(stop).length, 1, stop.join('\n')); assert.match(said(stop)[0], /^(stop|स्टॉप)\W*$/i)
   // This begins like a stop but is a task, so nothing may be cut off after the first word.

@@ -79,6 +79,8 @@ import SwiftUI
     ui.panel.toggle = { [weak self] in self?.swap() }
     b.me = Personal(prefs.dictionary(forKey: "personal") ?? [:])
     voice.second = { [weak self] in await self?.listenTwice($0) ?? "" }; net.start(queue: .main)
+    // So that the first click on the microphone is as quick as the next ones.
+    if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized { Task { try? await Task.sleep(for: .seconds(2)); await voice.warm() } }
     b.$draft.map(\.isEmpty).removeDuplicates().sink { [weak self] empty in if !empty { self?.getReady() } }.store(in: &bag)
     b.$me.dropFirst().debounce(for: .milliseconds(300), scheduler: RunLoop.main).sink { prefs.set($0.saved, forKey: "personal") }.store(in: &bag)
     // The card opens and closes with what there is to show.

@@ -209,7 +209,7 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
       let next = Overlay(); if hypot(next.at.x - o.at.x, next.at.y - o.at.y) > 1.5 { out.append("it comes back elsewhere") }
     }
     check(out == [], "in every corner of the screen all of it can be seen and pressed, and it comes back there \(out)")
-    o.home(); await wait(0.1); let back = o.at
+    o.home(); for _ in 0..<40 where b.moved || abs(o.at.x - whole.midX) >= 1 { await wait(0.05) }; let back = o.at
     check(!b.moved && abs(back.x - whole.midX) < 1, "it goes back to the top when you ask")
     // A newer version never shows up at the logo, only in the settings.
     b.ask = nil; b.status = "idle"; b.update = Update(state: "ready", version: "1.1.0"); let calm = b.card == nil

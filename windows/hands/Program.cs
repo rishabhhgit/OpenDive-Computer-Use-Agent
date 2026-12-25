@@ -107,6 +107,7 @@ namespace OpenDive {
         case "key": Hands.Key(Str(o, "key"), bundle, Num(o, "seconds")); return null;
         case "find": return Apps.Find(Str(o, "app"));
         case "launch": Apps.Launch(bundle, Has(o, "url") ? Str(o, "url") : null); return null;
+        case "quit": return new Dictionary<string, object> { ["done"] = Apps.Quit(bundle) };
         case "browser": return Apps.Browser();
         case "names": return new Dictionary<string, object> { ["names"] = Apps.Names() };
         // The window you are working in, so that it can have the keyboard back after you wrote to OpenDive.

@@ -133,6 +133,23 @@ namespace OpenDive {
       Win.EnumWindows((w, _) => { if (!Win.IsWindowVisible(w) || !Win.IsIconic(w) || Where.Own(w) || Win.Text(w).Length == 0 || Where.Who(w).Bundle != bundle) return true; small = w; return false; }, IntPtr.Zero);
       return small == IntPtr.Zero ? (Pane?)null : new Pane { Window = small };
     }
+    /// Every window of an app, also those in the taskbar. The desktop and the taskbar themselves are not among them.
+    static List<IntPtr> Windows(string bundle) {
+      var list = Where.All().Where(p => Where.Real(p) && Where.Who(p.Window).Bundle == bundle).Select(p => p.Window).ToList();
+      Win.EnumWindows((w, _) => { if (Win.IsWindowVisible(w) && Win.IsIconic(w) && !Where.Own(w) && Win.Text(w).Length > 0 && Where.Who(w).Bundle == bundle) list.Add(w); return true; }, IntPtr.Zero);
+      return list;
+    }
+    /// Closes them the way their own cross does, so the app can still ask whether to save. True if none of them is left.
+    public static bool Quit(string bundle) {
+      if (bundle.Length == 0) throw new Failure("That app could not be closed.");
+      var all = Windows(bundle);
+      foreach (var w in all) {
+        if (Where.Above(Win.Pid(w))) throw new Failure($"{Where.Who(w).App} runs as administrator, so Windows does not let OpenDive close it. The user has to do this.");
+        Win.PostMessage(w, 0x112, (IntPtr)0xF060, IntPtr.Zero);
+      }
+      for (var from = Clock.Now; Clock.Now - from < 3; System.Threading.Thread.Sleep(50)) if (Windows(bundle).Count == 0) return true;
+      return false;
+    }
     public static void Launch(string bundle, string url) {
       if (bundle.Length == 0) throw new Failure("That app could not be opened.");
       App app; lock (last) last.TryGetValue(bundle, out app);

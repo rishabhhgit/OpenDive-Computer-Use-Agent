@@ -47,6 +47,8 @@ export class Ears {
     if ('failed' in m) { this.ready = true; this.fails = 9; this.child?.kill(); if (this.on) { this.stop(); this.heard({ failed: `The speech model could not be started: ${m.failed}` }) } return }
     if ('second' in m) { if (!m.second) this.tooSlow(); return this.show() }
     if ('unsent' in m) this.now = m
+    // It is passed on now. If you switch the microphone off in this very moment, it must not go out a second time.
+    if ('final' in m) this.now = { talking: this.now.talking, unsent: '' }
     if (!this.on) return
     if ('level' in m || 'hearing' in m || 'final' in m) this.heard(m)
   }

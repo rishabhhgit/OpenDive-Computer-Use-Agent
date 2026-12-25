@@ -104,6 +104,13 @@ test('it finds the apps of this PC, opens them and brings them to the front', on
   await sleep(500); await step('type', { text: 'Written by OpenDive, हिंदी में भी', bundle: note.bundle }); writeFileSync(join(SHOTS, 'notepad.jpg'), Buffer.from((await hands.call<any>('look', { least: 0.2, most: 1 })).image, 'base64'))
   await hands.call('launch', { bundle: b }, 20_000); assert.equal((await hands.call<any>('target')).bundle, b)
 })
+test('it closes an app like its own cross does, and says whether it is gone', only, async () => {
+  const note = await hands.call<any>('find', { app: 'Notepad' }), front = async () => (await hands.call<any>('target')).bundle, open = async () => { await hands.call('launch', { bundle: note.bundle }, 20_000); await until(async () => await front() === note.bundle, 'Notepad') }
+  // Something is written in it, so it asks whether to save that, and is still there.
+  await open(); assert.equal((await hands.call<any>('quit', { bundle: note.bundle }, 20_000)).done, false); await step('key', { key: 'alt+n', bundle: note.bundle }); await until(async () => await front() !== note.bundle, 'it to close')
+  await open(); assert.equal((await hands.call<any>('quit', { bundle: note.bundle }, 20_000)).done, true); assert.equal((await hands.call<any>('quit', { bundle: note.bundle }, 20_000)).done, true, 'what is not open is closed')
+  await hands.call('launch', { bundle: b }, 20_000)
+})
 test('the page that is open in the settings of Windows is known', only, async t => {
   const s = await hands.call<any>('find', { app: 'Settings' }).catch(() => null)
   if (!s) return t.skip('This Windows has no settings app')

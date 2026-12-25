@@ -208,6 +208,7 @@ export class Panel {
       case 'settle': case 'find': case 'browser': return hands.call(op, o, 60_000)
       case 'target': return hands.call('target', o.x == null ? {} : { x: o.x, y: o.y })
       case 'launch': if (this.halted) throw new Failure('STOPPED'); this.acted = true; return hands.call('launch', { bundle: o.bundle, url: o.url }, 20_000)
+      case 'quit': if (this.halted) throw new Failure('STOPPED'); this.acted = true; return hands.call('quit', { bundle: o.bundle }, 20_000)
       case 'yours': return this.yours()
       case 'click': case 'hover': case 'drag': case 'scroll': case 'type': case 'key': return this.act(op, o)
       case 'review': return { ok: await this.review(String(o.text ?? ''), Number(o.seconds) || 4) }

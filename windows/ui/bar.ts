@@ -7,6 +7,7 @@ import { cross, icon, main, ring, sign, wear, wide } from './look.ts'
 import { Life, species } from './pet.ts'
 import { Diver, party, Perch } from './petviews.ts'
 import { calm, Logo, Spirit } from './spirit.ts'
+import * as mic from './mic.ts'
 import { speak } from './voice.ts'
 
 // The floating part: OpenDive itself, and under it a small bar of glass that says in one line what is going on. That is all there is until there is
@@ -279,7 +280,7 @@ addEventListener('keydown', e => {
 bridge.on(m => {
   if ('board' in m) { b = { ...b, ...m.board, over: b.over }; return render() }
   if ('place' in m) { const [x, y, w, high] = m.place.work; drawsHere = m.place.ink; work = { x, y, w, h: high }; if (!held) { const s = m.place.spot; at = inside(s ? { x: x + s[0] * w, y: y + s[1] * high } : { x: x + w / 2, y: y + 8 }) } return render() }
-  if ('ears' in m) return
+  if ('ears' in m) { if (ONLY_INK) return; if (m.ears === 'start') void mic.start(); else mic.stop(); return }
   if ('pointer' in m) return held ? undefined : moved(m.pointer && { x: m.pointer[0], y: m.pointer[1] })
   const { play, x = 0, y = 0 } = m
   if (play === 'level') { logo.voice = perch.voice = m.level ?? 0; return }

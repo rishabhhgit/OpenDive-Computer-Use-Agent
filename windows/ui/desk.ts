@@ -169,9 +169,8 @@ function render() {
   // The first page is only there while something is missing, or while you are on it.
   const tabs = PAGES.filter(([p]) => p !== 'setup' || b.page === 'setup' || left)
   fill(desk, [
-    h('nav', { key: 'tabs' }, segments('Pages', tabs, b.page, v => act('page', v), `tabs${left && b.page !== 'setup' ? ' todo' : ''}`), h('div', { class: 'corner' }, icon('minus', 'Minimise', () => act('small'), 26), cross('Close the window', () => act('shut'), 26))),
+    h('nav', { key: 'tabs' }, segments('Pages', tabs, b.page, v => act('page', v), `tabs${left && b.page !== 'setup' ? ' todo' : ''}${b.update.state === 'ready' && b.page !== 'settings' ? ' newer' : ''}`), h('div', { class: 'corner' }, icon('minus', 'Minimise', () => act('small'), 26), cross('Close the window', () => act('shut'), 26))),
     b.page === 'setup' ? setup() : b.page === 'accounts' ? people() : b.page === 'look' ? look() : b.page === 'settings' ? settings() : home(),
-    b.update.state === 'ready' && b.page !== 'settings' && h('div', { key: 'update', class: 'box strip melt' }, sign('load', 18, 2.2, { style: { color: 'var(--accent)' } }), h('b', { class: 'grow' }, `OpenDive ${b.update.version} is ready`), pill('Restart to Update', () => act('update', 'restart'), 'strong', true, { disabled: working(b) })),
   ])
   for (const e of desk.querySelectorAll<HTMLElement>('.segments')) slide(e)
   const done = b.connected && !left

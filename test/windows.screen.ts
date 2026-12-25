@@ -1,0 +1,98 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Link } from '../windows/app/link.ts'
+
+// The hands and eyes on a real screen of Windows, against a window that writes down what happens to it. It moves the mouse and types, so nobody should use the PC meanwhile.
+// node --test test/windows.screen.ts, after "npm run windows" and "dotnet build test/pad -c Release -o windows/dist/pad"
+const ROOT = join(import.meta.dirname, '..'), HANDS = join(ROOT, 'windows/dist/hands/opendive-hands.exe'), PAD = join(ROOT, 'windows/dist/pad/opendive-pad.exe'), SHOTS = process.env.OPENDIVE_SHOTS ?? join(ROOT, 'windows/dist/shots')
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+async function until<T>(f: () => T | Promise<T>, what: string, ms = 15_000): Promise<NonNullable<T>> { for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) { const v = await f(); if (v) return v as NonNullable<T> } throw new Error(`Waited too long for ${what}`) }
+const only = { skip: process.platform !== 'win32' || !existsSync(HANDS) || !existsSync(PAD) }
+type Spots = { text: [number, number]; secret: [number, number]; send: [number, number]; round: [number, number]; sheet: [number, number, number, number] }
+
+const hands = new Link(), events: any[] = [], pad: any[] = [], started: ChildProcess[] = [], b = 'opendive-pad'
+let spots: Spots
+const begin = (...args: string[]) => { const c = spawn(PAD, args, { stdio: ['pipe', 'pipe', 'inherit'] }); started.push(c); return c }
+const last = (event: string) => pad.findLast(m => m.event === event), at = ([x, y]: [number, number]) => ({ x, y }), mice = () => pad.filter(m => m.event !== 'move')
+/** One step the way the app does it: first it makes sure that nobody else uses the mouse. */
+async function step(op: string, args: object) { await until(async () => (await hands.call<{ ago: number }>('free')).ago > 0.9, 'you to let go'); await hands.call(op, args, 60_000); await sleep(120) }
+const fails = (op: string, args: object) => hands.call(op, args, 60_000).then(() => assert.fail('it went ahead'), (e: Error) => e.message)
+
+before(async () => {
+  if (only.skip) return
+  mkdirSync(SHOTS, { recursive: true })
+  hands.received = m => { events.push(m) }
+  hands.start(HANDS, [], process.env, join(SHOTS, 'hands.log'))
+  await until(() => events.find(e => e.event === 'ready'), 'the hands')
+  createInterface({ input: begin().stdout! }).on('line', l => { const m = JSON.parse(l); pad.push(m); if (m.event === 'ready') spots = m })
+  await until(() => spots, 'the window'); await sleep(500)
+})
+after(() => { for (const c of started) c.stdin!.end(); hands.stop() })
+
+test('it knows the window in front, what is at a point, and what the button there is called', only, async () => {
+  const front = await hands.call<any>('target'); assert.deepEqual([front.bundle, front.title], [b, 'Pad'])
+  const t = await until(async () => { const r = await hands.call<any>('target', at(spots.send)); return r.label && r }, 'the name of the button'); assert.deepEqual([t.bundle, t.label, t.kind], [b, 'Send', 'button'])
+  assert.equal((await hands.call<any>('target', { x: 3, y: 700 })).bundle, 'explorer')
+})
+test('it sees the screen and reads what can be used, but never a password', only, async () => {
+  const r = await hands.call<any>('look', { least: 0, most: 0.5 }), image = Buffer.from(r.image, 'base64')
+  writeFileSync(join(SHOTS, 'screen.jpg'), image); assert.ok(image.length > 5000 && image[0] === 0xFF && image[1] === 0xD8); assert.ok(r.width <= 1280 && r.screenWidth >= r.width); assert.equal(r.front.bundle, b)
+  console.log(JSON.stringify(r.controls))
+  const by = (name: string) => r.controls.find((c: any) => c.name === name)
+  assert.equal(by('Send')?.kind, 'button'); assert.equal(by('Round')?.kind, 'checkbox'); assert.ok(Math.abs(by('Send').x - spots.send[0]) < 4 && Math.abs(by('Send').y - spots.send[1]) < 4)
+  assert.doesNotMatch(JSON.stringify(r.controls), /hunter2/)
+  const close = await hands.call<any>('look', { area: [spots.send[0] - 80, spots.send[1] - 40, spots.send[0] + 80, spots.send[1] + 40] }); writeFileSync(join(SHOTS, 'close.jpg'), Buffer.from(close.image, 'base64')); assert.deepEqual([close.width, close.height], [320, 160])
+})
+test('a password manager is painted over and says nothing', only, async () => {
+  hands.send({ op: 'secrets', secrets: 'opendive-pad' })
+  try { const r = await hands.call<any>('look', { least: 0, most: 0.3 }); writeFileSync(join(SHOTS, 'secret.jpg'), Buffer.from(r.image, 'base64')); assert.deepEqual([r.controls, r.front.title], [[], '']) } finally { hands.send({ op: 'secrets', secrets: 'bitwarden' }) }
+})
+test('it does nothing before it may, and types exactly what it should', only, async () => {
+  assert.equal(await fails('click', { ...at(spots.text), bundle: b }), 'STOPPED')
+  await hands.call('resume'); await step('click', { ...at(spots.text), bundle: b })
+  const text = 'Hello Asha, नमस्ते दुनिया 😀 “quotes”\nSecond line\tafter a tab, 100 % done. The end of a text that is long enough to come in several pieces.'
+  await step('type', { text, bundle: b }); await until(() => last('text')?.text.replaceAll('\r', '') === text, `the text, but it is ${JSON.stringify(last('text')?.text)}`, 3000)
+  await step('key', { key: 'ctrl+a', bundle: b }); await step('key', { key: 'delete', bundle: b }); assert.equal(last('text').text, ''); await step('key', { key: '?', bundle: b }); assert.equal(last('text').text, '?')
+})
+test('clicks, double clicks, right clicks and held keys arrive exactly where they should', only, async () => {
+  pad.length = 0; await step('click', { ...at(spots.send), bundle: b }); assert.ok(last('send'))
+  const [l, t, r, d] = spots.sheet, c = { x: Math.round((l + r) / 2), y: Math.round((t + d) / 2) }
+  pad.length = 0; await step('click', { ...c, bundle: b, count: 2 }); assert.ok(pad.some(m => m.event === 'down' && m.clicks === 2 && m.x === c.x && m.y === c.y), JSON.stringify(mice()))
+  await sleep(600); pad.length = 0; await step('click', { ...c, bundle: b, button: 'right', hold: 'ctrl+shift' }); assert.ok(pad.some(m => m.event === 'down' && m.button === 'Right' && /Control/.test(m.held) && /Shift/.test(m.held)), JSON.stringify(mice()))
+  pad.length = 0; await step('scroll', { ...c, bundle: b, dy: -9, dx: 0 }); assert.equal(pad.filter(m => m.event === 'wheel').reduce((n, m) => n + m.delta, 0), -360)
+  assert.match(await fails('click', { ...c, bundle: 'other' }), /in the way/)
+})
+test('dragging and drawing are smooth and end where they should', only, async () => {
+  const [l, t] = spots.sheet
+  pad.length = 0; await step('drag', { x: l + 40, y: t + 40, x2: l + 300, y2: t + 200, bundle: b }); assert.deepEqual([last('down').x, last('up').x, last('up').y], [l + 40, l + 300, t + 200])
+  pad.length = 0; const from = Date.now(); await step('drag', { x: l + 50, y: t + 50, path: [[l + 50, t + 50], [l + 150, t + 200], [l + 250, t + 50], [l + 350, t + 200]], bundle: b })
+  const points = pad.filter(m => m.event === 'move').length; console.log(`a stroke of ${points} points in ${Date.now() - from} ms`); assert.equal(last('up').x, l + 350); assert.equal(pad.filter(m => m.event === 'down').length, 1); assert.ok(points > 25, `${points} points`)
+})
+test('you come first: your mouse and keys interrupt it, and stop is quick', only, async () => {
+  const [l, t] = spots.sheet, c = { x: l + 200, y: t + 100, bundle: b }
+  await step('click', { ...at(spots.text), bundle: b }); await sleep(300); events.length = 0; await hands.call('free'); begin('you', 'move'); await until(() => events.some(e => e.event === 'you' && e.used && !e.touched), 'it to notice the mouse', 5000)
+  assert.match(await fails('click', c), /using the mouse/)
+  await until(async () => (await hands.call<any>('free')).ago > 1, 'quiet'); events.length = 0; const typing = fails('type', { text: 'a'.repeat(4000), bundle: b }); await sleep(100); begin('you', 'esc'); const why = await typing
+  assert.match(why, /already typed|not finished/); assert.ok(events.some(e => e.event === 'esc'))
+  await until(async () => (await hands.call<any>('free')).ago > 1, 'quiet'); const long = fails('type', { text: 'b'.repeat(4000), bundle: b }); await sleep(250); const from = Date.now(); await hands.call('halt'); assert.equal(await long, 'STOPPED'); assert.ok(Date.now() - from < 250, `${Date.now() - from} ms`); await hands.call('resume')
+})
+test('it finds the apps of this PC, opens them and brings them to the front', only, async () => {
+  const names = (await hands.call<any>('names')).names; console.log(names.length, names.slice(0, 40).join(', ')); assert.ok(names.length > 10)
+  assert.deepEqual((await hands.call<any>('find', { app: 'File Explorer' })).bundle, 'explorer'); assert.match(await fails('find', { app: 'Nothing like this' }), /There is no app called/)
+  const web = await hands.call<any>('browser'); console.log('browser', JSON.stringify(web)); assert.ok(web.bundle)
+  const note = await hands.call<any>('find', { app: 'Notepad' }); await hands.call('launch', { bundle: note.bundle }, 20_000); const front = await until(async () => { const f = await hands.call<any>('target'); return f.bundle === note.bundle && f }, 'Notepad', 8000); console.log(JSON.stringify(front))
+  await sleep(500); await step('type', { text: 'Written by OpenDive, हिंदी में भी', bundle: note.bundle }); writeFileSync(join(SHOTS, 'notepad.jpg'), Buffer.from((await hands.call<any>('look', { least: 0.2, most: 1 })).image, 'base64'))
+  await hands.call('launch', { bundle: b }, 20_000); assert.equal((await hands.call<any>('target')).bundle, b)
+})
+test('the page that is open in the settings of Windows is known', only, async t => {
+  const s = await hands.call<any>('find', { app: 'Settings' }).catch(() => null)
+  if (!s) return t.skip('This Windows has no settings app')
+  spawn('cmd', ['/c', 'start', 'ms-settings:privacy-microphone'], { stdio: 'ignore' })
+  const f = await until(async () => { const r = await hands.call<any>('target'); return /immersivecontrolpanel|systemsettings/.test(r.bundle) && r }, 'the settings', 12_000).catch(() => null)
+  if (!f) return t.skip('The settings do not open here')
+  await sleep(1500); const page = await hands.call<any>('target'); console.log(JSON.stringify(page)); writeFileSync(join(SHOTS, 'settings.jpg'), Buffer.from((await hands.call<any>('look', { least: 0.2, most: 1 })).image, 'base64')); assert.match(page.title, /privacy|microphone/i)
+})

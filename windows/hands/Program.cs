@@ -48,6 +48,8 @@ namespace OpenDive {
       switch (Str(o, "op")) {
         case "halt": Hands.Halt(); break;
         case "resume": Hands.Resume(); break;
+        // Another screen, or another size of it: the agent has to look again.
+        case "changed": Hands.You(true); break;
         case "writing": Hands.Writing = o.TryGetValue("on", out var on) && on is true; break;
         case "speed": Hands.Speed = Str(o, "speed"); break;
         case "around": var b = List(o.TryGetValue("box", out var v) ? v : null); if (b.Length == 4) You.Around(new Box((int)b[0], (int)b[1], (int)b[2], (int)b[3])); break;

@@ -7,7 +7,7 @@ import { delimiter, join } from 'node:path'
 import { readLines } from '../engine/util.ts'
 import { Panel, personal, prefs, type Prefs, type World } from '../windows/app/panel.ts'
 import { card, phase, type Board } from '../windows/ui/board.ts'
-import { language, plain } from '../windows/ui/words.ts'
+import { echoes, language, plain } from '../windows/ui/words.ts'
 import { Mac, sleep, until } from './helper.ts'
 
 // The Windows version, as far as it can be tested on any computer: the engine as it is on Windows, and what the app does with the real engine behind it.
@@ -78,14 +78,14 @@ test('with the Windows engine a task runs, and its keys and questions are right'
 })
 
 // ---------- the app ----------
-interface Tab { screen: any; done: any[]; hands: string[]; said: string[]; pages: any[]; spoken: string[]; b: Board; saved: Prefs | null; close(): Promise<void>; panel: Panel; at: { ago: number; used: boolean }; keys: boolean; window: { on: boolean; using: boolean }; mic: boolean; ears: string[] }
+interface Tab { screen: any; done: any[]; hands: string[]; pages: any[]; spoken: string[]; b: Board; saved: Prefs | null; close(): Promise<void>; panel: Panel; at: { ago: number; used: boolean }; keys: boolean; window: { on: boolean; using: boolean }; mic: boolean; ears: string[] }
 /** The app with the real engine and a made-up AI. Everything around it is played by the test, and notes what it is told. */
 async function open(o: { access?: string; prefs?: object; env?: Record<string, string> } = {}): Promise<Tab> {
   const dir = mkdtempSync(join(tmpdir(), 'opendive-app-'))
   mkdirSync(join(dir, 'home'))
   if (o.access !== 'none') writeFileSync(join(dir, 'settings.json'), JSON.stringify({ access: o.access ?? 'full' }))
   let child: ReturnType<typeof spawn> | null = null
-  const t: Tab = { screen: { app: 'Notepad', bundle: 'notepad', title: 'Note', controls: [] }, done: [], hands: [], said: [], pages: [], spoken: [], saved: null, at: { ago: 5, used: false }, keys: false, window: { on: false, using: false }, mic: true, ears: [], get b() { return t.panel.b }, panel: null as unknown as Panel, async close() { t.panel.close(); child?.stdin!.end(); await until(() => child!.exitCode !== null || child!.signalCode, 'the engine to end'); rmSync(dir, { recursive: true, force: true }) } }
+  const t: Tab = { screen: { app: 'Notepad', bundle: 'notepad', title: 'Note', controls: [] }, done: [], hands: [], pages: [], spoken: [], saved: null, at: { ago: 5, used: false }, keys: false, window: { on: false, using: false }, mic: true, ears: [], get b() { return t.panel.b }, panel: null as unknown as Panel, async close() { t.panel.close(); child?.stdin!.end(); await until(() => child!.exitCode !== null || child!.signalCode, 'the engine to end'); rmSync(dir, { recursive: true, force: true }) } }
   const w: World = {
     engine: m => { child?.stdin!.write(`${JSON.stringify(m)}\n`) },
     begin() {
@@ -96,7 +96,6 @@ async function open(o: { access?: string; prefs?: object; env?: Record<string, s
       send: m => { t.hands.push(m.op) },
       async call(op, a = {}) {
         if (op === 'free') return t.at
-        if (op === 'names') return { names: ['Notepad', 'Paint'] }
         if (op === 'look') return { image: 'anBn', width: 1280, height: 720, screenWidth: 1920, screenHeight: 1080, front: { app: t.screen.app, bundle: t.screen.bundle, title: t.screen.title }, controls: t.screen.controls }
         if (op === 'target') return { ...t.screen, label: t.screen.label ?? '', kind: 'button' }
         if (op === 'settle') return {}
@@ -106,7 +105,7 @@ async function open(o: { access?: string; prefs?: object; env?: Record<string, s
     pages: m => { t.pages.push(m) },
     bar: { show() {}, keys: on => { t.keys = on; t.panel.keys(on) }, focused: () => t.keys, through: on => { t.hands.push(on ? 'through' : 'solid') }, hidden: on => { t.hands.push(on ? 'hidden' : 'seen') }, home() {}, spot() {} },
     desk: { visible: () => t.window.on, using: () => t.window.on && t.window.using, show() { const f = !t.window.on; t.window = { on: true, using: true }; return f }, away() { t.window = { on: false, using: false } }, close() { if (t.window.on) { t.window = { on: false, using: false }; t.panel.windowClosed() } }, small() {}, carry() {} },
-    ears: { start: () => { t.ears.push('start') }, stop: () => { t.ears.push('stop') }, forget: () => { t.ears.push('forget') }, unsent: () => '', talking: () => false, expect: l => { t.said = l }, load() {} },
+    ears: { start: () => { t.ears.push('start') }, stop: () => { t.ears.push('stop') }, forget: () => { t.ears.push('forget') }, unsent: () => '', talking: () => false, listenFor: w => { t.ears.push(...Object.keys(w)) }, review: on => { t.ears.push(on ? 'review' : 'no review') }, load() {} },
     voice: s => { t.spoken.push(s) }, page: (x, y) => ({ x: x / 1.5, y: y / 1.5 }), mic: () => t.mic, open() {}, copy() {}, shortcut: () => true, tray() {}, menu() {}, save: p => { t.saved = p }, quit() {},
   }
   t.panel = new Panel(w, prefs(o.prefs)); t.panel.start()
@@ -130,8 +129,9 @@ test('spoken: your words are never kept or shown, and the answer is read to you'
   // The made-up AI repeats the task in its answer, which a real one is told not to do.
   assert.doesNotMatch(JSON.stringify(t.pages.map(p => (p.board ? { ...p.board, reply: '' } : p)).map(p => ({ ...p, log: p.log?.map((e: any) => ({ ...e, reply: '' })) }))), /zebra/)
   assert.equal(t.spoken.at(-1), t.b.reply); assert.ok(t.b.log.at(-1)!.spoken && !t.b.log.at(-1)!.asked)
-  t.panel.speaking(true); t.panel.heard({ final: 'some words it hears from itself' }); await sleep(60); assert.equal(t.b.status, 'idle')
-  t.panel.heard({ final: 'bas' }); assert.equal(t.spoken.at(-1), ''); t.panel.speaking(false); t.panel.pressed('mic', 'off'); t.panel.pressed('dismiss')
+  // It hears itself, and that is not an instruction. What you say meanwhile is one.
+  t.panel.speaking(true); t.panel.heard({ final: t.b.reply }); t.panel.heard({ final: 'haan ok' }); await sleep(60); assert.equal(t.b.status, 'idle')
+  t.panel.heard({ final: 'bas' }); assert.equal(t.spoken.at(-1), ''); t.panel.speaking(true); t.panel.heard({ final: 'open the calendar for tomorrow' }); assert.ok(t.b.heard); await until(() => /calendar/.test(t.b.reply), 'the next answer'); await idle(t); t.panel.speaking(false); t.panel.pressed('mic', 'off'); t.panel.pressed('dismiss')
 })
 test('"ruko" stops the hands at once, and Esc twice as well', async () => {
   t.panel.pressed('typed', 'HANG'); await until(() => t.b.status === 'running' && t.b.doing, 'the task'); assert.ok(t.hands.includes('hidden'))
@@ -176,6 +176,7 @@ test('damaged settings do no harm', () => {
 })
 test('answers are read in their own language, without signs and addresses', () => {
   assert.equal(language('Aapki meeting Friday ko hai, 11 baje'), 'en-IN'); assert.equal(language('आपकी मीटिंग शुक्रवार को है।'), 'hi-IN'); assert.equal(language('Your meeting is on Friday.'), 'en')
+  assert.ok(echoes('train leaves at 7', 'The next train to Pune leaves at 7:10.')); assert.ok(!echoes('ab Safari band karo', 'The next train to Pune leaves at 7:10.'))
   assert.equal(plain('## Trains\n- **Deccan Queen**, 7:10\n- [Vande Bharat](https://x.example/a)\n\n```\ncode\n```\nMore at https://www.irctc.co.in/nget/search?x=1'), 'Trains. Deccan Queen, 7:10. Vande Bharat. More at irctc.co.in')
 })
 test('the Windows app wears the same colours as the one on the Mac', () => {

@@ -25,7 +25,21 @@ static class Pad {
     SendInput(1, d, d.Length);
   }
 
+  [DllImport("user32")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32")] static extern bool GetCursorPos(out Point p);
+  /// Moves the pointer the way a hand does, not in one jump.
+  static void Go(int x, int y, int steps = 24) { GetCursorPos(out var from); for (var i = 1; i <= steps; i++) { SetCursorPos(from.X + (x - from.X) * i / steps, from.Y + (y - from.Y) * i / steps); Send(0, 0, 0, 1); Thread.Sleep(8); } }
+  static void Letter(char c) { if (c == '\n') { Send(1, 0x0D, 0, 0); Send(1, 0x0D, 0, 2); return; } foreach (var up in new[] { 0, 2 }) { var wide = IntPtr.Size == 8; var d = new byte[wide ? 40 : 28]; var at = wide ? 8 : 4; BitConverter.GetBytes(1).CopyTo(d, 0); BitConverter.GetBytes((ushort)c).CopyTo(d, at + 2); BitConverter.GetBytes(4 | up).CopyTo(d, at + 4); SendInput(1, d, d.Length); } }
+
   [STAThread] static void Main(string[] args) {
+    // A person at the mouse and keyboard: at x y (go there and click), drag x y x y, write text, shortcut.
+    int N(int i) => int.Parse(args[i]);
+    switch (args.Length > 0 ? args[0] : "") {
+      case "at": Go(N(1), N(2)); Thread.Sleep(80); Send(0, 0, 0, 2); Thread.Sleep(30); Send(0, 0, 0, 4); return;
+      case "drag": Go(N(1), N(2)); Thread.Sleep(80); Send(0, 0, 0, 2); Thread.Sleep(40); Go(N(3), N(4), 60); Thread.Sleep(40); Send(0, 0, 0, 4); return;
+      case "write": foreach (var c in args[1]) { Letter(c); Thread.Sleep(12); } return;
+      case "shortcut": Send(1, 0x11, 0, 0); Send(1, 0x20, 0, 0); Send(1, 0x20, 0, 2); Send(1, 0x11, 0, 2); return;
+    }
     if (args.Length > 0 && args[0] == "you") {
       foreach (var a in args) {
         if (a == "move") for (var i = 0; i < 10; i++) { Send(0, 5, 3, 1); Thread.Sleep(8); }

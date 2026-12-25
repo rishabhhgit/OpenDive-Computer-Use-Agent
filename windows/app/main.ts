@@ -27,7 +27,7 @@ let kept: Prefs = prefs((() => { try { return JSON.parse(readFileSync(file, 'utf
 function save(p: Prefs) { kept = p; const text = JSON.stringify(p); try { writeFileSync(`${file}.new`, text); renameSync(`${file}.new`, file) } catch { try { writeFileSync(file, text) } catch { /* The disk is full. It goes on without. */ } } }
 
 // ---------- windows ----------
-let bar: BrowserWindow, desk: BrowserWindow, ink: BrowserWindow | null = null, panel: Panel, tray: Tray | null = null, ending = false
+let bar: BrowserWindow, desk: BrowserWindow, ink: BrowserWindow | null = null, panel: Panel, ears: Ears, tray: Tray | null = null, ending = false
 const hands = new Link(), engine = new Link()
 const page = { preload: join(import.meta.dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, devTools: !app.isPackaged }
 /** Nothing in a page can lead anywhere else. */
@@ -93,7 +93,7 @@ async function start() {
   session.defaultSession.setPermissionCheckHandler((c, what) => what === 'media' && ours(c))
   Menu.setApplicationMenu(null)
 
-  const ears = new Ears(m => tell(m), h => panel.heard(h), t => panel.urgent(t), t => panel.hits('open', t), s => panel.speech(s))
+  ears = new Ears(DATA, tell, h => panel.heard(h), s => panel.speech(s))
   const world: World = {
     engine: m => engine.send(m), begin: startEngine, hands: { call: (op, a, ms) => hands.call(op, a, ms), send: m => hands.send(m) }, pages: tell,
     bar: {
@@ -134,7 +134,7 @@ async function start() {
     panel.pressed(what, value)
   })
   for (const [name, on] of [['focus', true], ['blur', false]] as const) bar.on(name as 'focus', () => panel.keys(on))
-  startHands(); panel.start()
+  startHands(); panel.start(); ears.begin()
 
   screen.on('display-metrics-changed', moved); screen.on('display-added', moved); screen.on('display-removed', moved)
   powerMonitor.on('lock-screen', () => panel.locked(true)); powerMonitor.on('unlock-screen', () => panel.locked(false)); powerMonitor.on('suspend', () => panel.locked(true)); powerMonitor.on('resume', () => panel.locked(false))
@@ -208,7 +208,6 @@ function menu(which: string): Menu {
     : can ? [go(b.mic ? 'Stop Listening' : 'Talk', 'mic', b.mic ? 'off' : 'on'), go('Type', 'typing'), ...(working(b) ? [go('Stop the Task', 'stop')] : [])] : []
   if (list.length) list.push(gap)
   list.push(go('Open the Window', 'page'), go('Settings…', 'page', 'settings'), go('Pet and Look…', 'page', 'look'))
-  if (b.update.state === 'ready' && !working(b)) list.push(go('Restart to Update', 'update', 'restart'))
   if (which === 'bar') {
     if (b.moved) list.push(go('Back to the Top', 'home'))
     if (others.length) list.push({ label: 'To the Other Screen', click: () => { kept.screen = others[0].id; kept.spot = null; panel.remember(kept.window, others[0].id); place(); tell({ play: 'rise' }) } })
@@ -218,4 +217,4 @@ function menu(which: string): Menu {
   return Menu.buildFromTemplate(list)
 }
 app.on('before-quit', () => { ending = true })
-app.on('will-quit', () => { globalShortcut.unregisterAll(); panel?.close(); engine.stop(); hands.stop(); tray?.destroy() })
+app.on('will-quit', () => { globalShortcut.unregisterAll(); panel?.close(); ears?.close(); engine.stop(); hands.stop(); tray?.destroy() })

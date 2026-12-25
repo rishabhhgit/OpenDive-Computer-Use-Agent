@@ -8,7 +8,7 @@ export type FromApp =
   | { pointer: [number, number] | null }
   | { play: string; x?: number; y?: number; level?: number; text?: string }
   /** To the part of the page that listens. */
-  | { ears: 'start' | 'stop' | 'forget'; port?: number }
+  | { ears: 'start' | 'stop' }
 export interface Bridge {
   /** Something was pressed or typed. */
   send(what: string, value?: unknown): void

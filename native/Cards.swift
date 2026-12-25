@@ -77,9 +77,9 @@ private struct AnswerCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       if short {
-        Top(close: "Close", shut: shut) { Blocks(text: b.reply, size: 15, select: false).padding(.top, 2) } right: { CopyButton(text: b.reply) }.padding(.bottom, 14)
+        Top(close: "Close", shut: shut) { Blocks(text: b.reply, size: 15, select: false).padding(.top, 2) } right: { buttons }.padding(.bottom, 14)
       } else {
-        Top(close: "Close", shut: shut) { title } right: { CopyButton(text: b.reply) }
+        Top(close: "Close", shut: shut) { title } right: { buttons }
         Answer(text: b.reply, room: b.room - 40).padding(.top, 2)
       }
       if !b.notice.isEmpty { Notice(text: b.notice, problem: b.status == "error").font(.system(size: 13)).padding(.horizontal, Size.text).padding(.bottom, 14) }
@@ -91,6 +91,10 @@ private struct AnswerCard: View {
       else { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Tone.mint); Text("Done") }
     }
     .font(.system(size: 13, weight: .semibold)).foregroundStyle(Tone.soft)
+  }
+  @ViewBuilder private var buttons: some View {
+    if b.speaking { IconButton("speaker.slash.fill", "Stop reading", side: 24) { b.act("hush", "") }.transition(.opacity) }
+    CopyButton(text: b.reply)
   }
   private func shut() { b.act("dismiss", "") }
 }

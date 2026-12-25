@@ -237,6 +237,8 @@ struct SettingsPage: View {
         Line()
         Row("Access", b.access == "full" ? "It does what you say, in any app" : b.access == "screen" ? "It asks before Terminal, System Settings and code apps" : "It does nothing on this Mac") { Segments(name: "Access", options: [("full", "Complete"), ("screen", "Limited"), ("none", "Off")], value: b.access) { b.act("access", $0) } }
         Line()
+        Row("Reads aloud", "Answers to what you said, in your language") { Segments(name: "Reads aloud", options: [("yes", "When I speak"), ("no", "Never")], value: b.aloud ? "yes" : "no") { b.act("aloud", $0) } }
+        Line()
         Row("Shortcut", "Brings it from any app") { Segments(name: "Shortcut", options: ["ctrl+space", "ctrl+option+space", "shift+cmd+space", "shift+cmd+k"].map { ($0, pretty($0)) }, value: b.shortcut) { b.act("shortcut", $0) } }
         Line()
         Row("Version \(Update.own)", version) { newest }

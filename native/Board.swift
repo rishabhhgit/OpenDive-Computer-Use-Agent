@@ -66,6 +66,8 @@ struct Update: Equatable {
   @Published var heard = false
   /// It reads its answer to you.
   @Published var speaking = false
+  /// It reads answers to you when you asked aloud.
+  @Published var aloud = true
   @Published var draft = ""
   /// The bar is open for you to write in.
   @Published var writing = false

@@ -4,5 +4,5 @@
     "strict": true, "skipLibCheck": true, "noUnusedLocals": true, "rootDir": "..", "noEmitOnError": false,
     "allowImportingTsExtensions": true, "rewriteRelativeImportExtensions": true, "erasableSyntaxOnly": true, "verbatimModuleSyntax": true
   },
-  "include": ["ui", "app", "../engine", "../test/windows.test.ts"]
+  "include": ["ui", "app", "../engine", "../test/windows.test.ts", "../test/windows.app.ts"]
 }

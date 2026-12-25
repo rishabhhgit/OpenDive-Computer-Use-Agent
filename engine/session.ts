@@ -87,8 +87,8 @@ function stopWord(text: string) {
   if (!recent && settings.access !== 'none' && isMedia(text)) return start(text)
   show({ notice: 'Nothing is running.' })
 }
-/** Something the user said or typed. */
-async function instruct(text: string, spoken: boolean): Promise<void> {
+/** Something the user said or typed. `other`: the same words as a second listener has read them. */
+async function instruct(text: string, spoken: boolean, other = ''): Promise<void> {
   text = text.trim().slice(0, 20_000)
   if (!text || (spoken && isNoise(text))) return
   if (isStop(text)) return stopWord(text)
@@ -102,7 +102,12 @@ async function instruct(text: string, spoken: boolean): Promise<void> {
   }
   // "Good" or "thanks" after the work is done is not a new task.
   if (!busy() && spoken && isThanks(text) && !asks(says)) return
-  await start(text)
+  await start(both(text, other))
+}
+/** Two listeners seldom mishear the same word, so the model gets both readings where they differ, and works out what was said. */
+function both(text: string, other: string) {
+  const same = (t: string) => t.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')
+  return !other || same(other) === same(text) ? text : `${text}\n(The same words as a second listener heard them: ${other.trim().slice(0, 20_000)})`
 }
 async function start(text: string) {
   // While it works, new words go straight to it.
@@ -167,7 +172,7 @@ async function event(name: string, d: any): Promise<void> {
     return allowed(p)
   }
   if (name === 'typed') return instruct(String(d.text), false)
-  if (name === 'said') return instruct(String(d.text), true)
+  if (name === 'said') return instruct(String(d.text), true, String(d.other ?? ''))
   if (name === 'stop') {
     computer.stopped(Number(d.n) || 0)
     if (d.text) stopWord(String(d.text)); else { stopAll(); show({ notice: '' }) }

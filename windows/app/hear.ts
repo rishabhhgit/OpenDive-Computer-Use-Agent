@@ -1,5 +1,5 @@
+import { open } from '../../engine/ears/nemotron.ts'
 import { Listener, type Said } from './listen.ts'
-import { open } from './nemotron.ts'
 
 // Listens, in a process of its own: whatever this does to the processor, the logo goes on moving smoothly, and if it ever fails, only this is started again.
 // It gets the sound of the microphone and the words that count at once, and tells what was said.

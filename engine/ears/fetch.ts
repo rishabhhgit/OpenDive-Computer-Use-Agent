@@ -3,17 +3,17 @@ import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync,
 import { join } from 'node:path'
 
 /** A file that is too large to come with the app. It is fetched once, from a fixed version, and used only if it is exactly the expected one. */
-export interface Model { file: string; size: number; sha256: string; url: string }
+export interface Wanted { file: string; size: number; sha256: string; url: string }
 /** Reads Hindi, English and both mixed. Made by NVIDIA (Nemotron 3.5 ASR, licence OpenMDW-1.1), packed for transcribe.cpp. */
-export const NEMOTRON: Model = {
+export const NEMOTRON: Wanted = {
   file: 'nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf', size: 751_094_240, sha256: 'b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c',
   url: 'https://huggingface.co/handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf/resolve/53ce288f69326b415aeef030cfcb02a08a8096dd/nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf',
 }
-export const path = (dir: string, m: Model) => join(dir, m.file)
-export const have = (dir: string, m: Model) => { try { return statSync(path(dir, m)).size === m.size } catch { return false } }
+export const path = (dir: string, m: Wanted) => join(dir, m.file)
+export const have = (dir: string, m: Wanted) => { try { return statSync(path(dir, m)).size === m.size } catch { return false } }
 
 /** Fetches it, or the rest of it if an earlier try did not finish. `progress`: from 0 to 1. */
-export async function fetchModel(dir: string, m: Model, progress: (part: number) => void, get: typeof fetch = fetch, stop?: AbortSignal): Promise<void> {
+export async function fetchFile(dir: string, m: Wanted, progress: (part: number) => void, get: typeof fetch = fetch, stop?: AbortSignal): Promise<void> {
   if (have(dir, m)) return
   mkdirSync(dir, { recursive: true })
   const part = `${path(dir, m)}.part`, was = existsSync(part) ? statSync(part).size : 0, from = was < m.size ? was : 0

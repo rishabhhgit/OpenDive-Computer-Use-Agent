@@ -25,10 +25,22 @@ jobs:
         run: node --test test/windows.test.ts
       - name: The hands and eyes, on the screen
         if: always()
+        env: { OPENDIVE_TRACE: '1' }
         run: node --test --test-timeout=60000 test/windows.screen.ts
+      - name: Keep the speech model
+        if: always()
+        uses: actions/cache@v4
+        with: { path: speech, key: nemotron-3.5-q8 }
+      - name: The speech model
+        if: always()
+        env: { OPENDIVE_MODELS: '${{ github.workspace }}/speech' }
+        run: |
+          node -e "import('./engine/ears/fetch.ts').then(m => m.fetchFile('speech', m.NEMOTRON, () => {})).then(() => process.exit(0))"
+          node test/windows.ears.ts
       - name: The finished app, on the screen
         if: always()
-        run: node --test --test-timeout=60000 test/windows.app.ts
+        env: { OPENDIVE_MODELS: '${{ github.workspace }}/speech' }
+        run: node --test --test-timeout=90000 test/windows.app.ts
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: pictures, path: windows/dist/shots, if-no-files-found: ignore }

@@ -1,6 +1,7 @@
 import * as accounts from './accounts.ts'
 import { agent, asks, busy, clear, forget, init, interrupt, kill, renew, respond, send, shutdown, warm, withdraw } from './agent.ts'
 import * as computer from './computer.ts'
+import * as ears from './ears.ts'
 import { keys, SECRETS } from './limits.ts'
 import * as panel from './panel.ts'
 import { NOTHING } from './rules.ts'
@@ -22,7 +23,7 @@ const complain = (e: unknown) => show({ notice: oneLine(errText(e), 240) })
 const config = () => ({
   stop: STOP, no: NO, yes: YES, open: OPEN, noise: NOISE, secrets: SECRETS, expected: EXPECTED,
   agent: settings.agent, accounts: accounts.list(),
-  model: settings.model, speed: settings.speed, access: settings.access, shortcut: settings.shortcut, instructions: settings.instructions,
+  ears: ears.state(), model: settings.model, speed: settings.speed, access: settings.access, shortcut: settings.shortcut, instructions: settings.instructions,
 })
 const refresh = () => panel.tell('config', config())
 

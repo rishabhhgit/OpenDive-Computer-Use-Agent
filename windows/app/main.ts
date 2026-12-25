@@ -71,8 +71,15 @@ function pointer() {
   const p = screen.getCursorScreenPoint(), b = bar.getBounds(), inside = p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height
   bar.webContents.send('tell', { pointer: inside ? [p.x - b.x, p.y - b.y] : null } satisfies FromApp)
 }
-// While it takes clicks it looks again by itself, so that it can never keep one that is not for it. Without the hands it has to look all the time.
-setInterval(() => { if (bar && !bar.isDestroyed() && (solid || !hands.running)) pointer() }, 100)
+// While it takes clicks it looks again by itself, so that it can never keep one that is not for it. A pen or another program can also move the pointer without a mouse.
+let last = '', beat = 0
+setInterval(() => {
+  if (!bar || bar.isDestroyed() || !bar.isVisible() || (!solid && hands.running && ++beat % 3)) return
+  const p = screen.getCursorScreenPoint(), now = `${p.x},${p.y}`
+  if (solid || now !== last) { last = now; pointer() }
+}, 100)
+/** Gives the keyboard back to the window you were working in. Windows would choose any other one of this app. */
+const raise = (window: number) => { if (window) hands.call('raise', { window }).catch(() => {}) }
 
 // ---------- starting ----------
 if (!app.requestSingleInstanceLock()) app.quit()
@@ -99,7 +106,7 @@ async function start() {
     bar: {
       show(on) { if (on) { if (!bar.isVisible()) bar.showInactive(); bar.moveTop() } else if (!panel.b.shapes.length) bar.hide() },
       keys(on) {
-        if (!on) { bar.setFocusable(false); bar.setSkipTaskbar(true); if (front) hands.call('raise', { window: front }).catch(() => {}); else bar.blur(); return }
+        if (!on) { bar.setFocusable(false); bar.setSkipTaskbar(true); if (front) raise(front); else bar.blur(); return }
         // The window you are working in gets the keyboard back afterwards.
         hands.call('front', {}, 400).then(r => { front = r.window || front }).catch(() => {}).finally(() => { bar.setFocusable(true); bar.setSkipTaskbar(true); bar.focus(); bar.webContents.focus(); tell({ play: 'focus' }) })
       },
@@ -110,8 +117,12 @@ async function start() {
     },
     desk: {
       visible: () => desk.isVisible() && !desk.isMinimized(), using: () => desk.isFocused(),
-      show() { const fresh = !desk.isVisible(); if (desk.isMinimized()) desk.restore(); desk.show(); desk.focus(); return fresh },
-      away: () => desk.hide(), small: () => desk.minimize(), close() { if (!desk.isVisible()) return; desk.hide(); panel.windowClosed() },
+      show() {
+        const fresh = !desk.isVisible()
+        hands.call('front', {}, 400).then(r => { before = r.window || before }).catch(() => {}).finally(() => { if (desk.isMinimized()) desk.restore(); desk.show(); desk.focus() })
+        return fresh
+      },
+      away: leave, small: () => desk.minimize(), close() { if (!desk.isVisible()) return; leave(); panel.windowClosed() },
       carry(way) { if (way === 'start') { const [x, y] = desk.getPosition(); from = [x, y]; size = desk.getSize() as [number, number]; return } if (Array.isArray(way)) desk.setBounds({ x: Math.round(from[0] + way[0]), y: Math.round(from[1] + way[1]), width: size[0], height: size[1] }) },
     },
     ears, voice: t => tell({ play: 'speak', text: t }),
@@ -141,7 +152,9 @@ async function start() {
 }
 /** With another screen, positions from the last picture are wrong, so the agent has to look again. */
 function moved() { hands.send({ op: 'changed' }); place() }
-let from: [number, number] = [0, 0], size: [number, number] = [680, 620]
+let from: [number, number] = [0, 0], size: [number, number] = [680, 620], before = 0
+/** The window goes, and the one you came from is in front again. */
+function leave() { const used = desk.isFocused(); desk.hide(); if (used) raise(before) }
 /** The window with the pages. In the middle, and low enough that the logo at the top of the screen does not cover it. */
 function window() {
   const k = screen.getPrimaryDisplay().workArea, top = k.y + 8 + 99 + 16, high = Math.min(620, k.y + k.height - top - 12), s = kept.window
@@ -151,7 +164,7 @@ function window() {
   const note = () => panel.windowSeen(w.isVisible() && !w.isMinimized(), w.isFocused())
   for (const e of ['focus', 'blur', 'show', 'hide', 'minimize', 'restore']) w.on(e as 'focus', note)
   // Closing it only puts it away.
-  w.on('close', e => { if (ending) return; e.preventDefault(); w.hide(); panel.windowClosed() })
+  w.on('close', e => { if (ending) return; e.preventDefault(); leave(); panel.windowClosed() })
   const keep = () => { if (w.isVisible() && !w.isMinimized()) { const b = w.getBounds(); kept.window = [b.x, b.y, b.width, b.height]; panel.remember(kept.window) } }
   w.on('moved', keep); w.on('resized', keep); w.on('hide', keep)
   return w

@@ -2,6 +2,7 @@ node_modules
 .DS_Store
 # What is made when the Windows app is built.
 windows/dist
+speech/
 windows/hands/bin
 windows/hands/obj
 test/pad/bin

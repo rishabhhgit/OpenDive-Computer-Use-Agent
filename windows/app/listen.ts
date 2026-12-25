@@ -1,15 +1,9 @@
+import type { Ear, Live } from '../../engine/ears/nemotron.ts'
+
 // Decides when someone is speaking and turns each stretch of speech into text. Works on sound alone, 16,000 numbers a second, so it can be tested without a microphone.
 // The same rules about pauses, noise and "stop" as in native/Voice.swift on the Mac.
 
 export const RATE = 16_000
-/** Something that turns sound into text. */
-export interface Ear {
-  /** Follows you while you speak, so that "stop" counts before the sentence is over. */
-  live?(): Promise<Live>
-  /** Reads a stretch that is over. */
-  read(sound: Float32Array): Promise<string>
-}
-export interface Live { feed(sound: Float32Array): Promise<string>; end(): Promise<void> }
 export type Said = { level: number } | { hearing: boolean } | { final: string; other?: string }
 
 /** One stretch of speech. `text`: what the quick listener has understood so far, `at`: when that last changed, and `reached`: how far it has listened. */

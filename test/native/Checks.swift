@@ -244,7 +244,7 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     var heard = 0, v: Voice!
     v = Voice { h in
       switch h {
-      case .final(let t): print("said", t)
+      case .final(let t, _): print("said", t)
       case .failed(let t): print("failed", t)
       case .hearing(let on): if on { heard += 1; if press, heard == 1 { Task { @MainActor in v.forget() } } }
       default: break

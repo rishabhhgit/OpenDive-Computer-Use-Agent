@@ -6,12 +6,15 @@ import os
 /// sentence, so nobody has to choose a language.
 @MainActor final class Voice {
   /// `hearing`: words are being recognised right now. The words themselves leave this class only when an instruction is complete.
-  enum Heard { case state(String), hearing(Bool), final(String), level(Float), failed(String) }
+  /// The second text of `final` is how another recognizer has read the same words, or nothing.
+  enum Heard { case state(String), hearing(Bool), final(String, String), level(Float), failed(String) }
   private let tell: (Heard) -> Void
   /// Words that stop the agent. They are passed on at once instead of waiting for a longer pause.
   var urgent: (String) -> Bool = { _ in false }
   /// Whether a text stops in the middle of a sentence, as in "open the".
   var unfinished: (String) -> Bool = { _ in false }
+  /// Another recognizer. It gets the sound of a stretch, 16,000 samples a second, and answers with nothing if it is not there or too slow.
+  var second: (([Int16]) async -> String)?
   /// Words the recognizer should expect, for example the names of what is on the screen.
   var expected: [String] = [] { didSet { if expected != oldValue { wanted = Set(expected.flatMap { $0.lowercased().split(separator: " ").map(String.init) }.filter { $0.count > 3 }); if let p = next { Task { for e in p.ears { try? await e.analyzer.setContext(hints) } } } } } }
   private var wanted: Set<String> = []
@@ -30,6 +33,8 @@ import os
   /// Changes when what was being said no longer counts.
   private var era = 0
   private var next: Piece?, open: Piece?, closing = 0, said = "", last: Task<Void, Never>?, broke = 0
+  /// The same as `said`, as the other recognizer has read it.
+  private var also = ""
 
   init(_ tell: @escaping (Heard) -> Void) { self.tell = tell }
 
@@ -118,7 +123,7 @@ import os
       locale = l; format = f
       let first = try await piece()
       guard mine == run else { return await drop(first) }
-      next = first; open = nil; closing = 0; said = before
+      next = first; open = nil; closing = 0; said = before; also = before
       let from: AVAudioFormat, e = AVAudioEngine()
       var played: AVAudioFile?, clean = false
       if file == nil, cancel, (try? e.inputNode.setVoiceProcessingEnabled(true)) != nil {
@@ -171,14 +176,14 @@ import os
     feed?.ready(nil); feed = nil
     watching?.cancel(); watching = nil
     for p in [next, open].compactMap({ $0 }) { p.over = true; for e in p.ears { e.input.finish(); e.reader?.cancel(); Task { await e.analyzer.cancelAndFinishNow() } } }
-    next = nil; open = nil; said = ""; closing = 0; unsent = ""
+    next = nil; open = nil; said = ""; also = ""; closing = 0; unsent = ""
   }
 
   /// Someone may be speaking, even if no word has been recognised yet.
   var talking: Bool { open != nil || closing > 0 }
   /// You pressed Stop: what you were just saying must not start anything afterwards. The recognizers go on until you pause or no
   /// more words come, so that the rest of the sentence is forgotten too and not taken for something new.
-  func forget() { era += 1; said = ""; unsent = ""; if let p = open { p.wordsAt = p.reached } }
+  func forget() { era += 1; said = ""; also = ""; unsent = ""; if let p = open { p.wordsAt = p.reached } }
 
   private var soFar: String { joined(said, open.map { $0.era == era ? $0.text : "" } ?? "") }
   private func drop(_ p: Piece) async { p.over = true; for e in p.ears { await e.analyzer.cancelAndFinishNow() } }
@@ -224,6 +229,9 @@ import os
   }
   private func close(_ p: Piece) {
     open = nil; closing += 1; p.over = true
+    let sound = feed?.taken() ?? []
+    var twice: Task<String, Never>?
+    if let f = second, p.era == era, sound.count > 4000 { twice = Task { await f(sound) } }
     feed?.ready(next?.inputs)
     for e in p.ears { e.input.finish() }
     let mine = run, before = last, slow = p.careful.analyzer
@@ -233,17 +241,21 @@ import os
       _ = await other
       for e in p.ears { _ = try? await e.reader?.value }
       await before?.value
+      // A stop word does not wait for anybody.
+      let t = p.read, now = self.map { $0.urgent(t) || $0.urgent(p.text) } ?? true
+      var o = ""
+      if !now, let twice { o = await twice.value.trimmingCharacters(in: .whitespacesAndNewlines) }
       guard let s = self, mine == s.run else { return }
       s.closing -= 1
       guard p.era == s.era else { return }
-      let t = p.read
-      if t.contains(where: { $0.isLetter || $0.isNumber }) { s.said = s.joined(s.said, t); s.broke = 0 }
+      if t.contains(where: { $0.isLetter || $0.isNumber }) { s.also = s.joined(s.also, o.isEmpty ? t : o); s.said = s.joined(s.said, t); s.broke = 0 }
+      else if o.contains(where: { $0.isLetter || $0.isNumber }) { s.also = s.joined(s.also, o); s.said = s.joined(s.said, o) }
       s.unsent = s.soFar
       // One short word is easily misheard, and missing "stop" matters most, so the other guesses count too.
-      if let stop = ([t] + (t.split(separator: " ").count < 3 ? [p.text] + p.careful.others + p.quick.others : [])).first(where: s.urgent) { s.said = stop; s.send() }
+      if let stop = ([t] + (t.split(separator: " ").count < 3 ? [p.text] + p.careful.others + p.quick.others : [])).first(where: s.urgent) { s.said = stop; s.also = stop; s.send() }
     }
   }
-  private func send() { let t = said; said = ""; unsent = ""; if !t.isEmpty { tell(.final(t)) } }
+  private func send() { let t = said, o = also; said = ""; also = ""; unsent = ""; if !t.isEmpty { tell(.final(t, o == t ? "" : o)) } }
 
   private func play(_ f: AVAudioFile, _ feed: Feed) async throws {
     let from = f.processingFormat, size = AVAudioFrameCount(from.sampleRate / 10)
@@ -261,7 +273,7 @@ private final class Feed: @unchecked Sendable {
   private let any = OSAllocatedUnfairLock(initialState: false)
   /// Whether the microphone has given any sound at all, even noise.
   var heard: Bool { any.withLock { $0 } }
-  private struct State { var out: [AsyncStream<AnalyzerInput>.Continuation]?; var recent: [AVAudioPCMBuffer] = []; var length = 0.0; var speaking = false; var began = 0.0; var loud = 0.0 }
+  private struct State { var out: [AsyncStream<AnalyzerInput>.Continuation]?; var sound: [Int16] = []; var recent: [AVAudioPCMBuffer] = []; var length = 0.0; var speaking = false; var began = 0.0; var loud = 0.0 }
   private let state = OSAllocatedUnfairLock(uncheckedState: State())
   var loudAt: Double { state.withLockUnchecked { $0.loud } }
   var beganAt: Double { state.withLockUnchecked { $0.began } }
@@ -273,6 +285,15 @@ private final class Feed: @unchecked Sendable {
   }
   /// The recognizers for the next stretch of speech, or nil while they are still being made ready.
   func ready(_ out: [AsyncStream<AnalyzerInput>.Continuation]?) { state.withLockUnchecked { $0.out = out; $0.speaking = false } }
+  /// The sound of the stretch that is over, for the other recognizer. Empty if the speech model wants a form that one does not know.
+  func taken() -> [Int16] { state.withLockUnchecked { let s = $0.sound; $0.sound = []; return s } }
+  private static func samples(_ b: AVAudioPCMBuffer) -> [Int16] {
+    guard b.format.sampleRate == 16000 else { return [] }
+    let n = Int(b.frameLength), step = b.format.isInterleaved ? Int(b.format.channelCount) : 1
+    if let d = b.int16ChannelData?[0] { return (0..<n).map { d[$0 * step] } }
+    if let d = b.floatChannelData?[0] { return (0..<n).map { Int16(max(-1, min(1, d[$0 * step])) * 32767) } }
+    return []
+  }
 
   /// The echo filter delivers several channels. The first one is your voice.
   private func first(_ b: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
@@ -313,10 +334,11 @@ private final class Feed: @unchecked Sendable {
         // Include the moment before, or the first sound of the first word is lost.
         s.speaking = true
         if s.began == 0 { s.began = now }
-        for r in s.recent { for x in o { x.yield(AnalyzerInput(buffer: r)) } }
+        s.sound = []
+        for r in s.recent { for x in o { x.yield(AnalyzerInput(buffer: r)) }; s.sound += Feed.samples(r) }
         s.recent = []; s.length = 0
       }
-      if s.speaking { for x in s.out ?? [] { x.yield(AnalyzerInput(buffer: out)) }; return }
+      if s.speaking { for x in s.out ?? [] { x.yield(AnalyzerInput(buffer: out)) }; s.sound += Feed.samples(out); return }
       // Kept longer while no recognizer is ready, so nothing said meanwhile is lost.
       s.recent.append(out); s.length += seconds
       while s.length > (s.out == nil ? 4 : 0.4), let f = s.recent.first { s.length -= Double(f.frameLength) / to.sampleRate; s.recent.removeFirst() }

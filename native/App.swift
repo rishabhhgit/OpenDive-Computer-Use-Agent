@@ -55,6 +55,8 @@ import SwiftUI
   /// You asked aloud, so the answer is read to you.
   private var spoke = false
   private let speaker = Speaker()
+  /// What the second listener has been asked and not answered yet.
+  private var asking = 0, waiting: [Int: CheckedContinuation<String, Never>] = [:]
   /// When something last happened here. After a while of nothing the pet falls asleep.
   private var stirred = 0.0
   /// The window was opened at the start, if something was missing.
@@ -75,6 +77,7 @@ import SwiftUI
     }
     ui.panel.toggle = { [weak self] in self?.swap() }
     b.me = Personal(prefs.dictionary(forKey: "personal") ?? [:]); b.aloud = !prefs.bool(forKey: "silent")
+    voice.second = { [weak self] in await self?.listenTwice($0) ?? "" }
     speaker.changed = { [weak self] on in self?.b.speaking = on }
     b.$me.dropFirst().debounce(for: .milliseconds(300), scheduler: RunLoop.main).sink { prefs.set($0.saved, forKey: "personal") }.store(in: &bag)
     // The card opens and closes with what there is to show.
@@ -197,7 +200,7 @@ import SwiftUI
       expected = o["expected"] as? [String] ?? []; expect([])
       hands.speed = Speed(rawValue: o["speed"] as? String ?? "") ?? .balanced; b.speed = hands.speed.rawValue
       b.model = o["model"] as? String ?? "fast"; b.agent = o["agent"] as? String ?? ""; b.access = o["access"] as? String ?? "none"; b.instructions = o["instructions"] as? String ?? ""
-      b.accounts = accounts(o["accounts"])
+      b.accounts = accounts(o["accounts"]); b.ears = ears(o["ears"] as? [String: Any] ?? [:])
       if let k = o["shortcut"] as? String { b.shortcut = k; if k != shortcut, !quiet { hotkey(k) } }
       b.connected = true
       let have = permissions()
@@ -211,6 +214,8 @@ import SwiftUI
       greet()
       return [:]
     case "status": return permissions()
+    case "heard": answered(Int(num(o, "n")), o["text"] as? String ?? ""); return [:]
+    case "ears": b.ears = ears(o); return [:]
     case "update":
       let u = Update(state: o["state"] as? String ?? "off", version: o["version"] as? String ?? "", text: o["text"] as? String ?? "")
       b.update = u
@@ -286,6 +291,7 @@ import SwiftUI
   }
   private func choices(_ o: Any?) -> [Choice] { (o as? [[String: String]] ?? []).map { Choice(id: $0["id"] ?? "", title: $0["title"] ?? "", detail: $0["detail"] ?? "") } }
 
+  private func ears(_ o: [String: Any]) -> Ears { Ears(state: o["state"] as? String ?? "none", part: num(o, "part"), text: o["text"] as? String ?? "") }
   private func accounts(_ o: Any?) -> [Account] {
     (o as? [[String: Any]] ?? []).map { a in
       func s(_ k: String) -> String { a[k] as? String ?? "" }
@@ -404,7 +410,7 @@ import SwiftUI
     case .state(let t): say(t)
     case .level(let l): ui.meter.add(l)
     case .hearing(let on): b.hearing = on; if on { stir() }
-    case .final(let t):
+    case .final(let t, let other):
       if hits("stop", t) {
         // While it only reads to you, "stop" means the reading.
         let reads = b.speaking
@@ -413,7 +419,7 @@ import SwiftUI
       }
       if hits("noise", t) || speaker.echoes(t) || decided(t) { return }
       speaker.stop(); spoke = true
-      understood(); note("", spoken: true); event("said", ["text": t])
+      understood(); note("", spoken: true); event("said", ["text": t, "other": other])
     case .failed(let t): b.mic = false; b.hearing = false; ui.meter.clear(); say(t)
     }
   }
@@ -435,10 +441,21 @@ import SwiftUI
     if quiet || on == b.mic || on && !b.connected { return }
     let unsent = voice.unsent
     b.mic = on; b.hearing = false; b.notice = ""; ui.meter.clear()
-    if on { Task { await voice.start() }; return }
+    if on { event("ears", ["do": "wake"]); Task { await voice.start() }; return }
     voice.stop()
-    if keep && !unsent.isEmpty { heard(.final(unsent)) }
+    event("ears", ["do": "rest"])
+    if keep && !unsent.isEmpty { heard(.final(unsent, "")) }
   }
+  /// Another recognizer reads the same sound, see engine/ears.ts. It gets as long as it needs on a Mac that is not busy, and then you do not wait for it.
+  private func listenTwice(_ sound: [Int16]) async -> String {
+    if b.ears.state != "ready" { return "" }
+    asking += 1
+    let n = asking
+    event("ears", ["do": "hear", "n": n, "sound": sound.withUnsafeBytes { Data($0) }.base64EncodedString()])
+    Task { try? await Task.sleep(for: .seconds(1 + Double(sound.count) / 16000 * 0.25)); self.answered(n, "") }
+    return await withCheckedContinuation { waiting[n] = $0 }
+  }
+  private func answered(_ n: Int, _ t: String) { waiting.removeValue(forKey: n)?.resume(returning: t) }
   private func stir() { stirred = uptime(); if b.asleep { b.asleep = false } }
   /// The pet takes part in how it went.
   private func finished() {
@@ -511,6 +528,7 @@ import SwiftUI
     case "update": if v == "check" || b.update.ready && !b.working { event("update", ["do": v]) }
     // What was drawn belongs to the answer.
     case "hush": speaker.stop()
+    case "ears": event("ears", ["do": v])
     case "aloud": prefs.set(v != "yes", forKey: "silent"); b.aloud = v == "yes"; if !b.aloud { speaker.stop() }
     case "dismiss": speaker.stop(); b.reply = ""; b.notice = ""; if b.status == "error" { b.status = "idle" }; if b.drawn { ui.draw([], clear: true) }
     case "speed": b.speed = v; hands.speed = Speed(rawValue: v) ?? .balanced; event("prefs", ["speed": v])

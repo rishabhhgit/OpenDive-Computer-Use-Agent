@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as accounts from './accounts.ts'
 import { shutdown } from './agent.ts'
+import * as ears from './ears.ts'
 import { listen } from './panel.ts'
 import { run } from './session.ts'
 import { serve } from './tools.ts'
@@ -17,11 +18,11 @@ let ending = false
 function end() {
   if (ending) return
   ending = true
-  shutdown(); accounts.shutdown(); update.shutdown()
+  shutdown(); accounts.shutdown(); update.shutdown(); ears.shutdown()
   // Leaves the model's program a moment to end by itself.
   setTimeout(() => process.exit(0), 300)
 }
-listen((name, d) => name === 'update' ? update.event(String(d.do)) : event(name, d), end)
+listen((name, d) => name === 'update' ? update.event(String(d.do)) : name === 'ears' ? ears.event(d) : event(name, d), end)
 update.begin()
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(s, end)
 process.on('uncaughtException', e => console.error(e)); process.on('unhandledRejection', e => console.error(e))

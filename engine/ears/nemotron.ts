@@ -1,13 +1,20 @@
-import type { Ear, Live } from './listen.ts'
+/** Something that turns sound into text. The sound has 16,000 numbers a second. */
+export interface Ear {
+  /** Follows you while you speak, so that "stop" counts before the sentence is over. */
+  live?(): Promise<Live>
+  /** Reads a stretch that is over. */
+  read(sound: Float32Array): Promise<string>
+}
+export interface Live { feed(sound: Float32Array): Promise<string>; end(): Promise<void> }
 
 /** The part of the library that is used here. It is loaded only where somebody listens, because it brings a program for the graphics card along. */
 interface Stream { feed(s: Float32Array): Promise<unknown>; reset(): void; text: { display?: string; committed: string; tentative: string } }
 interface Session { run(s: Float32Array, o: object): Promise<{ text: string }>; stream(o: object): Promise<Stream> }
 interface Library { initialize(): Promise<void>; TranscribeModel: { load(path: string, o: object): Promise<{ createSession(o?: object): Session; backend: string; capabilities: { supportsStreaming: boolean }; dispose(): void }> } }
 
-/** Reads speech on this PC, with the graphics card if there is one, and otherwise with the processor. It finds out by itself whether it hears Hindi, English or both. */
-export async function open(path: string, backend: 'auto' | 'cpu' = 'auto'): Promise<Ear & { device: string; close(): void }> {
-  const { initialize, TranscribeModel } = (await import('transcribe-cpp' as string)) as Library
+/** Reads speech on this computer, with the graphics card if there is one, and otherwise with the processor. It finds out by itself whether it hears Hindi, English or both. `library`: where the library is. */
+export async function open(path: string, backend: 'auto' | 'cpu' = 'auto', library = 'transcribe-cpp'): Promise<Ear & { device: string; close(): void }> {
+  const { initialize, TranscribeModel } = (await import(library)) as Library
   await initialize()
   const model = await TranscribeModel.load(path, { backend }), session = model.createSession(), how = { language: 'auto' }
   // It can do one thing at a time, so whoever comes next waits.

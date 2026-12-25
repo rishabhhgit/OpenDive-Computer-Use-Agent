@@ -1,9 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { have, NEMOTRON, path } from '../engine/ears/fetch.ts'
 import { Link } from '../windows/app/link.ts'
 
 // The finished app on a real screen of Windows, with a made-up AI, used with the mouse and keyboard like a person would. Nobody should use the PC meanwhile.
@@ -12,6 +13,17 @@ const ROOT = join(import.meta.dirname, '..'), APP = process.env.OPENDIVE_APP ?? 
 const only = { skip: process.platform !== 'win32' || !existsSync(APP) }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms)), dir = mkdtempSync(join(tmpdir(), 'opendive-app-')), hands = new Link()
 async function until<T>(f: () => T | Promise<T>, what: string, ms = 15_000): Promise<NonNullable<T>> { for (const end = Date.now() + ms; Date.now() < end; await sleep(25)) { const v = await f(); if (v) return v as NonNullable<T> } throw new Error(`Waited too long for ${what}`) }
+
+/** The speech model, if it was fetched before. */
+const MODELS = process.env.OPENDIVE_MODELS ?? '', hears = MODELS && have(MODELS, NEMOTRON), SAYS = 'Open the calendar and show me tomorrow.', sound = join(dir, 'voice.wav')
+/** What the microphone hears: a second of silence, a voice of Windows, and silence again. */
+function record() {
+  const raw = join(dir, 'raw.wav')
+  spawnSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); $s.SetOutputToWaveFile('${raw}', $f); $s.Speak('${SAYS}'); $s.Dispose()`], { stdio: 'inherit' })
+  const w = readFileSync(raw), pcm = w.subarray(w.indexOf('data') + 8), all = Buffer.concat([Buffer.alloc(32_000), pcm, Buffer.alloc(32_000 * 8)]), head = Buffer.alloc(44)
+  head.write('RIFF', 0); head.writeUInt32LE(36 + all.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(16_000, 24); head.writeUInt32LE(32_000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(all.length, 40)
+  writeFileSync(sound, Buffer.concat([head, all]))
+}
 
 /** A page of the running app. */
 class Page {
@@ -39,7 +51,8 @@ before(async () => {
   if (only.skip) return
   mkdirSync(SHOTS, { recursive: true }); writeFileSync(join(dir, 'settings.json'), JSON.stringify({ access: 'full' }))
   hands.start(HANDS, [], process.env, join(SHOTS, 'hands2.log')); await until(() => hands.running, 'the hands')
-  app = spawn(APP, [`--remote-debugging-port=${PORT}`], { env: { ...process.env, PATH: [join(ROOT, 'test/bin'), process.env.PATH].join(delimiter), OPENDIVE_ONLY_PATH: '1', OPENDIVE_DATA: dir, OPENDIVE_REVIEW_SECONDS: '3' }, stdio: ['ignore', 'inherit', 'inherit'] })
+  if (hears) { mkdirSync(join(dir, 'models')); copyFileSync(path(MODELS, NEMOTRON), path(join(dir, 'models'), NEMOTRON)); record() }
+  app = spawn(APP, [`--remote-debugging-port=${PORT}`, ...(hears ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${sound}%noloop`] : [])], { env: { ...process.env, PATH: [join(ROOT, 'test/bin'), process.env.PATH].join(delimiter), OPENDIVE_ONLY_PATH: '1', OPENDIVE_DATA: dir, OPENDIVE_REVIEW_SECONDS: '3' }, stdio: ['ignore', 'inherit', 'inherit'] })
   bar = await Page.open('bar.html'); desk = await Page.open('desk.html')
 }, { timeout: 90_000 })
 after(async () => { if (only.skip) return; app.kill(); hands.stop(); await sleep(1500); try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) } catch { /* a file is still open */ } })
@@ -75,6 +88,12 @@ test('the window opens, moves, scrolls and closes', only, async () => {
 test('while it works the agent does not see it, and its clicks go through it', only, async () => {
   await click(await bar.spot('.words')); await until(() => bar.run(() => !!document.querySelector('textarea')), 'the field'); await sleep(400); type('HANG\n'); await until(async () => /Stop/.test(await bar.run(() => document.querySelector('.bar')?.innerHTML ?? '')), 'the task'); await sleep(700); await shot('app-7-working-hidden')
   await bar.run(() => (window as any).opendive.send('stop')); await sleep(900); await shot('app-8-stopped')
+})
+test('what you say is understood on this PC and done', { ...only, skip: only.skip || !hears ? 'Only with the speech model' : false }, async () => {
+  const from = Date.now(); await bar.run(() => (window as any).opendive.send('mic', 'on')); await until(() => bar.run(() => /Listening|Got it/.test(document.body.innerText)), 'it to listen'); await shot('app-9-listening')
+  await until(() => bar.run(() => !!document.querySelector('.card .blocks')), 'the answer to what was said', 40_000); await sleep(600); await shot('app-10-heard')
+  const said = await bar.run(() => document.querySelector('.card .blocks')!.textContent!); console.log(`heard after ${((Date.now() - from) / 1000).toFixed(1)} s: ${said}`)
+  assert.match(said, /open the calendar and show me tomorrow/i); await bar.run(() => (window as any).opendive.send('mic', 'off'))
 })
 test('the shortcut hides it and brings it back', only, async () => {
   spawnSync(PAD, ['shortcut']); await until(() => bar.run(() => !document.getElementById('body')!.classList.contains('up')), 'it to hide'); spawnSync(PAD, ['shortcut']); await until(() => bar.run(() => document.getElementById('body')!.classList.contains('up')), 'it to come back')

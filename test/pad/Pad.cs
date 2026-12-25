@@ -28,7 +28,7 @@ static class Pad {
   [DllImport("user32")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32")] static extern bool GetCursorPos(out Point p);
   /// Moves the pointer the way a hand does, not in one jump.
-  static void Go(int x, int y, int steps = 24) { GetCursorPos(out var from); for (var i = 1; i <= steps; i++) { SetCursorPos(from.X + (x - from.X) * i / steps, from.Y + (y - from.Y) * i / steps); Send(0, 0, 0, 1); Thread.Sleep(8); } }
+  static void Go(int x, int y, int steps = 24) { GetCursorPos(out var from); for (var i = 1; i <= steps; i++) { Send(0, i % 2 * 2 - 1, 0, 1); SetCursorPos(from.X + (x - from.X) * i / steps, from.Y + (y - from.Y) * i / steps); Thread.Sleep(8); } }
   static void Letter(char c) { if (c == '\n') { Send(1, 0x0D, 0, 0); Send(1, 0x0D, 0, 2); return; } foreach (var up in new[] { 0, 2 }) { var wide = IntPtr.Size == 8; var d = new byte[wide ? 40 : 28]; var at = wide ? 8 : 4; BitConverter.GetBytes(1).CopyTo(d, 0); BitConverter.GetBytes((ushort)c).CopyTo(d, at + 2); BitConverter.GetBytes(4 | up).CopyTo(d, at + 4); SendInput(1, d, d.Length); } }
 
   [STAThread] static void Main(string[] args) {

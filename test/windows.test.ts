@@ -17,7 +17,7 @@ const WIN = { OPENDIVE_PLATFORM: 'win32' }
 /** Runs a little program with the engine's Windows side. */
 function run(code: string, env: Record<string, string> = {}): any {
   const dir = mkdtempSync(join(tmpdir(), 'opendive-win-'))
-  try { return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code.replaceAll('@/', `${join(import.meta.dirname, '../engine')}/`)], { env: { ...process.env, ...WIN, OPENDIVE_DATA: dir, ...env }, encoding: 'utf8' })) } finally { rmSync(dir, { recursive: true, force: true }) }
+  try { return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code.replaceAll('@/', new URL('../engine/', import.meta.url).href)], { env: { ...process.env, ...WIN, OPENDIVE_DATA: dir, ...env }, encoding: 'utf8' })) } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
 test('shortcuts, protected apps and dangerous keys are those of Windows', () => {
@@ -52,7 +52,9 @@ test('what the user and the AI read is about Windows, and nothing of it about a 
   for (const p of Object.values(r.programs) as any[]) assert.match(p.installer[2], /^https:\/\/[^ ]+\/install\.ps1$/)
 })
 
-test('programs that npm installed on Windows are found behind their batch files', () => {
+test('programs that npm installed on Windows are found behind their batch files', t => {
+  // A program for this test can only be a script, and Windows does not start those by themselves.
+  if (process.platform === 'win32') return t.skip('Only where scripts can be programs')
   const dir = mkdtempSync(join(tmpdir(), 'opendive-npm-')), npm = join(dir, 'npm'), exe = (f: string, text = '#!/bin/sh\necho "$0 $@"\n') => { mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, text); chmodSync(f, 0o755) }
   try {
     exe(join(npm, 'node_modules/@openai/codex/bin/codex.js'), 'console.log("codex", ...process.argv.slice(2))'); exe(join(npm, 'node_modules/tool/bin/tool.exe')); exe(join(dir, 'node/node.exe'), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`)

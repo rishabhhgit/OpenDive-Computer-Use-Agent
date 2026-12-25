@@ -21,6 +21,11 @@ private struct Spring {
   /// Whether anything moves. While nothing does, nothing is drawn, and it costs nothing.
   let wakes = PassthroughSubject<Bool, Never>()
   private(set) var awake = true
+  /// Seconds from one picture to the next. Leaps and waves need every picture. For listening, working and looking around half of them do.
+  /// Measured together with the calmer pet, that takes the drawing from about 22 to 13 % of a core.
+  let paces = PassthroughSubject<Double, Never>()
+  static let quick = 1.0 / 60, steady = 1.0 / 30
+  private(set) var pace = Spirit.quick
   /// Moments. 0: with the next picture. Less than that: not for a long time.
   private var rose = -1.0, hopped = -1.0, cheered = -1.0, shook = -1.0, winked = -1.0, peeked = -1.0, pushedAt = -1.0, lovedAt = -1.0
   private var last = 0.0, run = 0.0, held = false, near: CGVector?, pushed = 0.0, stroked = 0.0, strokedAt = 0.0, side = 1.0, seen = true, nap: DispatchWorkItem?
@@ -134,6 +139,9 @@ private struct Spring {
     }
     if no < 0.6 { f.pose.x = 5.5 * sin(no * 32) * (1 - no / 0.6) }
     f.pose.high = 1 + tall; f.pose.wide = 1 - tall * 0.55
+    let want = held || loved || up < 1.9 || jump < 1 || party < 2 || no < 0.7 || since(pushedAt) < 0.3 ? Spirit.quick : Spirit.steady
+    // Not while the view is being drawn.
+    if want != pace { pace = want; DispatchQueue.main.async { self.paces.send(want) } }
     let quiet = [.rest, .asleep, .sad].contains(mood) && !held && !loved && up > 1.8 && jump > 1 && party > 2 && no > 1.3 && peek > 1.8 && since(winked) > 0.2 && since(pushedAt) > 0.1
     if quiet, x.rests(at: toX), y.rests(at: toY), [size, mask, under, glow, joy, open, awe].allSatisfy({ $0.rests(at: 0) }), eyes.rests(at: sleeps ? 0 : sad ? 0.82 : 1), smile.rests(at: sad ? -0.9 : 1),
        abs(lean.at - leans) < 0.05, abs(lean.speed) < 0.3, abs(left.at - toLeft) + abs(right.at - toRight) < 0.4, abs(curl.speed) < 0.6 { sleep(mood) }
@@ -166,13 +174,14 @@ struct Logo: View {
   /// The room around it, where it hops, waves and lets bubbles go, in parts of its size.
   private static let air: CGFloat = 0.36
   @Kept private var awake = true
+  @Kept private var pace = Spirit.quick
   @Environment(\.accessibilityReduceMotion) private var still
   @Environment(\.flat) private var flat
   @Environment(\.displayScale) private var scale
 
   var body: some View {
     let calm = still || flat, parts = Figure.parts(theme.wear, side: side, scale: max(2, scale)), light = Color(theme.wear.fur[4])
-    TimelineView(.animation(minimumInterval: 1 / 60, paused: calm || !awake || !seen)) { t in
+    TimelineView(.animation(minimumInterval: pace, paused: calm || !awake || !seen)) { t in
       let voice = meter?.level ?? 0, f = calm ? Spirit.still(mood, voice: voice) : spirit.frame(t.date.timeIntervalSinceReferenceDate, mood, voice: voice)
       Canvas { c, s in
         // While something goes on it shines a little on what is around it, and with a voice more.
@@ -189,9 +198,10 @@ struct Logo: View {
       .frame(width: side, height: side)
     }
     .onReceive(spirit.wakes) { awake = $0 }
+    .onReceive(spirit.paces) { pace = $0 }
     .onChange(of: mood) { spirit.wake() }
     .onChange(of: seen) { spirit.show(seen) }
-    .onAppear { awake = spirit.awake }
+    .onAppear { awake = spirit.awake; pace = spirit.pace }
   }
 }
 

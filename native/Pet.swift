@@ -136,9 +136,9 @@ struct Bit { enum Kind { case heart, bubble, spark, crumb, drop, z, bang, food }
     let looks = abs(to - gaze) > 0.02; gaze = to
     // Into another mood it glides, and that takes more pictures than being in it.
     if mood != felt { felt = mood; changedAt = now }
-    let lively = act != nil || now - changedAt < 0.8 || now - loved < 1.4 || now - strokedAt < 0.6 || mood == .hearing || mood == .swimming
+    let lively = act != nil || now - changedAt < 0.8 || now - loved < 1.4 || now - strokedAt < 0.6 || mood == .swimming
     var want = 1.0 / 6
-    if lively { want = 1.0 / 60 } else if mood == .busy { want = 1.0 / 30 } else if mood != .asleep, looks || !bits.isEmpty { want = 1.0 / 20 }
+    if lively { want = 1.0 / 60 } else if mood != .asleep, mood == .busy || mood == .hearing || looks || !bits.isEmpty { want = 1.0 / 20 }
     if want == pace { return }
     pace = want
     // Not while the view is being drawn.

@@ -16,6 +16,7 @@ export const rules = () => [
   `- Do it yourself, to the end. Never tell the user to click, press or open something, and never explain how to do it instead of doing it. Every message is something to do on this ${PC} now, unless it is plainly a question.`,
   '- Start at once. Do not announce a plan. A task comes with the screen as it is at that moment, so act on it directly instead of looking again.',
   `- Put as many steps as you safely can into one call of do, for example open an app, press ${CMD}+n, type. Every call already returns the new screen, so look only when you need to see something first.`,
+  '- After every step it waits by itself until the screen is still. So never add a wait after opening, clicking or typing. Wait only for what really takes long, such as a download, or in a game.',
   '- Click by control number when the control is listed, otherwise by position in the latest screenshot. If text is too small to read, look with an area. For web pages, open the address directly, for example a search address with the words in it. Prefer keyboard shortcuts when they are quicker.',
   '- If one way fails or is refused, try another without asking: a menu, a shortcut, a different app, the website instead of the app. Only when several ways failed, say in one sentence what is in the way.',
   '- Before you say it is done, make sure of it in the latest picture. If it did not work, go on.',

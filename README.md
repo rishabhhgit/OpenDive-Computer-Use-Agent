@@ -5,13 +5,13 @@ An AI you already have an account with does the thinking: Claude, ChatGPT or Gem
 
 <p align="center"><img src="pictures/36-pet-working-on-light.png" alt="The logo and its bar while it works"></p>
 
-OpenDive is a small floating logo with one line of glass below it that says what is going on. Everything else is in a window, like in any other app. It is open source, it is built on your own computer, and it has no server of its own.
+OpenDive is a small floating logo with one line of glass below it that says what is going on. Everything else is in a window, like in any other app. It is open source and has no server of its own.
 
-The Mac app is finished and in use. The [Windows app](#windows) is new: it is in this repository, but there is no download of it yet.
+It runs [on a Mac](#start-on-a-mac) and [on Windows](#start-on-windows), where it looks and works the same.
 
 ![The window](pictures/40-desk-home.png)
 
-## Start
+## Start on a Mac
 
 Run this in the Terminal:
 
@@ -29,12 +29,27 @@ You need:
 The first page of the window shows what is still missing: your AI account, how much it may do, and what macOS has to allow, which is Screen Recording, Accessibility and, if you want to talk, the Microphone.
 You do this once. macOS may close the app when you allow something. It then comes back to this page by itself.
 
+## Start on Windows
+
+1. Download [OpenDive-Setup.exe](https://github.com/rishabhhgit/OpenDive-Computer-Use-Agent/releases/latest/download/OpenDive-Setup.exe) and open it. It installs for you alone and needs no administrator.
+2. Windows warns about it, because this project has no certificate for signing Windows apps. If you trust it, click **More info**, then **Run anyway**. Otherwise [build it yourself](#commands).
+3. The first page of the window shows what is still missing: your AI account, how much it may do, the microphone, and its ears for Hindi and English, which are loaded once (750 MB).
+
+You need Windows 11, or Windows 10 from version 2004 on, and a PC with an x64 processor.
+
+What is different there:
+
+* Windows does not let any app click in windows that run as administrator, and nobody but you can answer its own security questions. There OpenDive stops and tells you.
+* It does not update itself. The settings show when a newer version is out, and a button opens the download.
+
+Every change is built and tested on a real Windows on GitHub: clicking, typing, drawing, speech and the installed app itself. It is new and has not run on many different PCs yet, so please open an issue if something does not work on yours.
+
 ## Updates
 
-OpenDive looks for a new version when it starts and every five minutes. It downloads it and builds it on your Mac while you go on working. Then a dot appears on the tab of the settings, and a button there says **Restart to Update**. It takes a few seconds, and your settings and what you allowed in macOS stay as they are.
+On a Mac, OpenDive looks for a new version when it starts and every five minutes. It downloads it and builds it while you go on working. Then a dot appears on the tab of the settings, and a button there says **Restart to Update**. It takes a few seconds, and your settings and what you allowed in macOS stay as they are.
 Nothing is replaced before you press the button, and never during a task. Only versions signed by the maker of your copy are taken.
 
-To publish a version, commit your changes and run `npm run release` (or `npm run release 1.2.0`). It tests the engine, builds the app once the way the others will, signs it and puts it on GitHub.
+To publish a version, commit your changes and run `npm run release` (or `npm run release 1.2.0`). It tests the engine, builds the app once the way the others will, signs it and puts it on GitHub. There the installer for Windows is built and added to it a few minutes later.
 The key that signs updates is in `~/.config/opendive/release-key.pem`. Keep a copy of it: without it, the apps that are out there cannot be updated any more. If you publish your own version of OpenDive, change `updates` in `package.json` to your repository and empty its `key`.
 
 ## Use
@@ -49,13 +64,13 @@ The key that signs updates is in `~/.config/opendive/release-key.pem`. Keep a co
 | Take over | Use the mouse or keyboard. It waits, looks again and goes on |
 | Move it | Take it anywhere: at the logo, the bar, the pet or a card. It stays where you leave it. A right click on it has "Back to the Top" |
 | Close it | The bar, every card and the window have a cross |
-| Settings | Point at the logo and click the gear, or open the app from the Dock |
+| Settings | Point at the logo and click the gear, or open the app from the Dock. On Windows: from the Start menu |
 
 What you say is never shown, neither while you speak nor afterwards. While it listens you see a wave, and "Got it" once it has understood.
 
 Before it sends, deletes, buys or runs something, a countdown of a few seconds gives you time to say no. Without a no it goes ahead.
 
-The window has what you asked for since you opened the app (things you said appear only as "Spoken request"), your accounts, your pet and the settings.
+The window has a line to type or speak, your accounts, your pet and the settings. OpenDive keeps no list of what you asked for.
 The agent works in whatever app is in front, so the window moves out of the way when a task starts, and the bar shows how it is going.
 
 ## The logo
@@ -70,7 +85,7 @@ Its fur was painted hair by hair by a program in this repository, `scripts/figur
 ![The pets](pictures/50-pets.png)
 
 An otter sits next to the logo from the start. Choose another of the eight animals, its fur, something for it to wear and a name, or no pet at all. It looks at your pointer, listens when you talk, dives out and swims next to the agent's pointer while it works, cheers when a task is done, and falls asleep when nothing happens. Stroke it, press it for a trick, or give it a treat.
-The glass is white with dark text. You can make it dark, give it and the logo one of seven colours, and say what the app calls you. All of this stays on your Mac.
+The glass is white with dark text. You can make it dark, give it and the logo one of seven colours, and say what the app calls you. All of this stays on your computer.
 
 ## Accounts
 
@@ -103,10 +118,10 @@ It does not listen or act while the screen is locked.
 
 A computer agent can make mistakes, and text on a web page or in a message can try to trick any agent. Stay nearby, and start with Limited access if you are unsure.
 
-## What leaves your Mac
+## What leaves your computer
 
-Speech is turned into text on the Mac, by Apple's speech recognition. The text of your instructions goes to the AI you chose, through its company's program. While it works, so do pictures of the main screen, the name of the app in front, the title of its window, and the names of its buttons and fields.
-To look for updates, the app asks GitHub for the newest version. It sends nothing about you or your Mac with that, but GitHub sees your internet address, as with any page.
+Speech is turned into text on your own computer. On a Mac two recognizers do that: Apple's, and a second one that is loaded once when you first talk (750 MB, not over a phone's hotspot, and you can switch it off). Two of them seldom mishear the same word, so where they differ the AI gets both readings and works out what you said. On Windows it is the same second model, and a more exact one joins it on quick PCs. The sound itself never leaves your computer. The text of your instructions goes to the AI you chose, through its company's program. While it works, so do pictures of the main screen, the name of the app in front, the title of its window, and the names of its buttons and fields.
+To look for updates, the app asks GitHub for the newest version. It sends nothing about you or your computer with that, but GitHub sees your internet address, as with any page.
 Nothing goes anywhere else. There are no analytics and no accounts with OpenDive.
 
 ## Commands
@@ -117,27 +132,25 @@ Nothing goes anywhere else. There are no analytics and no accounts with OpenDive
     npm test           all tests. Nothing real is clicked, typed or asked
     npm run typecheck  check the TypeScript (run "npm install" once before)
     npm run release    publish a new version, which everybody gets as an update
+    npm run windows    on Windows: build the app and its installer into windows/dist/out
     npm run pictures   draws the logo, its cards and the window in every state into the folder "pictures"
+
+The Windows app needs Node.js 24 and the [.NET SDK](https://dotnet.microsoft.com/download) to be built. With Visual Studio or its build tools the installer also brings the C++ files along that speech needs on some PCs.
 
 macOS ties its permissions to the signature of an app. The first start therefore makes a certificate for this Mac and signs the app with it, so what you allowed should last when the app changes and is built again.
 The certificate lies in a keychain of its own, in the folder with the app's data. Your other keychains are not touched, and nothing is told to trust it. It does not protect you from programs that already run under your name: such a program could read it and pass for OpenDive, just as it could change the code in this folder.
-
-## Windows
-
-The Windows app has the same logo, cards, window, pets and engine as the Mac app. It is built with Electron, and a small program of its own (`windows/hands`, C#, which needs nothing but Windows) sees the screen and uses the mouse and keyboard.
-It is still being worked on. The window, the bar, the mouse and the keyboard work in our tests, but it has not run on a real PC yet, and speech is still missing. A ready download will follow.
 
 ## How it is made
 
 * `native/`: the Mac app in Swift and SwiftUI, compiled with Apple's command line tools alone. The logo with its bar and cards, the window, the pet, listening, seeing the screen, the mouse and the keyboard.
 * `engine/`: TypeScript, run by Node directly and without any packages. Talks to the AI programs and decides what may happen. It is the same on both systems.
-* `windows/`: the Windows app. `app/` has its windows and what it does, `ui/` its pages, and `hands/` the program that sees the screen and uses the mouse and keyboard.
+* `windows/`: the Windows app, made with Electron. `app/` has its windows and what it does, `ui/` its pages, and `hands/` (C#) the program that sees the screen and uses the mouse and keyboard. It uses the .NET that comes with Windows.
 * `art/`: the painted parts of the logo.
 * `scripts/`: builds the app, draws its icon and the pictures.
 * `test/`: stand-ins for the three AI programs and for the screen, so the tests need no account and touch nothing. For a few seconds they put windows on the desktop, behind all others.
 
 The app starts the engine, and they talk over its input and output, one JSON object per line.
-Settings and the log are in `~/Library/Application Support/OpenDive`. Your pet and your look are in the app's preferences.
+Settings, the log and the speech model are in `~/Library/Application Support/OpenDive`, and on Windows in `%LOCALAPPDATA%\OpenDive`. On a Mac your pet and your look are in the app's preferences.
 
 ## Contributing
 
@@ -147,3 +160,5 @@ The code is meant to stay small: no packages at run time, no build system beyond
 ## Licence
 
 [MIT](LICENSE)
+
+The speech models are not part of this repository. The app loads them from Hugging Face when you use speech, in the form that the authors of transcribe.cpp have made of them: [Nemotron 3.5 ASR](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) by NVIDIA (OpenMDW 1.1), [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) by Alibaba (Apache 2.0), both run by [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT).

@@ -9,13 +9,41 @@ on:
   workflow_dispatch:
     inputs:
       times: { description: 'How often the installed app is tested, to find what goes wrong only sometimes', default: '1' }
+      hands: { description: 'Only the hands and eyes, which takes three minutes', type: boolean, default: false }
 permissions:
   contents: write
 # A newer change replaces an older one that is still being tested. A published version is always finished.
-concurrency: { group: 'windows ${{ github.event_name }}', cancel-in-progress: "${{ github.event_name == 'push' }}" }
+concurrency: { group: 'windows ${{ github.event_name }} ${{ inputs.hands }}', cancel-in-progress: "${{ github.event_name == 'push' }}" }
 jobs:
+  hands:
+    if: inputs.hands
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env: { DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: Build them
+        run: |
+          dotnet build windows/hands -c Release -o windows/dist/hands --artifacts-path windows/dist/hands-build -v quiet
+          dotnet build test/pad -c Release -o windows/dist/pad --artifacts-path windows/dist/pad-build -v quiet
+      - name: At 100 %
+        run: |
+          windows/dist/pad/opendive-pad.exe probe | Out-String
+          node --test --test-timeout=60000 test/windows.screen.ts
+      - name: At 150 %, as on many laptops
+        if: always()
+        env: { OPENDIVE_SHOTS: '${{ github.workspace }}/windows/dist/shots/large' }
+        run: |
+          ./test/large.ps1
+          windows/dist/pad/opendive-pad.exe probe | Out-String
+          node --test --test-timeout=60000 test/windows.screen.ts
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: pictures, path: windows/dist/shots, if-no-files-found: ignore }
   accounts:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.hands
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -25,6 +53,7 @@ jobs:
       - name: The programs of the three companies
         run: node test/windows.accounts.ts
   build:
+    if: ${{ !inputs.hands }}
     runs-on: windows-latest
     timeout-minutes: 20
     env: { DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1' }
@@ -87,9 +116,7 @@ jobs:
         env: { OPENDIVE_MODELS: '${{ github.workspace }}/speech', OPENDIVE_SHOTS: '${{ github.workspace }}/windows/dist/shots/large' }
         run: |
           node --test --test-timeout=60000 test/windows.screen.ts; $bad = $LASTEXITCODE
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force
-          Add-Type -Namespace OpenDive -Name Screen -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint what, int steps, IntPtr none, uint save);'
-          [OpenDive.Screen]::SystemParametersInfo(0x9F, 2, [IntPtr]::Zero, 1); Start-Sleep 4
+          ./test/large.ps1
           for ($i = 0; $i -lt 2; $i++) { node --test --test-timeout=60000 test/windows.screen.ts; $bad += $LASTEXITCODE }
           node --test --test-timeout=90000 test/windows.app.ts; exit ($bad + $LASTEXITCODE)
       - name: Uninstall it

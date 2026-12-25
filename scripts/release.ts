@@ -53,9 +53,10 @@ async function tested(repo: string, version: string): Promise<{ sha256: string; 
     try { job = JSON.parse(run('gh', 'run', 'list', '--repo', repo, '--workflow', 'windows.yml', '--event', 'release', '--branch', tag, '--limit', '1', '--json', 'status,conclusion,headSha,url'))[0] } catch { continue }
     if (job?.status !== 'completed') continue
     if (job.conclusion !== 'success' || job.headSha !== commit) throw new Problem(`The Windows app of ${version} did not pass its tests, so nobody has got this version yet: ${job.url}\nRepair it and publish the next version, or publish this one for the Mac alone:  npm run release finish mac`)
-    const [label, digest, size] = run('gh', 'api', `repos/${repo}/releases/tags/${tag}`, '-q', '.assets[] | select(.name == "OpenDive-Setup.exe") | [.label // "", .digest // "", .size] | @tsv').split('\t')
-    if (!digest?.startsWith('sha256:') || /until/.test(label)) throw new Problem(`The installer of ${version} for Windows is missing: ${job.url}`)
-    return { sha256: digest.slice(7), size: Number(size) }
+    // As JSON, because a file without a label is the usual case, and an empty first column would get lost.
+    const file = JSON.parse(run('gh', 'api', `repos/${repo}/releases/tags/${tag}`, '-q', '[.assets[] | select(.name == "OpenDive-Setup.exe") | {label, digest, size}][0]') || 'null') as { label: string | null; digest: string | null; size: number } | null
+    if (!file?.digest?.startsWith('sha256:') || /until/.test(file.label ?? '')) throw new Problem(`The installer of ${version} for Windows is missing: ${job.url}`)
+    return { sha256: file.digest.slice(7), size: file.size }
   }
   throw new Problem('The Windows tests have not ended after 45 minutes. Look at them on GitHub, then:  npm run release finish')
 }

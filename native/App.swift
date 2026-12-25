@@ -53,9 +53,6 @@ import SwiftUI
   private var stops = 0
   /// You called the task off, and it did something on the screen. This decides how the pet takes it.
   private var calledOff = false, acted = false
-  /// You asked aloud, so the answer is read to you.
-  private var spoke = false
-  private let speaker = Speaker()
   /// Whether the Mac is connected through a phone, or should save data.
   private let net = NWPathMonitor()
   /// What the second listener has been asked and not answered yet.
@@ -79,9 +76,8 @@ import SwiftUI
       if s.b.mic, what != "mic" { s.ui.giveKeys() }
     }
     ui.panel.toggle = { [weak self] in self?.swap() }
-    b.me = Personal(prefs.dictionary(forKey: "personal") ?? [:]); b.aloud = !prefs.bool(forKey: "silent")
+    b.me = Personal(prefs.dictionary(forKey: "personal") ?? [:])
     voice.second = { [weak self] in await self?.listenTwice($0) ?? "" }; net.start(queue: .main)
-    speaker.changed = { [weak self] on in self?.b.speaking = on }
     b.$me.dropFirst().debounce(for: .milliseconds(300), scheduler: RunLoop.main).sink { prefs.set($0.saved, forKey: "personal") }.store(in: &bag)
     // The card opens and closes with what there is to show.
     b.objectWillChange.debounce(for: .milliseconds(12), scheduler: RunLoop.main).sink { [weak self] _ in self?.changed() }.store(in: &bag)
@@ -91,7 +87,7 @@ import SwiftUI
     // With another main screen, positions from the last picture are wrong, so the agent has to look again.
     note.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in if let s = self, !s.watcher.current { s.watcher.stop(); s.used(100, touched: true) } } }
     // On a locked or sleeping screen nobody is there: it does not listen, and it types nothing into a locked Mac.
-    DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in Task { @MainActor in if let s = self { s.listen(false, keep: false); s.speaker.stop(); if s.b.working { s.stopNow() } } } }
+    DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in Task { @MainActor in if let s = self { s.listen(false, keep: false); if s.b.working { s.stopNow() } } } }
     NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.listen(false, keep: false) } }
     _ = permissions()
     if !quiet {
@@ -233,7 +229,7 @@ import SwiftUI
       if let r = o["reply"] as? String { b.reply = r }
       if let n = o["notice"] as? String { say(n) }
       stir()
-      if b.working && !was { b.notice = ""; calledOff = false; acted = false; speaker.stop() }
+      if b.working && !was { b.notice = ""; calledOff = false; acted = false }
       if was && !b.working { doneAt = uptime(); if !quiet, !ui.shown, !b.reply.isEmpty || !b.notice.isEmpty { ui.show() }; finished(); close() }
       return [:]
     case "ask":
@@ -356,7 +352,7 @@ import SwiftUI
     if !b.asleep, b.phase == .idle, now - max(stirred, keyAt) > 75 { b.asleep = true }
     if b.connected, b.status != "error", !b.notice.isEmpty, !voice.preparing, now - noticeAt > 8 { b.notice = "" }
     // An answer goes away once you had time to read it and are doing something else.
-    if !b.reply.isEmpty, !b.working, !b.over, !b.speaking, b.status == "idle", now - doneAt > max(20, Double(b.reply.count) / 12), userAt > doneAt + 5 { b.reply = "" }
+    if !b.reply.isEmpty, !b.working, !b.over, b.status == "idle", now - doneAt > max(20, Double(b.reply.count) / 12), userAt > doneAt + 5 { b.reply = "" }
     let had = b.control, saw = b.screen
     if had && saw && (b.micAllowed || b.desk != .setup || !b.deskSeen) { return }
     let is_ = permissions()
@@ -414,14 +410,8 @@ import SwiftUI
     case .level(let l): ui.meter.add(l)
     case .hearing(let on): b.hearing = on; if on { stir() }
     case .final(let t, let other):
-      if hits("stop", t) {
-        // While it only reads to you, "stop" means the reading.
-        let reads = b.speaking
-        speaker.stop()
-        return reads && !b.working ? () : stopNow(t)
-      }
-      if hits("noise", t) || speaker.echoes(t) || decided(t) { return }
-      speaker.stop(); spoke = true
+      if hits("stop", t) { return stopNow(t) }
+      if hits("noise", t) || decided(t) { return }
       understood(); note("", spoken: true); event("said", ["text": t, "other": other])
     case .failed(let t): b.mic = false; b.hearing = false; ui.meter.clear(); say(t)
     }
@@ -464,11 +454,8 @@ import SwiftUI
   private func finished() {
     if quiet || calledOff { return }
     if b.status == "error" { ui.spirit.shake(); return ui.life.play(.no) }
-    // Whoever speaks to it is spoken to.
-    if spoke, b.aloud { speaker.say(b.reply) }
     // A question is not the end of the job.
     if b.reply.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?") { return ui.life.play(.look) }
-    spoke = false
     ui.life.play(.cheer); ui.spirit.cheer()
     if acted { ui.celebrate() }
   }
@@ -491,7 +478,7 @@ import SwiftUI
 
   private func stopNow(_ text: String = "") {
     // Hands stop here at once; the agent itself is stopped by the engine a moment later.
-    hands.stopped = true; endReview(false); stops += 1; calledOff = true; speaker.stop()
+    hands.stopped = true; endReview(false); stops += 1; calledOff = true
     // Words after a spoken stop are new. After a press, what you were saying is what you did not want.
     if text.isEmpty { voice.forget() }
     event("stop", ["text": text, "n": stops])
@@ -506,10 +493,10 @@ import SwiftUI
     case "stop": stopNow()
     case "again": if b.stuck { begin() }
     // Nothing goes ahead that you can no longer see.
-    case "hide": b.confirm = ""; endReview(false); listen(false, keep: false); speaker.stop(); ui.hide()
+    case "hide": b.confirm = ""; endReview(false); listen(false, keep: false); ui.hide()
     case "home": ui.home()
     case "typed":
-      ui.panel.sent(); b.writing = false; ui.giveKeys(); spoke = false
+      ui.panel.sent(); b.writing = false; ui.giveKeys()
       if hits("stop", v) { return stopNow(v) }
       if !decided(v) { note(v, spoken: false); event("typed", ["text": v]) }
     // From the window. It makes room at once, so the first look already sees the app behind it.
@@ -530,10 +517,8 @@ import SwiftUI
     // It never interrupts a task.
     case "update": if v == "check" || b.update.ready && !b.working { event("update", ["do": v]) }
     // What was drawn belongs to the answer.
-    case "hush": speaker.stop()
     case "ears": event("ears", ["do": v])
-    case "aloud": prefs.set(v != "yes", forKey: "silent"); b.aloud = v == "yes"; if !b.aloud { speaker.stop() }
-    case "dismiss": speaker.stop(); b.reply = ""; b.notice = ""; if b.status == "error" { b.status = "idle" }; if b.drawn { ui.draw([], clear: true) }
+    case "dismiss": b.reply = ""; b.notice = ""; if b.status == "error" { b.status = "idle" }; if b.drawn { ui.draw([], clear: true) }
     case "speed": b.speed = v; hands.speed = Speed(rawValue: v) ?? .balanced; event("prefs", ["speed": v])
     case "model": b.model = v; event("prefs", ["model": v])
     case "agent": b.agent = v; event("prefs", ["agent": v])

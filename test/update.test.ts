@@ -14,7 +14,9 @@ const how = { skip: process.platform !== 'darwin' && 'only the Mac app updates i
 const dir = mkdtempSync(join(tmpdir(), 'opendive-update-')), mine = generateKeyPairSync('ed25519'), other = generateKeyPairSync('ed25519')
 /** What the page with the versions answers, and what was asked for. */
 const page = new Map<string, Buffer | number>(), asked: string[] = []
-const server = createServer((q, r) => { asked.push(q.url!); const a = page.get(q.url!) ?? 404; if (typeof a === 'number') { r.statusCode = a; r.end() } else r.end(a) })
+/** How long it takes to answer. */
+let slow = 0
+const server = createServer(async (q, r) => { asked.push(q.url!); const a = page.get(q.url!) ?? 404; if (slow) await sleep(slow); if (typeof a === 'number') { r.statusCode = a; r.end() } else r.end(a) })
 let from = '', count = 0
 before(async () => { await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok)); from = `http://127.0.0.1:${(server.address() as AddressInfo).port}` })
 after(() => { server.close(); rmSync(dir, { recursive: true, force: true }) })
@@ -71,10 +73,24 @@ test('nothing is taken that is not signed by the maker, not newer, or changed on
   page.clear(); publish('1.1.0'); page.set('/download/v1.1.0/opendive.tar.gz', Buffer.from('something else')); await refused(/did not arrive complete/)
   for (const v of ['1.0.0', '0.9.0']) { page.clear(); publish(v); await app(async (m, states, last) => { press(m, 'check'); await until(() => last()?.state === 'current', v); assert.ok(!states().includes('getting')) }) }
 })
+test('a press while it is already looking is answered too', how, async () => {
+  page.clear(); page.set('/latest/download/latest.json', 500); slow = 600
+  try {
+    await app(async (m, states, last) => { await until(() => states().includes('idle'), 'the start'); press(m, 'check'); await until(() => last().state === 'error', 'the answer'); assert.deepEqual(states(), ['idle', 'checking', 'error']) })
+    page.clear(); await app(async (m, states, last) => { await until(() => states().includes('idle'), 'the start'); press(m, 'check'); await until(() => last().state === 'current', 'the answer') })
+    // The same for the restart: it does not wait for the page, and what the page says afterwards changes nothing any more.
+    slow = 0; publish('1.1.0')
+    await app(async (m, states, last) => {
+      await until(() => last()?.state === 'ready', 'the update'); m.told = []; slow = 600; await m.restart(); publish('1.2.0')
+      await until(() => last()?.state === 'ready', 'the update after a restart'); press(m, 'restart'); press(m, 'restart')
+      await until(() => existsSync(join(m.dir, 'swapped')), 'the new version'); await sleep(900); assert.equal(readFileSync(join(m.dir, 'swapped'), 'utf8'), '1.1.0'); assert.deepEqual(states(), ['ready', 'restarting'])
+    })
+  } finally { slow = 0 }
+})
 test('without a connection or a finished build the app goes on as it is, and says so only when asked', how, async () => {
-  page.clear(); page.set('/latest/download/latest.json', 500)
+  page.clear(); page.set('/latest/download/latest.json', 500); asked.length = 0
   await app(async (m, states, last) => {
-    await until(() => states().length, 'the start'); await sleep(250); assert.deepEqual(states(), ['idle'])
+    await until(() => states().length && asked.length, 'the start'); await sleep(400); assert.deepEqual(states(), ['idle'])
     press(m, 'check'); await until(() => last().state === 'error', 'the message'); assert.match(last().text, /cannot be reached/)
     page.clear(); press(m, 'check'); await until(() => last().state === 'current', 'no version published yet')
     publish('1.1.0', { build: `console.error('error: no such module'); process.exit(1)` }); press(m, 'check'); await until(() => last().state === 'error', 'the failed build')

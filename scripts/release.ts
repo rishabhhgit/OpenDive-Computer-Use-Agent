@@ -63,7 +63,7 @@ try {
 
   // The engine is what fetches updates. If it did not start, nobody could get the next version either.
   console.log('Testing the engine.')
-  show(process.execPath, '--test', '--test-reporter=dot', '--test-timeout=200000', 'test/engine.test.ts', 'test/update.test.ts')
+  try { show(process.execPath, '--test', '--test-reporter=dot', '--test-timeout=200000', 'test/engine.test.ts', 'test/update.test.ts') } catch { throw new Problem('A test of the engine failed, so nothing was published.') }
   // An update that cannot be built is of no use to anybody. So it is packed, unpacked and built here first, as it will be there.
   console.log(`Building version ${version} the way the others will. This takes about a minute.`)
   const pack = join(dir, 'opendive.tar.gz'), there = join(dir, 'opendive')

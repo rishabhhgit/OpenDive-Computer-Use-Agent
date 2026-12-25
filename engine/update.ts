@@ -26,6 +26,8 @@ type State = 'idle' | 'checking' | 'current' | 'getting' | 'ready' | 'restarting
 let state: State = 'idle', working = false, builder: ChildProcess | undefined
 /** A version that could not be built here. Trying it again and again would only heat the Mac. */
 let failed = ''
+/** The restart was pressed. From then on the new version is being put in place, and nothing here may touch it. */
+const leaving = () => state === 'restarting'
 function show(to: State, version = '', text = '') { state = to; tell('update', { state: to, version, text }) }
 
 async function get(path: string, ms: number): Promise<Buffer | null> {
@@ -61,15 +63,20 @@ function command(cmd: string, args: string[]) {
 /** The version that is already built and only waits for the restart. */
 function waiting(): string { try { return existsSync(join(DIR, 'OpenDive.app')) && existsSync(SCRIPT) ? readFileSync(MARK, 'utf8').trim() : '' } catch { return '' } }
 
-/** `asked`: you pressed the button, so you are told how it went. What fails by itself is only noted in the log. */
-async function check(asked: boolean) {
-  if (working || !on || state === 'restarting') return
+/** You pressed the button, so you are told how it went. What fails by itself is only noted in the log. */
+let asked = false
+async function check(pressed: boolean) {
+  if (!on || leaving()) return
+  if (pressed) asked = true
+  // It is looking already. Then that answer is for you.
+  if (working) { if (pressed && state !== 'getting' && state !== 'ready') show('checking'); return }
   working = true
   let version = ''
   const have = waiting()
   try {
     if (asked && !have) show('checking')
     const next = await latest()
+    if (leaving()) return
     if (!next || !newer(next.version, own.version)) return show('current')
     if (next.version === have) return show('ready', have)
     version = next.version
@@ -88,15 +95,18 @@ async function check(asked: boolean) {
     show('ready', version)
   } catch (e) {
     console.error('update:', errText(e))
+    if (leaving()) return
     const still = waiting()
     if (still && newer(still, own.version)) show('ready', still)
     else if (asked || version) show('error', version, e instanceof UserError ? e.message : `Version ${version} could not be built on this Mac. Details are in engine.log.`)
-  } finally { working = false }
+  } finally { working = false; asked = false }
 }
 /** It has to outlive this engine and the app. It waits for the app to quit, puts the new one in its place and opens it. */
 function restart() {
   const version = waiting()
-  if (state !== 'ready' || working || !version) return
+  if (state !== 'ready' || !version) return
+  // A second press must not start it twice.
+  state = 'restarting'
   const log = openSync(join(DATA, 'engine.log'), 'a', 0o600)
   const p = spawn(process.execPath, [SCRIPT, 'swap', DIR], { cwd: DATA, detached: true, stdio: ['ignore', log, log] })
   p.on('error', e => { console.error('update:', errText(e)); show('error', version, 'The update could not be started. Try again.') })

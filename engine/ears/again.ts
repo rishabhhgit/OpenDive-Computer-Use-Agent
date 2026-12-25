@@ -24,5 +24,6 @@ export const again = (first: Ear, o: Others): Again => async (sound, names, quic
   const g = await guess, n = await understand(first, sound, async () => g, 'hi', q), better = await c ?? ''
   if (!n.foreign && some(s) && indian(s, q, g)) return { text: s, other: n.text }
   if (some(better) && (!n.foreign || CAREFUL.has(q.mark || likeliest(g)[0]))) return { text: better, other: n.text }
+  if (!some(n.text)) return { text: s, other: '' }
   return { text: n.text, other: !n.foreign && some(s) && (/[\u0900-\u097f]/.test(s) || alike(n.text, s)) ? s : '' }
 }

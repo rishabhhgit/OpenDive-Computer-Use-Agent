@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { have, NEMOTRON, path } from '../engine/ears/fetch.ts'
+import { FINDER, have, NEMOTRON, path, SRAVAANI } from '../engine/ears/fetch.ts'
 import { Link } from '../windows/app/link.ts'
 
 // The finished app on a real screen of Windows, with a made-up AI, used with the mouse and keyboard like a person would. Nobody should use the PC meanwhile.
@@ -25,12 +25,12 @@ function parts() {
 const names = (l: { name: string; mb: number }[]) => l.map(p => `${p.name} ${p.mb}`).join(', ')
 
 /** The speech model, if it was fetched before. */
-const MODELS = process.env.OPENDIVE_MODELS ?? '', hears = MODELS && have(MODELS, NEMOTRON), SAYS = 'Open the calendar and show me tomorrow.', sound = join(dir, 'voice.wav')
-/** What the microphone hears: a second of silence, a voice of Windows, and silence again. */
+const MODELS = process.env.OPENDIVE_MODELS ?? '', hears = MODELS && have(MODELS, NEMOTRON), more = hears && have(MODELS, FINDER) && have(MODELS, SRAVAANI), SAYS = 'Open the calendar and show me tomorrow.', sound = join(dir, 'voice.wav')
+/** What the microphone hears: a second of silence, a voice of Windows, and silence again. With the models for other languages also somebody who speaks Marathi, see test/voices. */
 function record() {
   const raw = join(dir, 'raw.wav')
   ask(`Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); $s.SetOutputToWaveFile('${raw}', $f); $s.Speak('${SAYS}'); $s.Dispose()`)
-  const w = readFileSync(raw), pcm = w.subarray(w.indexOf('data') + 8), all = Buffer.concat([Buffer.alloc(32_000), pcm, Buffer.alloc(32_000 * 8)]), head = Buffer.alloc(44)
+  const pcm = (f: string) => { const w = readFileSync(f); return w.subarray(w.indexOf('data') + 8) }, all = Buffer.concat([Buffer.alloc(32_000), pcm(raw), Buffer.alloc(32_000 * 8), ...(more ? [pcm(join(ROOT, 'test/voices/marathi.wav')), Buffer.alloc(32_000 * 8)] : [])]), head = Buffer.alloc(44)
   head.write('RIFF', 0); head.writeUInt32LE(36 + all.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(16_000, 24); head.writeUInt32LE(32_000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(all.length, 40)
   writeFileSync(sound, Buffer.concat([head, all]))
 }
@@ -69,7 +69,7 @@ before(async () => {
   if (only.skip) return
   mkdirSync(SHOTS, { recursive: true }); writeFileSync(join(dir, 'settings.json'), JSON.stringify({ access: 'full' }))
   hands.start(HANDS, [], process.env, join(SHOTS, 'hands2.log')); await until(() => hands.running, 'the hands')
-  if (hears) { mkdirSync(join(dir, 'models')); copyFileSync(path(MODELS, NEMOTRON), path(join(dir, 'models'), NEMOTRON)); record() }
+  if (hears) { mkdirSync(join(dir, 'models')); for (const m of more ? [NEMOTRON, FINDER, SRAVAANI] : [NEMOTRON]) copyFileSync(path(MODELS, m), path(join(dir, 'models'), m)); record() }
   app = spawn(APP, [`--remote-debugging-port=${PORT}`, ...(hears ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${sound}%noloop`] : [])], { env: { ...process.env, PATH: [join(ROOT, 'test/bin'), process.env.PATH].join(delimiter), OPENDIVE_ONLY_PATH: '1', OPENDIVE_DATA: dir, OPENDIVE_REVIEW_SECONDS: '3' }, stdio: ['ignore', openSync(join(SHOTS, 'app.log'), 'w'), openSync(join(SHOTS, 'app-errors.log'), 'w')] })
   app.on('exit', (code, signal) => { if (!ending) console.log(`the app ended by itself: ${code} ${signal ?? ''}`) })
   bar = await Page.open('bar.html'); desk = await Page.open('desk.html')
@@ -127,7 +127,9 @@ test('what you say is understood on this PC and done', { ...only, skip: only.ski
   const from = Date.now(); await bar.run(() => (window as any).opendive.send('mic', 'on')); await until(() => bar.run(() => /Listening|Got it/.test(document.body.innerText)), 'it to listen'); await shot('app-9-listening')
   await until(() => bar.run(() => !!document.querySelector('.card .blocks')), 'the answer to what was said', 40_000).catch(async e => { const log = join(dir, 'ears.log'); console.log('the bar says:', await bar.text(), '| errors:', bar.errors.join(' '), '| ears.log:', existsSync(log) ? readFileSync(log, 'utf8').slice(-1500) : 'none'); await shot('app-10-not-heard'); throw e }); await sleep(600); await shot('app-10-heard')
   const said = await bar.run(() => document.querySelector('.card .blocks')!.textContent!); console.log(`heard after ${((Date.now() - from) / 1000).toFixed(1)} s: ${said}`)
-  assert.match(said, /open the calendar and show me tomorrow/i); await bar.run(() => (window as any).opendive.send('mic', 'off'))
+  assert.match(said, /open the calendar and show me tomorrow/i)
+  if (more) { const answer = () => bar.run(() => document.querySelector('.card .blocks')?.textContent ?? ''); await until(async () => /पाहू शकता/.test(await answer()), 'the Marathi sentence', 40_000).catch(async e => { console.log('the bar says:', await bar.text(), '| ears.log:', readFileSync(join(dir, 'ears.log'), 'utf8').slice(-1500)); throw e }); console.log(`and in Marathi: ${await answer()}`) }
+  await bar.run(() => (window as any).opendive.send('mic', 'off'))
 })
 test('it costs little, at rest and while it works', only, async () => {
   console.log('at rest, memory of each part in MB:', names(parts()))

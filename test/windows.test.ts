@@ -183,6 +183,8 @@ test('it tells when a newer version is out, and only your browser gets it', asyn
   t.panel.pressed('update', 'check'); assert.equal(t.b.update.state, 'checking'); await until(() => t.b.update.state === 'ready', 'the answer'); t.hands.length = 0; t.panel.pressed('update', 'get'); assert.deepEqual(t.hands, ['open update'])
   const says = (o: unknown, status = 200) => look('1.2.0', (async () => new Response(JSON.stringify(o), { status })) as typeof fetch), exe = [{ name: 'OpenDive-Setup.exe' }]
   assert.deepEqual([(await says({ tag_name: 'v1.10.0', assets: exe })).version, (await says({ tag_name: 'v1.2.0', assets: exe })).state, (await says({ tag_name: 'v1.3.0', assets: [] })).state, (await says({ tag_name: 'evil', assets: exe })).state, (await says({}, 404)).state, (await says({}, 500)).state], ['1.10.0', 'current', 'current', 'current', 'current', 'error'])
+  // The installer of the version before stands in for a new one that is still being tested.
+  assert.equal((await says({ tag_name: 'v1.3.0', assets: [{ name: 'OpenDive-Setup.exe', label: 'OpenDive-Setup.exe (1.2.0, until the new one is tested)' }] })).state, 'current'); assert.equal((await says({ tag_name: 'v1.3.0', assets: [{ name: 'OpenDive-Setup.exe', label: 'OpenDive-Setup.exe' }] })).state, 'ready')
 })
 test('damaged settings do no harm', () => {
   assert.deepEqual(personal({ theme: 4, pet: { a: 1 }, coat: 'x', swims: 'no', extra: 'gun', who: 'x'.repeat(99) }), { who: 'x'.repeat(24), name: '', theme: 'cream', glass: 'white', pet: '', coat: 0, extra: 'none', swims: true })
@@ -284,6 +286,7 @@ test('Marathi, Malayalam and Tamil are understood by the model for India, and it
   assert.deepEqual(await get({ text: 'Overprufe meine Mail.', mark: 'de' }, { which: { de: 0.9 }, careful: 'Überprüfe meine Mail.' }), { text: 'Überprüfe meine Mail.', other: 'Overprufe meine Mail.' }); assert.deepEqual(await get({ text: 'Перевірте мою пошту.', mark: 'uk' }, { which: { uk: 0.9 }, careful: 'Проверте мою пошту.' }), { text: 'Перевірте мою пошту.', other: '' })
   // The first one has understood nothing.
   assert.deepEqual(await get({ text: '', mark: '' }, { which: { en: 0.9 } }), { text: 'read as English', other: '' }); assert.deepEqual(await get({ text: '', mark: '' }, { which: { ml: 0.9 }, india: 'കാലാവസ്ഥ കാണിക്കൂ' }), { text: 'കാലാവസ്ഥ കാണിക്കൂ', other: 'read as English' })
+  assert.deepEqual(await again({ async read() { return '' } }, { which: null, india: says('india', 'what time is it'), careful: null })(new Float32Array(9000), [], Promise.resolve({ text: '', mark: '' })), { text: 'what time is it', other: '' }, 'better than nothing')
   // Now and then it writes English in the letters of another language of India.
   assert.ok(!indian('ਆਈ ਵਨ ਟੂ ਚੈੱਕ ਮਾਈ ਪਾਸਬੁੱਕ', { text: 'I want to check my passbook', mark: 'en' }, { en: 0.5, pa: 0.2 })); assert.ok(indian('ਮੇਰੇ ਲਈ ਇਸਦਾ ਕੋਈ ਮਤਲਬ ਨਹੀਂ ਸੀ', { text: '', mark: '' }, { pa: 0.7 })); assert.ok(!indian('मेरे लिए इसका कोई मतलब नहीं है', { text: '', mark: '' }, { hi: 0.9 }))
   assert.ok(inIndia(['en-IN'], 'Europe/London') && inIndia(['en-US'], 'Asia/Calcutta') && inIndia(['mr'], 'UTC') && !inIndia(['en-US', 'de-DE', 'es-419'], 'America/New_York'))

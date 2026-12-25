@@ -113,22 +113,23 @@ export async function send(text: string): Promise<void> {
   // What an error or a stop left behind goes first. Later on it would look like something new.
   await begin([...agent.queue.splice(0), text].join('\n'))
 }
-/** Does something simple without the model. Returns false if that did not work. Then the model gets it, as if nothing had happened. */
-export async function direct(text: string, act: () => Promise<void>): Promise<boolean> {
+/** Does something simple without the model. Returns what you said meanwhile, or null if it did not work. Then the model gets it, as if nothing had happened. */
+export async function direct(text: string, act: () => Promise<void>): Promise<string[] | null> {
   clearTimeout(idle)
   agent.run++; reply = { key: '', text: '' }; starting = 'yes'; trouble = false
   set('running'); times.now('did')
   const { run } = agent
   let done = true
   try { await act() } catch { done = false }
-  if (run !== agent.run) return true
+  if (run !== agent.run) return []
   const cancelled = (starting as string) === 'cancelled'
   starting = 'no'
-  if (cancelled) { talk.push({ who: 'User', text }); finish({ ok: false, text: '', interrupted: true }); return true }
-  if (!done) { agent.run++; agent.status = 'idle'; return false }
+  if (cancelled) { talk.push({ who: 'User', text }); finish({ ok: false, text: '', interrupted: true }); return [] }
+  if (!done) { agent.run++; agent.status = 'idle'; return null }
+  const more = agent.queue.splice(0)
   talk.push({ who: 'User', text }); did.push(text); times.end('at once')
   finish({ ok: true, text: NOTHING })
-  return true
+  return more
 }
 async function begin(text: string): Promise<void> {
   let to: Backend

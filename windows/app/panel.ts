@@ -274,7 +274,7 @@ export class Panel {
     if ('level' in h) this.w.pages({ play: 'level', level: h.level })
     if ('hearing' in h) { this.set({ hearing: h.hearing }); if (h.hearing) this.stir() }
     if ('failed' in h) { this.set({ mic: false, hearing: false }); this.say(h.failed) }
-    if ('maybe' in h && !this.b.review && !this.hits('stop', h.maybe) && !this.hits('noise', h.maybe)) this.event('maybe', { text: h.maybe, ...(h.other ? { other: h.other } : {}) })
+    if ('maybe' in h && !this.b.review && !this.hits('stop', h.maybe) && !this.hits('noise', h.maybe)) { this.understood(); this.event('maybe', { text: h.maybe, ...(h.other ? { other: h.other } : {}) }) }
     if ('final' in h) {
       const t = h.final
       if (this.hits('stop', t)) return this.stopNow(t)

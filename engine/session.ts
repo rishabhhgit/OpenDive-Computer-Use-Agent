@@ -4,7 +4,7 @@ import * as computer from './computer.ts'
 import * as ears from './ears.ts'
 import { keys, SECRETS } from './limits.ts'
 import * as panel from './panel.ts'
-import { plan, type Plan } from './quick.ts'
+import { plan, refuses, type Plan } from './quick.ts'
 import { save, settings, type Access } from './settings.ts'
 import { EXPECTED, isCheer, isHalt, isMedia, isNo, isNoise, isStop, isThanks, isYes, NO, NOISE, OPEN, STOP, YES } from './speech.ts'
 import * as times from './times.ts'
@@ -122,10 +122,10 @@ export function both(text: string, other: string) {
   const words = (t: string) => t.toLowerCase().split(/[\s\p{P}\p{S}]+/u).filter(Boolean), all = (t: string) => words(t).join(''), main = (t: string) => words(t).filter(w => !SMALL.has(w)).join('')
   return !main(other) || all(other) === all(text) || main(other) === main(text) ? text : `${text}\n(ONE request, said once. A second listener heard this same sentence as: ${other.trim().slice(0, 20_000)})`
 }
-/** What is so simple that it needs no AI. With two readings of the same words it has to be clear, and neither may say more than that. */
+/** What is so simple that it needs no AI. With two readings of the same words it has to be clear: neither may say more than that, or the opposite. */
 async function simple(readings: string[]): Promise<Plan | null> {
   const count = (t: string) => t.split(/\s+/).filter(Boolean).length, all = readings.filter(t => t.trim()), plans = await Promise.all(all.map(plan)), good = plans.filter(p => !!p), n = plans.findIndex(p => !!p)
-  return good.length && new Set(good.map(p => JSON.stringify(p))).size === 1 && all.every(t => count(t) <= count(all[n]) + 1) ? good[0] : null
+  return good.length && new Set(good.map(p => JSON.stringify(p))).size === 1 && all.every((t, i) => plans[i] || count(t) <= count(all[n]) && !refuses(t)) ? good[0] : null
 }
 /** You may be done speaking, but the pause is still short. So it looks at the screen already, and what is simple does not wait for the rest of the pause. */
 async function maybe(readings: string[]) {
@@ -147,7 +147,10 @@ async function start(text: string, said: string[] = [text]) {
   if (mine !== cut) return
   if (now && !busy()) {
     show({ reply: '', notice: '' })
-    if (await direct(said[0], () => computer.quickly(now)) || mine !== cut) return
+    const more = await direct(said[0], () => computer.quickly(now))
+    // What you said meanwhile can be just as simple.
+    if (more) { for (const t of more) await start(t); return }
+    if (mine !== cut) return
   }
   if (accounts.blocked(settings.agent)) {
     // You may have signed in somewhere else.

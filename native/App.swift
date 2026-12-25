@@ -456,7 +456,7 @@ import SwiftUI
     case .state(let t): say(t)
     case .level(let l): ui.meter.add(l)
     case .hearing(let on): b.hearing = on; if on { stir(); getReady() }
-    case .maybe(let t, let other): if b.review == nil, !hits("stop", t), !hits("noise", t) { event("maybe", ["text": t, "other": other]) }
+    case .maybe(let t, let other): if b.review == nil, !hits("stop", t), !hits("noise", t) { understood(); event("maybe", ["text": t, "other": other]) }
     case .final(let t, let other):
       if hits("stop", t) { return stopNow(t) }
       if hits("noise", t) || decided(t) { return }

@@ -1,6 +1,7 @@
 import * as panel from './panel.ts'
 import { BROWSERS, type Target } from './limits.ts'
 import { WIN } from './util.ts'
+import { NO_WORLD } from './world.ts'
 
 // Simple commands that are done at once: "open YouTube", "scroll down", "volume up". Asking an AI for these takes seconds, and it would do just the same.
 // Only a whole sentence counts, and a name only if there is an app or a page that is called exactly like that. Everything else goes to the AI.
@@ -42,7 +43,7 @@ const ALSO: Record<string, string> = Object.fromEntries(Object.entries({
 const MAKER = /^(google|microsoft|apple|adobe|mozilla|system|windows|the|browser|desktop|app|messenger|store|\d+)$/
 /** These can also be a part of the app in front, and only the AI sees that. */
 const VAGUE = /^(settings?|preferences|options|search|home|menu|files?|folder|window|page|tab|link|account|profile|it|this|that|one|first|second|next|last|सेटिंग्स?|सेटिंग|होम|मेन्यू|फाइल)$/iu
-/** Started, these can also mean that something is to be played. */
+/** Opening and closing these mostly means that something is to be played, or to be silent, and that may come from somewhere else. */
 const PLAYING = /^(music|video|song|songs|movie|podcasts?|radio|spotify|youtube music|tv)$/
 
 const BROWSER = 'browser', key = (mac: string, win: string) => [{ do: 'key', key: WIN ? win : mac }], scroll = (direction: string) => [{ do: 'scroll', direction, amount: 14 }]
@@ -58,8 +59,9 @@ const FIXED: [string, Wish][] = [
   [`(refresh|reload)( (it|page|${THIS}page))?|(page (ko )?)?(refresh|reload) (${DO})|(पेज (को )?)?(रिफ्रेश|रीफ्रेश|रिलोड|रीलोड) (${DO_})`, { steps: key('cmd+r', 'ctrl+r'), where: BROWSER }],
   [`(scroll|go|move|page) (a bit |a little |a little bit |further |more |thoda |aur )?down( a bit| a little| more| further)?|(thoda |thoda aur |aur |थोड़ा |थोड़ा और |और )?(n(ee?|i+)ch+e+y?|नीचे) (ja+o|chalo|scroll|scroll ${DO.split('|')[1]}|karo|जाओ|चलो|करो|स्क्रॉल करो)|scroll (n(ee?|i+)ch+e+y? )?(${DO})|scroll down (${DO})|खाली जा|khali ja|nach unten( scrollen)?|scroll nach unten|baja|desplázate hacia abajo`, { steps: scroll('down') }],
   [`(scroll|go|move|page) (a bit |a little |a little bit |further |more |thoda |aur )?up( a bit| a little| more| further)?|(thoda |thoda aur |aur |थोड़ा |थोड़ा और |और )?(oo?par|u?pp?ar|upar|ऊपर) (ja+o|chalo|scroll|scroll karo|karo|जाओ|चलो|करो|स्क्रॉल करो)|scroll (upar|oopar) (${DO})|scroll up (${DO})|nach oben( scrollen)?|scroll nach oben|sube`, { steps: scroll('up') }],
-  [`(scroll |go )?(to )?(the )?(very )?(top|start|beginning)( of (the |this )?page)?|scroll to top`, { steps: key('cmd+up', 'ctrl+home'), where: BROWSER }],
-  [`(scroll |go )?(to )?(the )?(very )?(bottom|end)( of (the |this )?page)?|scroll to bottom`, { steps: key('cmd+down', 'ctrl+end'), where: BROWSER }],
+  // "End" or "start" alone is too often a part of something else.
+  [`(scroll |go )(to )?(the )?(very )?(top|start|beginning)( of (the |this )?page)?|(the )?(very )?top( of (the |this )?page)?`, { steps: key('cmd+up', 'ctrl+home'), where: BROWSER }],
+  [`(scroll |go )(to )?(the )?(very )?(bottom|end)( of (the |this )?page)?|(the )?(very )?bottom( of (the |this )?page)?`, { steps: key('cmd+down', 'ctrl+end'), where: BROWSER }],
   [`zoom in( a bit| more)?|zoom (${DO})|(ज़ूम|जूम) (${DO_})`, { steps: key('cmd+=', 'ctrl+='), where: BROWSER }],
   [`zoom out( a bit| more)?`, { steps: key('cmd+-', 'ctrl+-'), where: BROWSER }],
   [`undo( (it|that|this|last step))?|undo (${DO})`, { steps: key('cmd+z', 'ctrl+z') }],
@@ -84,6 +86,9 @@ const LEVEL = /^(?:(?:set|put|turn|change|make) )?(?:the |my )?(?:volume|sound|a
 const PLAY = /^(start|run)\b|(chalu|start|on|चालू|स्टार्ट|शुरू|सुरू) \S+( \S+)?$/iu
 
 const clean = (t: string) => t.normalize('NFC').toLowerCase().replace(/[.,!?।。！？、，،؟…¡¿"“”'’‘]+/g, ' ').replace(/\s+/g, ' ').trim()
+/** "Don't", in every language. A "na" at the end only asks nicely: "kholo na". */
+const NOT = new RegExp(`(^| )(mat|nahi+n?|nai|na(?= )|no|not|never|don ?t|do not|without|मत|नहीं|नही|ना(?= )|न|${NO_WORLD})( |$)`, 'iu')
+export const refuses = (t: string) => NOT.test(clean(t))
 /** The name alone, the way it is usually written. */
 function name(t: string): string {
   const all = t.replace(/^(?:the|my|a|an|app|ek|mera|meri|zara|एक|मेरा|मेरी) (?=.)/iu, '')
@@ -132,6 +137,7 @@ export async function plan(said: string): Promise<Plan | null> {
     return front && (BROWSERS.test(front.bundle) || w.where === 'pages' && /^(com\.apple\.finder|explorer)$/i.test(front.bundle)) ? { steps: w.steps } : null
   }
   if ('close' in w) {
+    if (PLAYING.test(w.close)) return null
     const t = await app(w.close)
     return t && !/^(com\.apple\.finder|explorer)$/i.test(t.bundle) ? { steps: [{ do: 'close', app: t.app }] } : null
   }

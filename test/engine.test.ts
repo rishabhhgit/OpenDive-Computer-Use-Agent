@@ -4,7 +4,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { whole } from '../engine/backends/claude.ts'
 import { empty, meaning, placed } from '../engine/computer.ts'
-import { wish } from '../engine/quick.ts'
+import { refuses, wish } from '../engine/quick.ts'
 import { both } from '../engine/session.ts'
 import { isCheer, isHalt, isMedia, isNo, isNoise, isOpen, isStop, isYes } from '../engine/speech.ts'
 import { Mac, sleep, until } from './helper.ts'
@@ -40,7 +40,10 @@ test('simple commands are understood in many languages, and only as a whole sent
   for (const t of ['volume down', 'volume kam karo', 'आवाज़ कम करो']) assert.ok(volume(t)?.by < 0, t)
   assert.deepEqual([volume('set volume to 40 percent'), volume('volume 100'), volume('mute'), volume('unmute')], [{ to: 0.4 }, { to: 1 }, { mute: true }, { mute: false }]); assert.equal(wish('volume 400'), null)
   // Everything that asks for more is for the AI.
-  for (const t of ['open notes and write a shopping list', 'youtube kholo aur gaana chalao', 'youtube par gaana chalao', 'play music', 'scroll down until you see the price', 'copy this text into notes', 'go back to the first picture', 'undo the last three changes', 'how do I open youtube', 'delete this', 'send', 'stop', 'open', 'what is the weather', '']) assert.equal(wish(t) && !('open' in wish(t)!) ? wish(t) : null, null, t)
+  for (const t of ['open notes and write a shopping list', 'youtube kholo aur gaana chalao', 'youtube par gaana chalao', 'play music', 'scroll down until you see the price', 'copy this text into notes', 'go back to the first picture', 'undo the last three changes', 'how do I open youtube', 'delete this', 'send', 'stop', 'open', 'what is the weather', 'end', 'the end', 'start', 'beginning', '']) assert.equal(wish(t) && !('open' in wish(t)!) ? wish(t) : null, null, t)
+  for (const [t, key] of [['top', 'cmd+up'], ['go to the start', 'cmd+up'], ['scroll to the end of the page', 'cmd+down'], ['bottom', 'cmd+down']]) assert.equal(steps(t)?.key, key, t)
+  for (const t of ['youtube mat kholo', 'don\'t open youtube', 'यूट्यूब मत खोलो', 'youtube na kholo', 'youtube nako']) assert.ok(refuses(t), t)
+  for (const t of ['youtube kholo na', 'open notes', 'kholo youtube']) assert.ok(!refuses(t), t)
   const from = performance.now(); wish('open '.repeat(9000)); wish(`${'please '.repeat(8)}x`); assert.ok(performance.now() - from < 200)
 })
 test('simple commands are done at once, without the AI', async () => {
@@ -51,6 +54,9 @@ test('simple commands are done at once, without the AI', async () => {
   // Said twice within seconds, it is still one page.
   assert.deepEqual(await did('open youtube'), []); assert.deepEqual(await did('Safari band karo'), [['quit', 'test.safari']])
   assert.deepEqual(await did('new tab', web), [['key', 'com.apple.Safari', 'cmd+t']]); assert.deepEqual((await did('neeche jao', web)).map(a => a[0]), ['scroll']); assert.deepEqual((await did('volume 40')).map(a => a[0]), ['volume']); assert.equal(mac.actions[0].to, 0.4)
+  // One after the other, faster than it can do them.
+  await mac.reset(); mac.screen = { ...web, slow: 150 }; const n = mac.prompts.length; mac.say('new tab'); await until(() => mac.state.status === 'running', 'the first'); mac.say('neeche jao'); mac.say('volume 40')
+  await until(() => mac.actions.length > 2, 'all of them'); await mac.idle(); assert.deepEqual(mac.actions.map(a => a.op), ['key', 'scroll', 'volume']); assert.equal(mac.prompts.length, n)
   // The AI is told, once, so that it knows what the next words are about.
   assert.match(await mac.do('RAW?'), /already done for the user: .*"volume 40"/); assert.doesNotMatch(await mac.do('RAW?'), /already done/)
   // How long everything took is written down, and nothing else.
@@ -59,13 +65,13 @@ test('simple commands are done at once, without the AI', async () => {
 test('what is not so simple after all goes to the AI, and so does what did not work', async () => {
   const asked = async (t: string, o: object = {}) => { await mac.reset(); mac.screen = o; const n = mac.prompts.length; mac.say(t); await until(() => mac.prompts.length > n, t); await mac.idle(); return mac.prompts.at(-1)!.replace(/^\(Since[^\n]*\n\n/, '') }
   // No such app or page, another app in front, only a part of a name, and a word that can also mean music.
-  for (const t of ['open the pod bay doors', 'new tab', 'open photo', 'music chalu karo', 'open settings', 'open the menu']) assert.equal(await asked(t), t)
+  for (const t of ['open the pod bay doors', 'new tab', 'open photo', 'music chalu karo', 'open settings', 'open the menu', 'music band karo', 'close the music']) assert.equal(await asked(t), t)
   // The AI has asked something, and this is the answer.
   await mac.reset(); await mac.do('SAY Which browser shall I use?'); const q = mac.prompts.length; mac.say('open safari'); await until(() => mac.prompts.length > q, 'the AI'); await mac.idle(); assert.deepEqual(mac.actions, [])
   // Without the hands nothing is done, and the AI finds another way or says why.
   assert.equal(await asked('scroll down', { control: true, title: 'x', slow: 0, bundle: '' }), 'scroll down')
   // Two listeners who disagree.
-  mac.event({ event: 'said', text: 'open notes', other: 'open notes and write milk' }); await until(() => mac.prompts.at(-1)!.includes('write milk'), 'the AI'); await mac.idle()
+  for (const [text, other] of [['open notes', 'open notes and write milk'], ['youtube kholo', 'youtube mat kholo'], ['youtube mat kholo', 'youtube kholo']]) { await mac.reset(); mac.event({ event: 'said', text, other }); await until(() => mac.prompts.at(-1)!.includes(other), 'the AI'); await mac.idle(); assert.deepEqual(mac.actions, []) }
   // A stop counts here as well.
   await mac.reset(); mac.screen = { slow: 400, bundle: 'com.apple.Safari' }; const n = mac.prompts.length; mac.say('new tab'); await until(() => mac.state.status === 'running', 'the start'); mac.stop(); await mac.idle(); await sleep(100); assert.equal(mac.prompts.length, n)
 })

@@ -434,7 +434,8 @@ async function steps(c: Call, plan: Plan): Promise<Shot> {
       // First, so that whatever the user does while the screen settles is noticed below. Strokes of one drawing follow each other quickly.
       if (done) await panel.call('settle', x?.path && list[done - 1]?.path ? { least: 0.02, most: 0.05 } : { least: wait[0], most: wait[1], change: wait[2] ?? 0 })
       hold(c)
-      if (news()) { why = 'The user said something new, so the remaining steps were not done.'; break }
+      // What comes after a simple command is the next one, not a change of plan.
+      if (!plan.blind && news()) { why = 'The user said something new, so the remaining steps were not done.'; break }
       if (done && Date.now() >= c.until) { why = 'This took long, so the remaining steps were not done yet. Go on with them if they are still right.'; break }
       if (x?.do === 'wait' && c.waited >= WAIT) { why = `You have waited ${WAIT / 1000} seconds, so the remaining steps were not done. Look at what is on the screen now and go on from there.`; break }
       // Opening something does not depend on what is under the mouse.

@@ -1,4 +1,4 @@
-// Draws the app's icon: OpenDive itself, looking out of a tile of light water. It is built together with native/Figure.swift.
+// Draws the app's icon: OpenDive itself, looking out of a tile of warm light. It is built together with native/Figure.swift.
 // icon <art folder> <folder>: every size macOS wants. icon <art folder> <file.png> <pixels>: one picture, for Windows without the air around it.
 import AppKit
 import SwiftUI
@@ -25,22 +25,22 @@ struct Tile: View {
       var c = c
       c.translateBy(x: 512, y: 512); c.scaleBy(x: k, y: k); c.translateBy(x: -512, y: -512)
       let box = CGRect(x: 100, y: 100, width: 824, height: 824), tile = Path(roundedRect: box, cornerRadius: 186, style: .continuous)
-      if !full { var g = c; g.addFilter(.shadow(color: .black.opacity(0.28), radius: 12, y: 10)); g.fill(tile, with: .color(Color(.sRGB, red: 0.8, green: 0.9, blue: 1))) }
-      // Water seen from below: light at the top, deeper towards the bottom.
-      c.fill(tile, with: .linearGradient(Gradient(stops: [.init(color: .white, location: 0), .init(color: Color(.sRGB, red: 0.90, green: 0.965, blue: 1), location: 0.42), .init(color: Color(.sRGB, red: 0.62, green: 0.84, blue: 1), location: 1)]), startPoint: CGPoint(x: 512, y: 100), endPoint: CGPoint(x: 512, y: 924)))
+      if !full { var g = c; g.addFilter(.shadow(color: .black.opacity(0.28), radius: 12, y: 10)); g.fill(tile, with: .color(Color(.sRGB, red: 0.97, green: 0.88, blue: 0.80))) }
+      // Light from above, warmer towards the bottom.
+      c.fill(tile, with: .linearGradient(Gradient(stops: [.init(color: .white, location: 0), .init(color: Color(.sRGB, red: 1, green: 0.945, blue: 0.89), location: 0.42), .init(color: Color(.sRGB, red: 0.90, green: 0.69, blue: 0.53), location: 1)]), startPoint: CGPoint(x: 512, y: 100), endPoint: CGPoint(x: 512, y: 924)))
       var inside = c
       inside.clip(to: tile)
       if !small {
         for (x, w) in [(CGFloat(240), CGFloat(70)), (470, 110), (740, 60)] {
           inside.fill(Path { $0.addLines([CGPoint(x: x, y: 90), CGPoint(x: x + w, y: 90), CGPoint(x: x + w * 2.4 - 150, y: 924), CGPoint(x: x - 210, y: 924)]); $0.closeSubpath() }, with: .linearGradient(Gradient(colors: [.white.opacity(0.75), .white.opacity(0)]), startPoint: CGPoint(x: 512, y: 100), endPoint: CGPoint(x: 512, y: 880)))
         }
-        for (x, y, s) in [(CGFloat(196), CGFloat(330), CGFloat(54)), (232, 236, 34), (836, 250, 44)] { bubble(inside, x, y, s, edge: Color(.sRGB, red: 0.2, green: 0.6, blue: 1)) }
+        for (x, y, s) in [(CGFloat(196), CGFloat(330), CGFloat(54)), (232, 236, 34), (836, 250, 44)] { bubble(inside, x, y, s, edge: Color(.sRGB, red: 0.79, green: 0.54, blue: 0.38)) }
       }
       let unit: CGFloat = small ? 12.6 : 10.3, side = unit * 100
       var p = Figure.Pose()
       if !small { p.right = 76; p.lookX = 0.12 }
       inside.translateBy(x: 512 - 50 * unit, y: (small ? 520 : 508) - (small ? 41 : 42) * unit)
-      Figure.draw(inside, side: side, p, Figure.parts(Figure.ocean, side: side, scale: 1), shadow: 0)
+      Figure.draw(inside, side: side, p, Figure.parts(Figure.cream, side: side, scale: 1), shadow: 0)
       c.stroke(Path(roundedRect: box.insetBy(dx: 3, dy: 3), cornerRadius: 183, style: .continuous), with: .linearGradient(Gradient(colors: [.white.opacity(0.95), .white.opacity(0.35)]), startPoint: CGPoint(x: 512, y: 100), endPoint: CGPoint(x: 512, y: 924)), lineWidth: 6)
     }.frame(width: 1024, height: 1024)
   }

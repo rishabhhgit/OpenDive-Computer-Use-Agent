@@ -2,10 +2,11 @@
 // the colours you have chosen and are put together, exactly as in native/Figure.swift on the Mac. How it moves is in spirit.ts.
 
 type Pen = CanvasRenderingContext2D
-/** From dark to light: the fur, the frame of the mask, and the glass. */
-export interface Wear { fur: number[]; rim: number[]; glass: number[] }
+/** From dark to light: the fur, the frame of the mask, the glass, and the fur of its face. And the edge of the bubbles it breathes out. */
+export interface Wear { fur: number[]; rim: number[]; glass: number[]; face?: number[]; air?: number }
 export const WEARS: Record<string, Wear> = {
-  ocean: { fur: [0x081C86, 0x0C39CF, 0x1A5DF4, 0x3A87FF, 0x74B4FF, 0xC4E5FF], rim: [0xB24A00, 0xF08A00, 0xFFB31A, 0xFFD65C, 0xFFF3C4], glass: [0x0B3C8C, 0x1D86D8, 0x6FD9FF, 0xE4FBFF] },
+  cream: { fur: [0x8A5638, 0xC08A63, 0xE2B48C, 0xF2CDA8, 0xFBE2C8, 0xFFF5E9], rim: [0x4A2A1C, 0x7E4B32, 0xA96B48, 0xD29A74, 0xF6E0CC], glass: [0x5A3524, 0xA8714F, 0xE8BE9A, 0xFFF6EC], face: [0xB58F78, 0xDCC3B2, 0xF3E7DC, 0xFCF7F2, 0xFFFFFE], air: 0xC98B62 },
+  snow: { fur: [0x8E857F, 0xBDB4AD, 0xDED7D1, 0xF1EDE9, 0xFBF9F7, 0xFFFFFF], rim: [0x7A4228, 0xB86C47, 0xE0946C, 0xF3BE9F, 0xFFEBDD], glass: [0x4B4643, 0x857C76, 0xC9C0B9, 0xFBF8F5], face: [0xBE8A6C, 0xE2B596, 0xF6D5BD, 0xFFE8D8, 0xFFF6EE], air: 0xA79A90 },
   lagoon: { fur: [0x00424F, 0x006E7C, 0x0098A0, 0x18C0B8, 0x62E0CE, 0xC8FBEC], rim: [0xA83A12, 0xEE6A2C, 0xFF8F4D, 0xFFB684, 0xFFE6D2], glass: [0x0B4C78, 0x1D90CC, 0x77DCFF, 0xE8FBFF] },
   violet: { fur: [0x2A1080, 0x4B25C0, 0x6C40EE, 0x8F67FF, 0xB79AFF, 0xE6DBFF], rim: [0x0B7C74, 0x18B8A6, 0x3FDCC4, 0x8CF2DD, 0xE0FFF7], glass: [0x2C1C8C, 0x5C5CE6, 0x9FC2FF, 0xEFF6FF] },
   rose: { fur: [0x7E0B54, 0xB81C7E, 0xE63D9E, 0xFF6BB8, 0xFFA0D0, 0xFFDCEF], rim: [0x3A2AA8, 0x5D4BE0, 0x8272FF, 0xAEA2FF, 0xE8E4FF], glass: [0x40208C, 0x7E50E0, 0xC9A8FF, 0xF6EEFF] },
@@ -29,7 +30,7 @@ function steps(all: number[]): Uint8Array {
 export const PARTS = { body: [10, 5, 80, 95], left: [5, 50, 35, 40], right: [60, 50, 35, 40], curl: [35, 0, 30, 25], rim: [15, 35, 70, 30], pane: [25, 35, 50, 30], gleam: [25, 35, 50, 30], snorkel: [75, 0, 15, 55] } as const
 type Part = keyof typeof PARTS
 type Maps = Record<Part, ImageData>
-export type Dyed = Record<Part, { image: OffscreenCanvas; box: [number, number, number, number] }>
+export type Dyed = Record<Part, { image: OffscreenCanvas; box: [number, number, number, number] }> & { wear: Wear }
 
 const maps = new Map<string, Promise<Maps>>()
 const canvas = (w: number, h: number) => { const c = new OffscreenCanvas(Math.max(1, w), Math.max(1, h)); return [c, c.getContext('2d') as unknown as Pen] as const }
@@ -47,7 +48,7 @@ function read(size: string): Promise<Maps> {
   return p
 }
 function dye(map: ImageData, k: Part, w: Wear): OffscreenCanvas {
-  const first = steps(k === 'rim' || k === 'snorkel' ? w.rim : w.fur), second = steps(k === 'body' ? PALE : k === 'gleam' ? [0xFFFFFF, 0xFFFFFF] : w.glass), third = steps(BLUSH)
+  const first = steps(k === 'rim' || k === 'snorkel' ? w.rim : w.fur), second = steps(k === 'body' ? w.face ?? PALE : k === 'gleam' ? [0xFFFFFF, 0xFFFFFF] : w.glass), third = steps(BLUSH)
   const from = map.data, [c, g] = canvas(map.width, map.height), out = g.createImageData(map.width, map.height), to = out.data
   for (let i = 0; i < from.length; i += 4) {
     if (!from[i + 3]) continue
@@ -64,12 +65,12 @@ export function parts(w: Wear, side: number, scale: number): Promise<Dyed> {
   const px = Math.max(8, Math.round(side * scale)), key = `${px} ${w.fur[2]}`, known = made.find(m => m.key === key)
   if (known) return known.dyed
   const unit = px / 100
-  const dyed = read(px > 240 ? 'large' : 'small').then(all => Object.fromEntries((Object.keys(PARTS) as Part[]).map(k => {
+  const dyed = read(px > 240 ? 'large' : 'small').then(all => Object.assign(Object.fromEntries((Object.keys(PARTS) as Part[]).map(k => {
     const [x, y, wide, high] = PARTS[k], full = dye(all[k], k, w), [c, g] = canvas(Math.ceil(wide * unit), Math.ceil(high * unit))
     g.imageSmoothingQuality = 'high'
     g.drawImage(full as unknown as CanvasImageSource, 0, 0, wide * unit, high * unit)
     return [k, { image: c, box: [x, y, c.width / unit, c.height / unit] }]
-  })) as unknown as Dyed)
+  })), { wear: w }) as unknown as Dyed)
   made.push({ key, dyed }); if (made.length > 14) made.shift()
   return dyed
 }
@@ -119,13 +120,13 @@ export function draw(g: Pen, side: number, p: Pose, d: Dyed, shadow = 1) {
   if (p.under > 0.01) { g.save(); g.globalAlpha *= Math.min(1, p.under * 1.6); g.translate(2.6 * p.lookX, 26 * (1 - p.under)); put('snorkel'); g.restore() }
   turned(49.8, 19, p.curl, 'curl')
   put('body')
-  face(g, p)
+  face(g, p, d.wear)
 
   // The mask. It is on its head, so it turns with it.
   const m = Math.max(0, Math.min(1.1, p.mask)), all = g.globalAlpha
   g.save()
   g.translate(50 + 3.6 * p.lookX, 25 + 19.6 * m + 2.2 * p.lookY); g.rotate(-2.6 * (1 - m) * RAD); g.scale(0.88 + 0.06 * m, 0.84 + 0.34 * m); g.translate(-50, -50)
-  g.globalAlpha = all * 0.24; g.fillStyle = shade(g, 50, 53, 6, 20, [[0, 'rgba(5,15,64,0.9)'], [1, 'rgba(5,15,64,0)']]); oval(g, 30, 45, 40, 17); g.fill()
+  g.globalAlpha = all * 0.24; g.fillStyle = shade(g, 50, 53, 6, 20, [[0, rgba(d.wear.fur[0], 0.9)], [1, rgba(d.wear.fur[0], 0)]]); oval(g, 30, 45, 40, 17); g.fill()
   // Over its eyes the glass is clear.
   g.globalAlpha = all * (1 - 0.74 * Math.min(1, m)); put('pane')
   if (p.light > 0 && p.light < 1) { g.globalAlpha = all; streak(g, d.pane, 26 + 50 * p.light) }
@@ -137,7 +138,7 @@ export function draw(g: Pen, side: number, p: Pose, d: Dyed, shadow = 1) {
   if (p.under > 0.6) for (let n = 0; n < 3; n++) {
     const u = (p.t * 0.62 + n / 3) % 1
     g.save(); g.globalAlpha = all * Math.min(1, u * 7) * Math.min(1, (1 - u) * 3) * (p.under - 0.6) / 0.4
-    bubble(g, 83.4 + 2.6 * p.lookX + 2.4 * Math.sin(p.t * 2.1 + n * 2), 1 - 24 * u, 3.6 + 2.6 * ((n * 0.618) % 1) + 1.6 * u, [64, 158, 255]); g.restore()
+    bubble(g, 83.4 + 2.6 * p.lookX + 2.4 * Math.sin(p.t * 2.1 + n * 2), 1 - 24 * u, 3.6 + 2.6 * ((n * 0.618) % 1) + 1.6 * u, [16, 8, 0].map(s => (d.wear.air ?? 0x409EFF) >> s & 255) as [number, number, number]); g.restore()
   }
   g.restore()
 }
@@ -153,7 +154,7 @@ function streak(g: Pen, pane: Dyed['pane'], x: number) {
   g.drawImage(c as unknown as CanvasImageSource, bx, by, bw, bh)
 }
 /** Its eyes, its mouth and its cheeks lie on a round head: they turn with it. */
-function face(g: Pen, p: Pose) {
+function face(g: Pen, p: Pose, w0: Wear) {
   const turn = p.lookX * 0.20, nod = p.lookY * 0.15, round = 25, all = g.globalAlpha
   const at = (side: number, y: number) => ({ x: 50 + round * Math.sin(side + turn), y: y + round * Math.sin(nod), wide: Math.cos(side + turn) / Math.cos(side) })
   g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = DARK
@@ -171,7 +172,7 @@ function face(g: Pen, p: Pose) {
     g.save()
     g.translate(q.x, q.y + 1.2 * (1 - open)); g.scale(w / 3.7, r / 3.7 * open)
     // The fur around it is a little darker.
-    g.fillStyle = shade(g, 0, 0.9, 2, 6.3, [[0, 'rgba(106,127,190,0.30)'], [1, 'rgba(106,127,190,0)']]); oval(g, -6.3, -6, 12.6, 14); g.fill()
+    g.fillStyle = shade(g, 0, 0.9, 2, 6.3, [[0, rgba((w0.face ?? PALE)[0], 0.34)], [1, rgba((w0.face ?? PALE)[0], 0)]]); oval(g, -6.3, -6, 12.6, 14); g.fill()
     g.fillStyle = shade(g, 0, 2.8, 0, 5.4, [[0, 'rgb(58,70,102)'], [0.55, 'rgb(16,19,31)'], [1, 'rgb(5,6,11)']]); oval(g, -3.7, -4.22, 7.4, 8.44); g.fill()
     // The light in it stays where the lamp is, so it moves a little against the eye.
     g.fillStyle = 'rgba(255,255,255,0.97)'; oval(g, -2.07 - 0.5 * p.lookX, -2.96 - 0.4 * p.lookY, 2.66, 2.66); g.fill()

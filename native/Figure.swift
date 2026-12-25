@@ -7,16 +7,17 @@ import SwiftUI
 enum Figure {
   // MARK: Its colours
 
-  /// From dark to light: the fur, the frame of the mask, and the glass.
-  struct Wear { let fur: [UInt32], rim: [UInt32], glass: [UInt32] }
-  static let ocean = Wear(fur: [0x081C86, 0x0C39CF, 0x1A5DF4, 0x3A87FF, 0x74B4FF, 0xC4E5FF], rim: [0xB24A00, 0xF08A00, 0xFFB31A, 0xFFD65C, 0xFFF3C4], glass: [0x0B3C8C, 0x1D86D8, 0x6FD9FF, 0xE4FBFF])
+  /// From dark to light: the fur, the frame of the mask, the glass, and the fur of its face. And the edge of the bubbles it breathes out.
+  struct Wear { let fur: [UInt32], rim: [UInt32], glass: [UInt32]; var face = Figure.pale, air: UInt32 = 0x409EFF }
+  static let cream = Wear(fur: [0x8A5638, 0xC08A63, 0xE2B48C, 0xF2CDA8, 0xFBE2C8, 0xFFF5E9], rim: [0x4A2A1C, 0x7E4B32, 0xA96B48, 0xD29A74, 0xF6E0CC], glass: [0x5A3524, 0xA8714F, 0xE8BE9A, 0xFFF6EC], face: [0xB58F78, 0xDCC3B2, 0xF3E7DC, 0xFCF7F2, 0xFFFFFE], air: 0xC98B62)
+  static let snow = Wear(fur: [0x8E857F, 0xBDB4AD, 0xDED7D1, 0xF1EDE9, 0xFBF9F7, 0xFFFFFF], rim: [0x7A4228, 0xB86C47, 0xE0946C, 0xF3BE9F, 0xFFEBDD], glass: [0x4B4643, 0x857C76, 0xC9C0B9, 0xFBF8F5], face: [0xBE8A6C, 0xE2B596, 0xF6D5BD, 0xFFE8D8, 0xFFF6EE], air: 0xA79A90)
   static let lagoon = Wear(fur: [0x00424F, 0x006E7C, 0x0098A0, 0x18C0B8, 0x62E0CE, 0xC8FBEC], rim: [0xA83A12, 0xEE6A2C, 0xFF8F4D, 0xFFB684, 0xFFE6D2], glass: [0x0B4C78, 0x1D90CC, 0x77DCFF, 0xE8FBFF])
   static let violet = Wear(fur: [0x2A1080, 0x4B25C0, 0x6C40EE, 0x8F67FF, 0xB79AFF, 0xE6DBFF], rim: [0x0B7C74, 0x18B8A6, 0x3FDCC4, 0x8CF2DD, 0xE0FFF7], glass: [0x2C1C8C, 0x5C5CE6, 0x9FC2FF, 0xEFF6FF])
   static let rose = Wear(fur: [0x7E0B54, 0xB81C7E, 0xE63D9E, 0xFF6BB8, 0xFFA0D0, 0xFFDCEF], rim: [0x3A2AA8, 0x5D4BE0, 0x8272FF, 0xAEA2FF, 0xE8E4FF], glass: [0x40208C, 0x7E50E0, 0xC9A8FF, 0xF6EEFF])
   static let coral = Wear(fur: [0x8A1220, 0xC62A30, 0xF24B45, 0xFF7562, 0xFFA48C, 0xFFDCCB], rim: [0x07597E, 0x0E8FC0, 0x2FB9E6, 0x7FDDF8, 0xDDF8FF], glass: [0x0A3C80, 0x1C7FD0, 0x72D2FF, 0xE6FAFF])
   static let graphite = Wear(fur: [0x11151D, 0x272E3A, 0x434C5B, 0x667184, 0x97A2B3, 0xDCE3EC], rim: [0x8C6A00, 0xD8A800, 0xFFCF1F, 0xFFE169, 0xFFF6CC], glass: [0x10253F, 0x2C5A86, 0x7FB2DC, 0xE9F6FF])
   /// The fur of its face, and where that is rosy.
-  private static let pale: [UInt32] = [0x7F92C9, 0xAEBDE4, 0xD9E1F5, 0xF6F4F3, 0xFFFEFC], blush: [UInt32] = [0xC25F86, 0xEE7F9C, 0xFF9BAA, 0xFFB4BB, 0xFFD6D6]
+  fileprivate static let pale: [UInt32] = [0x7F92C9, 0xAEBDE4, 0xD9E1F5, 0xF6F4F3, 0xFFFEFC], blush: [UInt32] = [0xC25F86, 0xEE7F9C, 0xFF9BAA, 0xFFB4BB, 0xFFD6D6]
   /// 256 steps from the first colour to the last, three bytes each.
   private static func steps(_ all: [UInt32]) -> [Int] {
     (0..<256).flatMap { i -> [Int] in
@@ -48,9 +49,11 @@ enum Figure {
   /// All parts in one set of colours, exactly as large as they are shown.
   final class Parts {
     fileprivate var all: [Part: (image: Image, box: CGRect)] = [:]
+    fileprivate let wear: Wear
     /// Nothing is missing.
     var whole: Bool { all.count == Part.allCases.count }
     fileprivate init(_ w: Wear, _ px: Int) {
+      wear = w
       let unit = CGFloat(px) / 100, size = px > 240 ? "large" : "small", space = CGColorSpace(name: CGColorSpace.sRGB)!, how = CGImageAlphaInfo.premultipliedLast.rawValue
       for p in Part.allCases {
         guard let file = CGImageSourceCreateWithURL(Figure.folder.appendingPathComponent("\(p.rawValue)-\(size).png") as CFURL, nil), let map = CGImageSourceCreateImageAtIndex(file, 0, nil), let dyed = Figure.dye(map, p, w) else { continue }
@@ -65,7 +68,7 @@ enum Figure {
   }
   /// The painted parts are maps: red says how light a place is, green how much of the second material it has, and blue how rosy it is.
   private static func dye(_ map: CGImage, _ p: Part, _ w: Wear) -> CGImage? {
-    let wide = map.width, high = map.height, first = steps(p == .rim || p == .snorkel ? w.rim : w.fur), second = steps(p == .body ? pale : p == .gleam ? [0xFFFFFF, 0xFFFFFF] : w.glass), third = steps(blush)
+    let wide = map.width, high = map.height, first = steps(p == .rim || p == .snorkel ? w.rim : w.fur), second = steps(p == .body ? w.face : p == .gleam ? [0xFFFFFF, 0xFFFFFF] : w.glass), third = steps(blush)
     guard let c = CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: wide * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let data = c.data else { return nil }
     c.draw(map, in: CGRect(x: 0, y: 0, width: wide, height: high))
     let v = data.assumingMemoryBound(to: UInt8.self)
@@ -134,13 +137,13 @@ enum Figure {
     if p.under > 0.01 { var g = c; g.opacity = min(1, p.under * 1.6); g.translateBy(x: 2.6 * p.lookX, y: 26 * (1 - p.under)); put(.snorkel, g) }
     put(.curl, turned(CGPoint(x: 49.8, y: 19), p.curl))
     put(.body, c)
-    face(c, p)
+    face(c, p, hue(parts.wear.face[0]))
 
     // The mask. It is on its head, so it turns with it.
     let m = max(0, min(1.1, p.mask))
     var g = c
     g.translateBy(x: 50 + 3.6 * p.lookX, y: 25 + 19.6 * m + 2.2 * p.lookY); g.rotate(by: .degrees(-2.6 * (1 - m))); g.scaleBy(x: 0.88 + 0.06 * m, y: 0.84 + 0.34 * m); g.translateBy(x: -50, y: -50)
-    var d = g; d.opacity = 0.24; d.fill(Path(ellipseIn: CGRect(x: 30, y: 45, width: 40, height: 17)), with: .radialGradient(Gradient(colors: [Color(.sRGB, red: 0.02, green: 0.06, blue: 0.25, opacity: 0.9), Color(.sRGB, red: 0.02, green: 0.06, blue: 0.25, opacity: 0)]), center: CGPoint(x: 50, y: 53), startRadius: 6, endRadius: 20))
+    var d = g; d.opacity = 0.24; d.fill(Path(ellipseIn: CGRect(x: 30, y: 45, width: 40, height: 17)), with: .radialGradient(Gradient(colors: [hue(parts.wear.fur[0]).opacity(0.9), hue(parts.wear.fur[0]).opacity(0)]), center: CGPoint(x: 50, y: 53), startRadius: 6, endRadius: 20))
     // Over its eyes the glass is clear.
     var pane = g; pane.opacity = 1 - 0.74 * min(1, m); put(.pane, pane)
     if p.light > 0, p.light < 1 {
@@ -157,14 +160,15 @@ enum Figure {
       for i in 0..<3 {
         let n = Double(i), u = (p.t * 0.62 + n / 3).truncatingRemainder(dividingBy: 1)
         var b = c; b.opacity = min(1, u * 7) * min(1, (1 - u) * 3) * (p.under - 0.6) / 0.4
-        bubble(b, 83.4 + 2.6 * p.lookX + 2.4 * sin(p.t * 2.1 + n * 2), 1 - 24 * u, 3.6 + 2.6 * (n * 0.618).truncatingRemainder(dividingBy: 1) + 1.6 * u, edge: Color(.sRGB, red: 0.25, green: 0.62, blue: 1))
+        bubble(b, 83.4 + 2.6 * p.lookX + 2.4 * sin(p.t * 2.1 + n * 2), 1 - 24 * u, 3.6 + 2.6 * (n * 0.618).truncatingRemainder(dividingBy: 1) + 1.6 * u, edge: hue(parts.wear.air))
       }
     }
   }
 
+  private static func hue(_ x: UInt32) -> Color { Color(.sRGB, red: Double(x >> 16 & 255) / 255, green: Double(x >> 8 & 255) / 255, blue: Double(x & 255) / 255) }
   private static let dark = Color(.sRGB, red: 0.102, green: 0.129, blue: 0.251)
   /// Its eyes, its mouth and its cheeks lie on a round head: they turn with it.
-  private static func face(_ c: GraphicsContext, _ p: Pose) {
+  private static func face(_ c: GraphicsContext, _ p: Pose, _ shade: Color) {
     let turn = p.lookX * 0.20, nod = p.lookY * 0.15, round = 25.0
     func at(_ side: Double, _ y: Double) -> (x: Double, y: Double, wide: Double) { (50 + round * sin(side + turn), y + round * sin(nod), cos(side + turn) / cos(side)) }
     if p.joy > 0 {
@@ -179,7 +183,7 @@ enum Figure {
       var g = c
       g.translateBy(x: q.x, y: q.y + 1.2 * (1 - open)); g.scaleBy(x: w / 3.7, y: r / 3.7 * open)
       // The fur around it is a little darker.
-      g.fill(Path(ellipseIn: CGRect(x: -6.3, y: -6, width: 12.6, height: 14)), with: .radialGradient(Gradient(colors: [Color(.sRGB, red: 0.416, green: 0.498, blue: 0.745, opacity: 0.30), Color(.sRGB, red: 0.416, green: 0.498, blue: 0.745, opacity: 0)]), center: CGPoint(x: 0, y: 0.9), startRadius: 2, endRadius: 6.3))
+      g.fill(Path(ellipseIn: CGRect(x: -6.3, y: -6, width: 12.6, height: 14)), with: .radialGradient(Gradient(colors: [shade.opacity(0.34), shade.opacity(0)]), center: CGPoint(x: 0, y: 0.9), startRadius: 2, endRadius: 6.3))
       g.fill(Path(ellipseIn: CGRect(x: -3.7, y: -4.22, width: 7.4, height: 8.44)), with: .radialGradient(Gradient(stops: [.init(color: Color(.sRGB, red: 0.228, green: 0.275, blue: 0.4), location: 0), .init(color: Color(.sRGB, red: 0.063, green: 0.075, blue: 0.122), location: 0.55), .init(color: Color(.sRGB, red: 0.02, green: 0.024, blue: 0.043), location: 1)]), center: CGPoint(x: 0, y: 2.8), startRadius: 0, endRadius: 5.4))
       // The light in it stays where the lamp is, so it moves a little against the eye.
       g.fill(Path(ellipseIn: CGRect(x: -2.07 - 0.5 * p.lookX, y: -2.96 - 0.4 * p.lookY, width: 2.66, height: 2.66)), with: .color(.white.opacity(0.97)))

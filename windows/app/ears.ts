@@ -1,8 +1,9 @@
 import { app, utilityProcess, type UtilityProcess } from 'electron'
 import { closeSync, existsSync, openSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
+import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { fetchFile, have, NEMOTRON, path } from '../../engine/ears/fetch.ts'
+import { fetchFile, have, NEMOTRON, path, QWEN } from '../../engine/ears/fetch.ts'
 import type { Board } from '../ui/board.ts'
 import type { FromApp } from '../ui/bridge.ts'
 import type { FromEars, ToEars } from './hear.ts'
@@ -13,11 +14,11 @@ const LIBRARY = pathToFileURL(join(app.isPackaged ? join(process.resourcesPath, 
 
 /** Looks after everything that listening needs: the model, which is fetched once, the process that reads what you say, and the microphone, which is in the page. */
 export class Ears {
-  private dir: string; private log: string; private tell: (m: FromApp) => void; private heard: (h: Heard) => void; private state: (s: Board['speech']) => void
+  private dir: string; private log: string; private tell: (m: FromApp) => void; private heard: (h: Heard) => void; private state: (s: Partial<Board['speech']>) => void
   private child: UtilityProcess | null = null; private on = false; private ready = false; private plain: boolean; private mark: string; private loading: Promise<void> | null = null; private words: ToEars | null = null; private fails = 0; private rest: NodeJS.Timeout | undefined
   /** What is being said and has not been passed on. */
   private now = { talking: false, unsent: '' }
-  constructor(data: string, tell: (m: FromApp) => void, heard: (h: Heard) => void, state: (s: Board['speech']) => void) { this.dir = join(data, 'models'); this.mark = join(data, 'models', 'without-graphics-card.txt'); this.plain = existsSync(this.mark); this.log = join(data, 'ears.log'); this.tell = tell; this.heard = heard; this.state = state }
+  constructor(data: string, twice: boolean, tell: (m: FromApp) => void, heard: (h: Heard) => void, state: (s: Partial<Board['speech']>) => void) { this.want = twice; this.dir = join(data, 'models'); this.mark = join(data, 'models', 'without-graphics-card.txt'); this.plain = existsSync(this.mark); this.log = join(data, 'ears.log'); this.tell = tell; this.heard = heard; this.state = state }
   /** At the start: whether everything is there. Then it gets ready at once, so that your first word is not lost. */
   begin() { const there = have(this.dir, NEMOTRON); this.state({ ready: there, loading: null, problem: '' }); if (there) this.wake() }
 
@@ -42,12 +43,28 @@ export class Ears {
     if (this.words) this.send(this.words)
   }
   private received(m: FromEars) {
-    if ('ready' in m) { this.ready = true; this.fails = 0; if (!this.on) this.later() }
+    if ('ready' in m) { this.ready = true; this.fails = 0; this.pace = m.pace; this.again(); if (!this.on) this.later() }
     if ('failed' in m) { this.ready = true; this.fails = 9; this.child?.kill(); if (this.on) { this.stop(); this.heard({ failed: `The speech model could not be started: ${m.failed}` }) } return }
+    if ('second' in m) { this.slow = !m.second; if (this.slow) rmSync(path(this.dir, QWEN), { force: true }); this.show(); return }
     if ('unsent' in m) this.now = m
     if (!this.on) return
     if ('level' in m || 'hearing' in m || 'final' in m) this.heard(m)
   }
+  /** A second, slower model that seldom mishears a name. It comes by itself, but only on a PC that is quick and has room for it: its download is twice as large. */
+  private pace = 9; private slow = false; private want: boolean; private second: AbortController | null = null
+  private get able() { return !this.slow && this.pace < 0.46 && totalmem() > 11e9 }
+  private again() {
+    if (!this.want || !this.able) return this.show()
+    if (have(this.dir, QWEN)) { this.show(); return this.send({ second: path(this.dir, QWEN) }) }
+    if (this.second) return
+    const mine = this.second = new AbortController(), show = (part: number) => { if (this.second === mine) this.show(part) }
+    show(0)
+    fetchFile(this.dir, QWEN, show, fetch, mine.signal).then(() => { if (this.second !== mine) return; this.second = null; this.show(); if (this.child) this.send({ second: path(this.dir, QWEN) }) }, e => { if (this.second === mine) { this.second = null; console.error(e); this.show() } })
+  }
+  /** Whether you want the second one. */
+  twice(on: boolean) { this.want = on; if (on) return this.again(); this.second?.abort(); this.second = null; this.send({ second: null }); this.show() }
+  private show(part?: number) { this.state({ ready: have(this.dir, NEMOTRON), loading: null, problem: '', twice: !this.want ? 'off' : part !== undefined || this.second ? 'loading' : have(this.dir, QWEN) && !this.slow ? 'on' : this.pace < 9 && !this.able ? 'slow' : 'waiting', part: part ?? 0 }) }
+  names(names: string[]) { this.send({ names }) }
   /** After a while without listening it gives its memory back. */
   private later() { clearTimeout(this.rest); this.rest = setTimeout(() => { const c = this.child; this.child = null; c?.kill() }, 15 * 60_000) }
 
@@ -72,5 +89,5 @@ export class Ears {
   review(on: boolean) { this.send({ review: on }) }
   /** From the page: sound, or why there is none. */
   from(m: unknown) { if (!this.on) return; if (m instanceof Float32Array) this.send({ sound: m }); else if (typeof m === 'string') { this.stop(); this.heard({ failed: m }) } }
-  close() { clearTimeout(this.rest); const c = this.child; this.child = null; c?.kill() }
+  close() { clearTimeout(this.rest); this.second?.abort(); const c = this.child; this.child = null; c?.kill() }
 }

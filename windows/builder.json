@@ -4,7 +4,7 @@
   "copyright": "MIT licence. OpenDive contributors.",
   "electronVersion": "45.8.2",
   "directories": { "output": "../out", "buildResources": "windows/ui/art" },
-  "files": ["**/*", "!**/*.map", "!**/*.d.ts", "!**/*.d.mts", "!**/*.d.cts", "!node_modules/koffi/{doc,src,vendor}/**"],
+  "files": ["**/*", "!**/*.map", "!**/*.d.ts", "!**/*.d.mts", "!**/*.d.cts", "!node_modules/koffi/{doc,vendor}/**"],
   "asar": true,
   "asarUnpack": ["node_modules/**"],
   "npmRebuild": false,

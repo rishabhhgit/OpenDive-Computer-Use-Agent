@@ -20,7 +20,7 @@ export interface World {
   /** The logo is there. `through`: every click goes to the app behind, whatever is drawn there. */
   bar: { show(on: boolean): void; keys(on: boolean): void; focused(): boolean; through(on: boolean): void; hidden(on: boolean): void; home(): void; spot(at: [number, number]): void }
   desk: { visible(): boolean; using(): boolean; show(): boolean; away(): void; close(): void; small(): void; carry(way: 'start' | [number, number]): void }
-  ears: { start(): void; stop(): void; forget(): void; unsent(): string; talking(): boolean; listenFor(words: { stop: string; no: string; open: string }): void; review(on: boolean): void; load(): void }
+  ears: { start(): void; stop(): void; forget(): void; unsent(): string; talking(): boolean; listenFor(words: { stop: string; no: string; open: string }): void; review(on: boolean): void; load(): void; names(names: string[]): void; twice(on: boolean): void }
   /** Reads a text aloud, or is quiet. */
   voice(text: string): void
   /** Points on the page for a point on the screen, as the hands count. */
@@ -35,19 +35,19 @@ export interface World {
   quit(): void
 }
 /** What the app remembers by itself. */
-export interface Prefs { me: Personal; talks: boolean; aloud: boolean; setup: boolean; spot: [number, number] | null; screen: number | null; window: [number, number, number, number] | null }
+export interface Prefs { me: Personal; talks: boolean; aloud: boolean; twice: boolean; setup: boolean; spot: [number, number] | null; screen: number | null; window: [number, number, number, number] | null }
 const text = (v: unknown, n = 24) => (typeof v === 'string' ? v.slice(0, n) : '')
 /** Anything missing or unknown is replaced, so an old or damaged setting never does harm. */
 export function personal(o: any): Personal {
   const d = o ?? {}, pet = text(d.pet)
   return {
-    who: text(d.who), name: text(d.name), theme: ['ocean', 'lagoon', 'violet', 'rose', 'coral', 'graphite'].includes(d.theme) ? d.theme : 'ocean', glass: d.glass === 'dark' ? 'dark' : 'white',
+    who: text(d.who), name: text(d.name), theme: ['cream', 'snow', 'lagoon', 'violet', 'rose', 'coral', 'graphite'].includes(d.theme) ? d.theme : 'cream', glass: d.glass === 'dark' ? 'dark' : 'white',
     pet: d.pet === undefined ? PERSONAL.pet : SPECIES.some(s => s[0] === pet) ? pet : '', coat: Math.max(0, Math.min(3, Math.floor(Number(d.coat)) || 0)), extra: EXTRAS.some(e => e[0] === d.extra) ? d.extra : 'none', swims: d.swims !== false,
   }
 }
 export function prefs(o: any): Prefs {
   const d = o ?? {}, list = (v: unknown, n: number) => (Array.isArray(v) && v.length === n && v.every(x => Number.isFinite(x)) ? v : null)
-  return { me: personal(d.me), talks: d.talks === true, aloud: d.aloud !== false, setup: d.setup === true, spot: list(d.spot, 2) as Prefs['spot'], screen: Number.isFinite(d.screen) ? d.screen : null, window: list(d.window, 4) as Prefs['window'] }
+  return { me: personal(d.me), talks: d.talks === true, aloud: d.aloud !== false, twice: d.twice !== false, setup: d.setup === true, spot: list(d.spot, 2) as Prefs['spot'], screen: Number.isFinite(d.screen) ? d.screen : null, window: list(d.window, 4) as Prefs['window'] }
 }
 
 /** What the agent needs the screen for. Before any of it the window gets out of the way. */
@@ -201,7 +201,12 @@ export class Panel {
       case 'resume': if (Number(o.n) >= this.stops) { this.halted = false; hands.send({ op: 'resume' }) } return {}
       case 'halt': this.halt(); this.endReview(false); return {}
 
-      case 'look': return hands.call('look', o.area ? { area: o.area } : { least: o.least, most: o.most })
+      case 'look': {
+        const r = await hands.call('look', o.area ? { area: o.area } : { least: o.least, most: o.most })
+        // Names that are on the screen are what people talk about.
+        if (!o.area) this.w.ears.names([...new Set<string>((r.controls ?? []).map((c: Json) => String(c.name)).filter((n: string) => n.length > 2 && n.length < 32 && /\p{L}/u.test(n)))].slice(0, 40))
+        return r
+      }
       case 'settle': case 'find': case 'browser': return hands.call(op, o, 60_000)
       case 'target': return hands.call('target', o.x == null ? {} : { x: o.x, y: o.y })
       case 'launch': if (this.halted) throw new Failure('STOPPED'); this.acted = true; return hands.call('launch', { bundle: o.bundle, url: o.url }, 20_000)
@@ -357,6 +362,7 @@ export class Panel {
       case 'forget': return this.set({ log: b.log.filter(e => e.state === 'running' && working(b)) })
       case 'allow': this.keep({ setup: true }); return w.open('mic')
       case 'speech': return w.ears.load()
+      case 'twice': this.keep({ twice: v === 'yes' }); return w.ears.twice(v === 'yes')
       case 'review': return this.endReview(v === 'yes')
       case 'answer': if (b.ask) { this.event('answer', { ask: b.ask.id, choice: v }); this.set({ ask: null }) } return
       case 'clear': return this.set({ shapes: [] })
@@ -423,7 +429,7 @@ export class Panel {
   /** On a locked or sleeping PC nobody is there: it does not listen, and it types nothing into the lock screen. */
   locked(on: boolean) { this.set({ seen: !on }); if (on) { this.listen(false, false); this.w.voice(''); if (working(this.b)) this.stopNow() } }
   /** How the ears are doing. */
-  speech(s: Board['speech']) { this.set({ speech: s }) }
+  speech(s: Partial<Board['speech']>) { this.set({ speech: { ...this.b.speech, ...s } }) }
 
   private second() {
     const { b } = this, now = uptime()

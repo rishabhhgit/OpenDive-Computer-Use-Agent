@@ -86,7 +86,6 @@ private struct Home: View {
   let m: Meter, life: Life, spirit: Spirit
   @Kept private var text = ""
   @FocusState private var typing: Bool
-  private static let ideas = ["Show me the weather in Delhi", "Make a note with a shopping list", "Find the newest PDF in my Downloads", "Play some relaxing music"]
 
   private var hello: String {
     let hour = Calendar.current.component(.hour, from: Date()), part = hour < 5 ? "Hello" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
@@ -116,14 +115,30 @@ private struct Home: View {
         .middle($middle)
       Text(hello).font(.system(size: 28, weight: .bold)).padding(.top, 10)
       Text(line).font(.system(size: 15)).foregroundStyle(Tone.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 5).contentTransition(.opacity)
+      if b.connected, b.missing.isEmpty { facts.padding(.top, 14) }
       if b.phase == .setup { Pill("Finish the setup", .strong) { b.desk = .setup }.padding(.top, 16) }
       if b.phase == .stuck { Pill("Try again", .strong) { b.act("again", "") }.padding(.top, 16) }
-      box.padding(.top, 34)
-      if b.log.isEmpty { ideas.padding(.top, 14) } else { Today(b: b).padding(.top, 28) }
+      box.padding(.top, 36)
+      if !b.log.isEmpty { Today(b: b).padding(.top, 28) }
     }
     .frame(maxWidth: 540)
     .padding(.horizontal, 32).padding(.top, 20).padding(.bottom, 40)
     .frame(maxWidth: .infinity)
+  }
+  /// Who thinks, how much it may do, and what brings it. Each leads to where you change it.
+  private var facts: some View {
+    HStack(spacing: 6) {
+      if let a = b.accounts.first(where: { $0.id == b.agent }) { fact("sparkles", a.title, "Change the account", .accounts) }
+      fact(b.access == "full" ? "checkmark.shield.fill" : "shield.lefthalf.filled", b.access == "full" ? "Complete access" : "Limited access", "Change how much it may do", .settings)
+      fact("keyboard", pretty(b.shortcut), "Change the shortcut", .settings)
+    }
+  }
+  private func fact(_ symbol: String, _ title: String, _ help: String, _ to: Board.Desk) -> some View {
+    Button { b.act("page", to.rawValue) } label: {
+      HStack(spacing: 6) { Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(b.theme.accent); Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1) }
+        .padding(.horizontal, 11).frame(height: 26)
+    }
+    .buttonStyle(Press(kind: .soft, radius: 13)).help(help).accessibilityLabel("\(title). \(help)")
   }
   @Kept private var middle = CGPoint.zero
   private var logo: Logo { Logo(spirit: spirit, theme: b.theme, mood: b.spirit, side: 120, meter: b.mic ? m : nil, seen: b.deskSeen) }
@@ -149,14 +164,6 @@ private struct Home: View {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
     if t.isEmpty { return }
     text = ""; b.act("desk", t)
-  }
-  private var ideas: some View {
-    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
-      ForEach(Home.ideas, id: \.self) { idea in
-        Button { text = idea; typing = true } label: { Text(idea).font(.system(size: 13, weight: .medium)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).frame(height: 36) }
-          .buttonStyle(Press(kind: .soft, radius: 18)).accessibilityLabel(idea)
-      }
-    }
   }
 }
 
@@ -185,15 +192,15 @@ private struct Today: View {
   private func card(_ e: Entry) -> some View {
     let m = mark(e)
     return VStack(alignment: .leading, spacing: 8) {
-      HStack(alignment: .firstTextBaseline, spacing: 9) {
-        Image(systemName: e.spoken ? "waveform" : "keyboard").font(.system(size: 12, weight: .medium)).foregroundStyle(Tone.soft).frame(width: 18)
+      HStack(alignment: .center, spacing: 11) {
+        Emblem(symbol: e.spoken ? "waveform" : "keyboard", side: 28)
         // What you said is not shown, only that you said something.
         Text(e.spoken ? "Spoken request" : e.asked).font(.system(size: 14, weight: .semibold)).lineLimit(4).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         Spacer(minLength: 8)
-        Text(m.0).font(.system(size: 12, weight: .semibold)).foregroundStyle(m.1)
+        Badge(m.0, m.1)
         Text(Today.clock.string(from: e.at)).font(.system(size: 12)).foregroundStyle(Tone.soft)
       }
-      if !e.reply.isEmpty { Blocks(text: e.reply).padding(.leading, 27) }
+      if !e.reply.isEmpty { Blocks(text: e.reply).padding(.leading, 39) }
     }
     .padding(.horizontal, 14).padding(.vertical, 12)
     .frame(maxWidth: .infinity, alignment: .leading)

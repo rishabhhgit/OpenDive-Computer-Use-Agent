@@ -182,7 +182,7 @@ export class Logo {
     const scale = Math.max(1, devicePixelRatio)
     if (theme !== this.theme || scale !== this.scale) {
       this.theme = theme; this.scale = scale
-      void parts(WEARS[theme] ?? WEARS.ocean, this.side, scale).then(d => { if (theme === this.theme && scale === this.scale) { this.dyed = d; this.canvas.width = this.canvas.height = Math.round(this.side * (1 + 2 * AIR) * scale); this.spirit.wake() } })
+      void parts(WEARS[theme] ?? WEARS.cream, this.side, scale).then(d => { if (theme === this.theme && scale === this.scale) { this.dyed = d; this.canvas.width = this.canvas.height = Math.round(this.side * (1 + 2 * AIR) * scale); this.spirit.wake() } })
     }
     if (mood !== this.mood) { this.mood = mood; this.spirit.wake() }
   }
@@ -193,7 +193,7 @@ export class Logo {
     g.setTransform(this.scale, 0, 0, this.scale, 0, 0); g.clearRect(0, 0, wide, wide)
     // While something goes on it shines a little on what is around it, and with a voice more.
     if (glow > 0.01) {
-      const x = wide / 2, y = wide / 2 + side * 0.04, r = side * (0.56 + 0.12 * glow), c = (WEARS[this.theme] ?? WEARS.ocean).fur[4]
+      const x = wide / 2, y = wide / 2 + side * 0.04, r = side * (0.56 + 0.12 * glow), c = (WEARS[this.theme] ?? WEARS.cream).fur[4]
       g.globalAlpha = glow; g.fillStyle = shade(g, x, y, side * 0.2, r, [[0, rgba(c, 0.75)], [0.5, rgba(c, 0.34)], [1, rgba(c, 0)]]); g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fill(); g.globalAlpha = 1
     }
     g.translate(side * AIR, side * AIR); draw(g, side, p, this.dyed)

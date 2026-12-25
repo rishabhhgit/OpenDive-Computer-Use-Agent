@@ -13,14 +13,14 @@ interface Coat { main: number; light: number; dark: number; inner: number; iris?
 export interface Species { id: string; title: string; food: string; head: [number, number]; eyes: number; coats: Coat[]; /** Its ears or gills reach out so far to the sides that it needs that much more room. */ wide: number }
 const coat = (main: number, light: number, dark: number, inner: number, iris?: number): Coat => ({ main, light, dark, inner, iris })
 export const SPECIES: Species[] = [
-  { id: 'otter', title: 'Otter', food: '🐟', head: [64, 53], eyes: 13.5, wide: 0, coats: [coat(0x9A6B4B, 0xF0D9BC, 0x5D3C28, 0x6B4630), coat(0x6E7787, 0xE4E8EE, 0x3C4352, 0x4A5161), coat(0xC99B6A, 0xFBEBD3, 0x7E5732, 0x94683F), coat(0x5A4238, 0xD9BFA6, 0x2E1F19, 0x3C2A22)] },
-  { id: 'cat', title: 'Cat', food: '🐟', head: [64, 51], eyes: 13.5, wide: 0, coats: [coat(0xF2A65A, 0xFFF1DE, 0xC46F28, 0xF7A9A0), coat(0x9BA3B0, 0xF3F5F8, 0x5E6674, 0xEFA9B4), coat(0x3B3D4A, 0x6A6D7E, 0x1D1E27, 0x8B6B7D, 0xF2D65C), coat(0xF7ECDD, 0xFFFFFF, 0x8A6A55, 0xF3B2AE, 0x63B8E8)] },
-  { id: 'dog', title: 'Dog', food: '🦴', head: [62, 53], eyes: 13, wide: 2, coats: [coat(0xD9A066, 0xFFF3E0, 0x8A5A32, 0xF0A79E), coat(0xF6F1EA, 0xFFFFFF, 0x8B5E3C, 0xF0A79E), coat(0x4A4552, 0xE9DCCB, 0x262330, 0xD98F8F), coat(0x8C5B3F, 0xEBCFB2, 0x4F2F1E, 0xDE9A8E)] },
-  { id: 'fox', title: 'Fox', food: '🍇', head: [66, 50], eyes: 14, wide: 0, coats: [coat(0xF0803C, 0xFFF6EC, 0x4A2A22, 0x5B3228), coat(0xF1F4F8, 0xFFFFFF, 0x9AA8B8, 0xE9B9C2), coat(0x68707F, 0xEDF0F4, 0x2B303B, 0x3A404D), coat(0xE3BF86, 0xFFF7E8, 0x7A5A38, 0x8F6D49)] },
+  { id: 'otter', title: 'Otter', food: '🐟', head: [64, 53], eyes: 13.5, wide: 0, coats: [coat(0xF0D2B4, 0xFFF8EF, 0xA67A58, 0xD9A583), coat(0x9A6B4B, 0xF0D9BC, 0x5D3C28, 0x6B4630), coat(0x6E7787, 0xE4E8EE, 0x3C4352, 0x4A5161), coat(0x5A4238, 0xD9BFA6, 0x2E1F19, 0x3C2A22)] },
+  { id: 'cat', title: 'Cat', food: '🐟', head: [64, 51], eyes: 13.5, wide: 0, coats: [coat(0xF9EBDC, 0xFFFFFF, 0xC79E7F, 0xF3B2AE), coat(0xF2A65A, 0xFFF1DE, 0xC46F28, 0xF7A9A0), coat(0x9BA3B0, 0xF3F5F8, 0x5E6674, 0xEFA9B4), coat(0x3B3D4A, 0x6A6D7E, 0x1D1E27, 0x8B6B7D, 0xF2D65C)] },
+  { id: 'dog', title: 'Dog', food: '🦴', head: [62, 53], eyes: 13, wide: 2, coats: [coat(0xFBF1E6, 0xFFFFFF, 0xD3A27C, 0xF0A79E), coat(0xD9A066, 0xFFF3E0, 0x8A5A32, 0xF0A79E), coat(0x4A4552, 0xE9DCCB, 0x262330, 0xD98F8F), coat(0x8C5B3F, 0xEBCFB2, 0x4F2F1E, 0xDE9A8E)] },
+  { id: 'fox', title: 'Fox', food: '🍇', head: [66, 50], eyes: 14, wide: 0, coats: [coat(0xFAF3EC, 0xFFFFFF, 0xD0AE96, 0xEFB9AC), coat(0xF0803C, 0xFFF6EC, 0x4A2A22, 0x5B3228), coat(0x68707F, 0xEDF0F4, 0x2B303B, 0x3A404D), coat(0xE3BF86, 0xFFF7E8, 0x7A5A38, 0x8F6D49)] },
   { id: 'bunny', title: 'Bunny', food: '🥕', head: [60, 51], eyes: 13.5, wide: 0, coats: [coat(0xFBF8F5, 0xFFFFFF, 0xC9BDB6, 0xF9B4BE), coat(0xB9A796, 0xF6EEE5, 0x7D6B5C, 0xF0A9AE), coat(0x8F98A8, 0xF1F3F6, 0x596172, 0xF0AFBD), coat(0xE9C6DC, 0xFFF6FB, 0xB283A0, 0xF78FB3)] },
-  { id: 'panda', title: 'Panda', food: '🎋', head: [66, 54], eyes: 14, wide: 0, coats: [coat(0xFAFAF8, 0xFFFFFF, 0x2B2D36, 0x4A4D59), coat(0xF9EFE3, 0xFFFFFF, 0x7B4A33, 0x9A6248), coat(0xEEF3FA, 0xFFFFFF, 0x3D5A86, 0x5C7BAA), coat(0xFDEFF4, 0xFFFFFF, 0x9A5478, 0xBC7699)] },
-  { id: 'penguin', title: 'Penguin', food: '🦐', head: [58, 54], eyes: 10.5, wide: 0, coats: [coat(0x3E4C6B, 0xFFFFFF, 0x232D45, 0xFFB03B), coat(0x2E3038, 0xFDFBF6, 0x17181D, 0xFF9D3B), coat(0x6C9BC4, 0xFFFFFF, 0x3F6A92, 0xFFB84D), coat(0xB77FA8, 0xFFF8FC, 0x82507A, 0xFFB24A)] },
-  { id: 'axolotl', title: 'Axolotl', food: '🦐', head: [68, 47], eyes: 19, wide: 8, coats: [coat(0xFFC2CF, 0xFFE8EC, 0xF0668C, 0xF0668C), coat(0xFFE08A, 0xFFF5D1, 0xF29B3E, 0xF29B3E), coat(0xA6E6D3, 0xE2FBF3, 0x3FAE9A, 0x3FAE9A), coat(0xC9BBF7, 0xEFEAFF, 0x8468DB, 0x8468DB)] },
+  { id: 'panda', title: 'Panda', food: '🎋', head: [66, 54], eyes: 14, wide: 0, coats: [coat(0xFCF6EF, 0xFFFFFF, 0xB98A6A, 0xD3A98C), coat(0xFAFAF8, 0xFFFFFF, 0x2B2D36, 0x4A4D59), coat(0xEEF3FA, 0xFFFFFF, 0x3D5A86, 0x5C7BAA), coat(0xFDEFF4, 0xFFFFFF, 0x9A5478, 0xBC7699)] },
+  { id: 'penguin', title: 'Penguin', food: '🦐', head: [58, 54], eyes: 10.5, wide: 0, coats: [coat(0xEBC9A8, 0xFFFFFF, 0xA97D5B, 0xFFB03B), coat(0x3E4C6B, 0xFFFFFF, 0x232D45, 0xFFB03B), coat(0x2E3038, 0xFDFBF6, 0x17181D, 0xFF9D3B), coat(0xB77FA8, 0xFFF8FC, 0x82507A, 0xFFB24A)] },
+  { id: 'axolotl', title: 'Axolotl', food: '🦐', head: [68, 47], eyes: 19, wide: 8, coats: [coat(0xFFF0E4, 0xFFFFFF, 0xEFA58C, 0xEFA58C), coat(0xFFC2CF, 0xFFE8EC, 0xF0668C, 0xF0668C), coat(0xFFE08A, 0xFFF5D1, 0xF29B3E, 0xF29B3E), coat(0xA6E6D3, 0xE2FBF3, 0x3FAE9A, 0x3FAE9A)] },
 ]
 export { EXTRAS } from './pets.ts'
 export const species = (id: string) => SPECIES.find(s => s.id === id)
@@ -357,7 +357,7 @@ export class Portrait {
     // Whiskers.
     if (['otter', 'cat', 'fox', 'bunny'].includes(id)) for (const s of SIDES) [52, 55.5].forEach((y, i) => stroke(g, curve([50 + s * 21, y], [50 + s * 28, y + i * 0.8 - 0.8], [50 + s * 35, y + i * 3 - 1.6 - p.grin]), id === 'otter' ? rgba(k.dark, 0.55) : white(0.75), 0.9))
     // Eyes. Closed ones have to be seen on dark fur too.
-    const lid = id === 'panda' ? '#fff' : k.iris !== undefined && me.coat === 2 ? rgba(k.iris) : ink
+    const lid = id === 'panda' ? '#fff' : k.iris !== undefined && me.coat === 3 ? rgba(k.iris) : ink
     for (const s of SIDES) {
       const x = 50 + s * e + gx, y = (id === 'axolotl' ? 41 : 43) + gy
       if (p.smile > 0.5) { stroke(g, curve([x - 5, y + 2.4], [x, y - 5.6], [x + 5, y + 2.4]), lid, 2.7); continue }
@@ -373,7 +373,7 @@ export class Portrait {
       fill(g, points([[x - 5.5, y + 2], [x, y + 6 + 7 * open], [x + 5.5, y + 2]], 1.4), mix(k.inner, 0, 0.25)); fill(g, points([[x - 7, y + 1.5], [x, y - 4], [x + 7, y + 1.5], [x, y + 5.5]], 1.6), this.fur(g, k.inner, x, y, 12, 9))
       return
     }
-    const my = id === 'axolotl' ? y - 1 : y + 3.4, night = id === 'cat' && me.coat === 2
+    const my = id === 'axolotl' ? y - 1 : y + 3.4, night = id === 'cat' && me.coat === 3
     if (open > 0.08) {
       const m = shape(q => { q.moveTo(x - 5.4, my); q.quadraticCurveTo(x, my + 1.6, x + 5.4, my); q.bezierCurveTo(x + 5, my + 15 * open, x - 5, my + 15 * open, x - 5.4, my) })
       fill(g, m, rgba(0x7A2233)); within(g, () => { g.clip(m); fill(g, oval(x, my + 11.5 * open + 1, 7.5, 7), rgba(0xFF8FA3)) })

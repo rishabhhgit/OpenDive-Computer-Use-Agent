@@ -1,4 +1,4 @@
-import type { Ear, Live } from '../../engine/ears/nemotron.ts'
+import type { Ear, Live } from '../../engine/ears/open.ts'
 
 // Decides when someone is speaking and turns each stretch of speech into text. Works on sound alone, 16,000 numbers a second, so it can be tested without a microphone.
 // The same rules about pauses, noise and "stop" as in native/Voice.swift on the Mac.
@@ -18,7 +18,11 @@ export class Listener {
   unfinished: (t: string) => boolean = () => false
   /** Seconds of silence that end an instruction. Short, so work starts while you are still describing the rest, but longer when the sentence is not finished. */
   pause = 0.65; longPause = 1.7
-  private tell: (s: Said) => void; private first: Ear; private second: Ear | null
+  /** What is on the screen, so that names are written right. */
+  names: string[] = []
+  /** `quick` follows you while you speak. If the PC can keep up with a second, slower one, its reading counts. */
+  private tell: (s: Said) => void; private first: Ear
+  second: Ear | null
   /** Seconds of sound since the start. */
   private t = 0
   private floor = 0.002; private steady = 0; private same = 0; private shown = 0; private recent: Float32Array[] = []
@@ -100,16 +104,15 @@ export class Listener {
   private close(p: Piece) {
     p.over = true; this.open = null; this.closing++
     const sound = join(p.sound), before = this.last, seconds = sound.length / RATE
-    const quick = p.busy.then(() => p.live).then(l => l?.end()).catch(() => {})
-    const a = p.era === this.era ? quick.then(() => this.first.read(sound)).catch(() => p.text) : Promise.resolve('')
+    // What it has understood while you spoke is as good as reading everything again, and it is there sooner.
+    const a = p.busy.then(() => p.live).then(l => l?.end() ?? '').catch(() => '').then(t => (some(t) || p.era !== this.era ? t : this.first.read(sound))).catch(() => p.text)
     // The second one may take its time, but you should not have to wait for it.
-    const b = this.second && p.era === this.era && this.late < 3 ? Promise.race([this.second.read(sound).catch(() => null), new Promise<null>(ok => setTimeout(ok, 1200 + seconds * 300, null))]) : Promise.resolve(null)
+    const b = this.second && p.era === this.era && this.late < 3 ? Promise.race([this.second.read(sound, this.names).catch(() => null), new Promise<null>(ok => setTimeout(ok, 1200 + seconds * 300, null))]) : Promise.resolve(null)
     this.last = Promise.all([a, b, before]).then(([a, b]) => {
       this.closing--
       if (this.ended || p.era !== this.era) return
       if (this.second) this.late = b === null ? this.late + 1 : 0
-      let t = (some(a) ? a : p.text).trim(), o = b?.trim() || t
-      if (some(o) && !some(t)) t = o
+      const quick = (some(a) ? a : p.text).trim(), slow = b?.trim() ?? '', t = some(slow) ? slow : quick, o = some(quick) ? quick : t
       // One short word is easily misheard, and missing "stop" matters most, so every guess counts.
       const stop = [t, ...(t.split(/\s+/).length < 3 ? [p.text, o] : [])].find(x => x && this.urgent(x))
       if (stop) { this.said = { a: stop, b: stop }; return this.send() }

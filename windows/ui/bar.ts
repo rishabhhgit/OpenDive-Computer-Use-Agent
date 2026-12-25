@@ -311,7 +311,7 @@ function portrait() {
   const key = `${b.me.theme} ${devicePixelRatio}`
   if (key === trayed || ONLY_INK) return
   trayed = key
-  const size = Math.round(32 * Math.max(1, devicePixelRatio)), wearing = WEARS[b.me.theme] ?? WEARS.ocean
+  const size = Math.round(32 * Math.max(1, devicePixelRatio)), wearing = WEARS[b.me.theme] ?? WEARS.cream
   void parts(wearing, size, 1.28).then(d => {
     const shot = (p: Pose) => { const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d')!; g.translate(-size * 0.17, -size * 0.02); paint(g, size * 1.34, p, d, 0); return c.toDataURL('image/png') }
     act('tray', { idle: shot(pose()), busy: shot(pose({ mask: 1 })) })

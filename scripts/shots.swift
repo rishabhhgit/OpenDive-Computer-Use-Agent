@@ -12,7 +12,7 @@ func three(_ claude: String = "in", _ chatgpt: String = "out", _ gemini: String 
   return [one("claude", "Claude", "Anthropic", "Claude Code", claude, "Signed in, Max plan"), one("codex", "ChatGPT", "OpenAI", "Codex", chatgpt, "Signed in"), one("gemini", "Gemini", "Google", "Antigravity CLI", gemini, "Signed in")]
 }
 
-func pet(_ kind: String, _ name: String = "", _ theme: String = "ocean", who: String = "", glass: String = "white") -> Personal { var p = Personal(); p.pet = kind; p.name = name; p.theme = theme; p.who = who; p.glass = glass; return p }
+func pet(_ kind: String, _ name: String = "", _ theme: String = "cream", who: String = "", glass: String = "white") -> Personal { var p = Personal(); p.pet = kind; p.name = name; p.theme = theme; p.who = who; p.glass = glass; return p }
 let rich = """
 ## Your week
 
@@ -167,7 +167,7 @@ Shall I send the slides now?
     if wanted("50-pets") {
       let extras = ["mask", "none", "scarf", "glasses", "bow", "crown", "phones", "flower"]
       draw(HStack(spacing: 14) { ForEach(Array(Species.all.enumerated()), id: \.offset) { i, s in
-        VStack(spacing: 8) { PetFace(me: { var p = pet(s.id); p.extra = extras[i % extras.count]; p.coat = i % 2; return p }()).frame(width: 84, height: 84); Text(s.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Tone.body) }
+        VStack(spacing: 8) { PetFace(me: { var p = pet(s.id); p.extra = extras[i % extras.count]; return p }()).frame(width: 84, height: 84); Text(s.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Tone.body) }
       } }.padding(26).background(Theme.all[0].pale).environment(\.colorScheme, .light), nil, pet("otter"), "50-pets", wait: 0.2)
     }
     // The logo in every colour, and what it does.

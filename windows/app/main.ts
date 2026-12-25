@@ -100,7 +100,7 @@ async function start() {
   session.defaultSession.setPermissionCheckHandler((c, what) => what === 'media' && ours(c))
   Menu.setApplicationMenu(null)
 
-  ears = new Ears(DATA, tell, h => panel.heard(h), s => panel.speech(s))
+  ears = new Ears(DATA, kept.twice, tell, h => panel.heard(h), s => panel.speech(s))
   const world: World = {
     engine: m => engine.send(m), begin: startEngine, hands: { call: (op, a, ms) => hands.call(op, a, ms), send: m => hands.send(m) }, pages: tell,
     bar: {
@@ -159,7 +159,7 @@ function leave() { const used = desk.isFocused(); desk.hide(); if (used) raise(b
 function window() {
   const k = screen.getPrimaryDisplay().workArea, top = k.y + 8 + 99 + 16, high = Math.min(620, k.y + k.height - top - 12), s = kept.window
   const seen = s && screen.getAllDisplays().some(d => s[0] + s[2] > d.workArea.x + 60 && s[0] < d.workArea.x + d.workArea.width - 60 && s[1] >= d.workArea.y - 8 && s[1] < d.workArea.y + d.workArea.height - 60)
-  const w = new BrowserWindow({ ...(seen ? { x: s[0], y: s[1], width: s[2], height: s[3] } : { x: Math.round(k.x + k.width / 2 - 340), y: top, width: 680, height: high }), minWidth: 580, minHeight: 400, show: false, frame: false, maximizable: false, fullscreenable: false, backgroundColor: '#F4F9FF', title: 'OpenDive', icon: join(UI, 'art/icon.png'), webPreferences: page })
+  const w = new BrowserWindow({ ...(seen ? { x: s[0], y: s[1], width: s[2], height: s[3] } : { x: Math.round(k.x + k.width / 2 - 340), y: top, width: 680, height: high }), minWidth: 580, minHeight: 400, show: false, frame: false, maximizable: false, fullscreenable: false, backgroundColor: kept.me.glass === 'dark' ? '#23150D' : '#FFFAF4', title: 'OpenDive', icon: join(UI, 'art/icon.png'), webPreferences: page })
   closed(w); void w.loadURL('app://opendive/desk.html')
   const note = () => panel.windowSeen(w.isVisible() && !w.isMinimized(), w.isFocused())
   for (const e of ['focus', 'blur', 'show', 'hide', 'minimize', 'restore']) w.on(e as 'focus', note)

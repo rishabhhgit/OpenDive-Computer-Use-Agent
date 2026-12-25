@@ -9,6 +9,11 @@ export const NEMOTRON: Wanted = {
   file: 'nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf', size: 751_094_240, sha256: 'b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c',
   url: 'https://huggingface.co/handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf/resolve/53ce288f69326b415aeef030cfcb02a08a8096dd/nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf',
 }
+/** Slower, but it seldom mishears a name. Made by Alibaba's Qwen team (Qwen3-ASR 1.7B, licence Apache 2.0), packed for transcribe.cpp. */
+export const QWEN: Wanted = {
+  file: 'Qwen3-ASR-1.7B-Q5_K_M.gguf', size: 1_517_290_464, sha256: '034c557fe92ff8fcd9a9c041cbdaad347be0a86a58d3a348f63cf3f0180879d0',
+  url: 'https://huggingface.co/handy-computer/Qwen3-ASR-1.7B-gguf/resolve/0e0a596e3959c3f3f2ab7d443a5b6f0f4a4bba6f/Qwen3-ASR-1.7B-Q5_K_M.gguf',
+}
 export const path = (dir: string, m: Wanted) => join(dir, m.file)
 export const have = (dir: string, m: Wanted) => { try { return statSync(path(dir, m)).size === m.size } catch { return false } }
 

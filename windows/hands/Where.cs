@@ -96,6 +96,8 @@ namespace OpenDive {
       foreach (var x in All()) if (Real(x)) return Who(x.Window);
       return new Target { App = "Desktop", Bundle = "explorer" };
     }
+    /// Without signs that cannot be seen. Edge has one in its own name.
+    static string Clean(string s) => Regex.Replace(Regex.Replace(s, @"[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]", ""), @"\s+", " ").Trim();
     public static Target Who(IntPtr w) {
       var pid = Win.Pid(w); var path = Path(pid);
       if (Short(path) == "applicationframehost") {
@@ -104,7 +106,7 @@ namespace OpenDive {
         Win.EnumChildWindows(w, (c, _) => { var i = Win.Pid(c); if (i == pid || Win.Class(c) != "Windows.UI.Core.CoreWindow") return true; inner = i; return false; }, IntPtr.Zero);
         if (inner != 0) { pid = inner; path = Path(pid); }
       }
-      var t = new Target { Pid = pid, Window = w, Bundle = Bundle(pid), Title = Regex.Replace(Win.Text(w), @"\s+", " ").Trim() };
+      var t = new Target { Pid = pid, Window = w, Bundle = Bundle(pid), Title = Clean(Win.Text(w)) };
       t.App = Apps.Called(t.Bundle) ?? Name(path);
       if (t.Bundle == "explorer") {
         var c = Win.Class(w);

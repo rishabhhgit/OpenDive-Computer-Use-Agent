@@ -8,6 +8,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace OpenDive {
   /// A picture in memory that Windows can draw into.
@@ -132,19 +133,27 @@ namespace OpenDive {
       return into;
     }
     [DllImport("msvcrt", CallingConvention = CallingConvention.Cdecl)] static extern int memcmp(byte[] a, byte[] b, UIntPtr n);
-    /// Waits until nothing has moved for a moment, but not longer than `most`.
-    public static void Settle(double least, double most) {
+    static bool Same(byte[] a, byte[] b) => a.Length == b.Length && memcmp(a, b, (UIntPtr)(uint)a.Length) == 0;
+    static Canvas Rough() { var s = Win.Screen; return new Canvas(Math.Max(1, s.Width / Coarse), Math.Max(1, s.Height / Coarse)); }
+    static Task<byte[]> before;
+    /// How the screen looks right before a step, to tell afterwards whether anything has happened yet. It is taken while the step is still being prepared, so nothing waits for it.
+    public static void Remember() => before = Task.Run(() => { try { using (var c = Rough()) return Glance(c, new byte[c.W * c.H * 4]); } catch (Exception) { return null; } });
+    /// The step begins, so from now on the picture would already show what it does.
+    public static void Remembered() => before?.Wait(200);
+    public static void Forget() => before = null;
+    /// Waits until nothing has moved for a moment, but not longer than `most`. `change`: so long it waits for the first change since the last step began, because an app that is busy reacts late.
+    public static void Settle(double least, double most, double change) {
       double from = Clock.Now, changed = from;
       if (most < 0.06) { Thread.Sleep((int)(Math.Max(least, most) * 1000)); return; }
-      var s = Win.Screen;
-      using (var c = new Canvas(Math.Max(1, s.Width / Coarse), Math.Max(1, s.Height / Coarse))) {
+      using (var c = Rough()) {
         byte[] was = Glance(c, new byte[c.W * c.H * 4]), now = new byte[was.Length];
+        var first = change > 0 && before is Task<byte[]> b && b.IsCompleted ? b.Result : null; var some = first == null || !Same(first, was);
         while (true) {
           var t = Clock.Now;
-          if (t - from > most || t - from > least && t - changed > 0.16) return;
+          if (t - from > most || t - from > least && (some || t - from > change) && t - changed > 0.16) return;
           Thread.Sleep(20);
           Glance(c, now);
-          if (memcmp(was, now, (UIntPtr)(uint)now.Length) != 0) { changed = Clock.Now; (was, now) = (now, was); }
+          if (!Same(was, now)) { changed = Clock.Now; some = true; (was, now) = (now, was); }
         }
       }
     }

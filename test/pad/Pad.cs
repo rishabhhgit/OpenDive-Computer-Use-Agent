@@ -68,6 +68,9 @@ static class Pad {
     round.CheckedChanged += (s, e) => Tell($"{{\"event\":\"round\",\"on\":{(round.Checked ? "true" : "false")}}}");
     void Mouse(string what, MouseEventArgs e) { var p = sheet.PointToScreen(e.Location); Tell($"{{\"event\":\"{what}\",\"x\":{p.X},\"y\":{p.Y},\"button\":\"{e.Button}\",\"clicks\":{e.Clicks},\"delta\":{e.Delta},\"held\":\"{Control.ModifierKeys}\"}}"); }
     sheet.MouseDown += (s, e) => { sheet.Focus(); Mouse("down", e); }; sheet.MouseUp += (s, e) => Mouse("up", e); sheet.MouseMove += (s, e) => Mouse("move", e); sheet.MouseWheel += (s, e) => Mouse("wheel", e);
+    // F9: like an app that is busy and reacts late.
+    var late = new System.Windows.Forms.Timer { Interval = 700 }; late.Tick += (s, e) => { late.Stop(); sheet.BackColor = sheet.BackColor == Color.White ? Color.Gold : Color.White; };
+    f.KeyDown += (s, e) => { if (e.KeyCode == Keys.F9) late.Start(); };
     f.KeyDown += (s, e) => Tell($"{{\"event\":\"key\",\"key\":\"{e.KeyData}\"}}");
     f.Shown += (s, e) => {
       SetForegroundWindow(f.Handle); text.Focus();

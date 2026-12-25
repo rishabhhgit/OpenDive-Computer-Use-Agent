@@ -1,10 +1,12 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { createInterface } from 'node:readline'
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { placed } from '../engine/computer.ts'
+import { empty, placed } from '../engine/computer.ts'
 import { Link } from '../windows/app/link.ts'
 
 // The hands and eyes on a real screen of Windows, against a window that writes down what happens to it. It moves the mouse and types, so nobody should use the PC meanwhile.
@@ -79,6 +81,12 @@ test('dragging and drawing are smooth and end where they should', only, async ()
   pad.length = 0; const quiet = Date.now(); await until(async () => (await hands.call<{ ago: number }>('free')).ago > 0.9, 'you to let go'); assert.ok(Date.now() - quiet < 300, 'it takes its own mouse for yours'); const from = Date.now(); await step('drag', { x: l + 50, y: t + 50, path: [[l + 50, t + 50], [l + 150, t + 200], [l + 250, t + 50], [l + 350, t + 200]], bundle: b })
   const points = pad.filter(m => m.event === 'move').length; const ms = Date.now() - from; console.log(`a stroke of ${points} points in ${ms} ms`); assert.equal(last('up').x, l + 350); assert.equal(pad.filter(m => m.event === 'down').length, 1); assert.ok(points > ms / 1000 * 40, `${points} points in ${ms} ms`)
 })
+test('it waits for an app that reacts late, and not long for one that does nothing', only, async () => {
+  const [l, t] = spots.sheet, took = async (key: string) => { await step('key', { key, bundle: b }); const from = Date.now(); await hands.call('settle', { least: 0.12, most: 2.5, change: 1.2 }); return Date.now() - from + 120 }
+  await step('click', { x: l + 20, y: t + 20, bundle: b }); await sleep(300)
+  const late = await took('f9'), never = await took('f8'); console.log(`waited ${late} ms for a change after 700 ms, and ${never} ms for one that never came`); assert.ok(late > 700 && late < 1300 && never < 1700)
+  await took('f9')
+})
 test('you come first: your mouse and keys interrupt it, and stop is quick', only, async () => {
   const [l, t] = spots.sheet, c = { x: l + 200, y: t + 100, bundle: b }
   // After a task it tidies up its memory, and must go on noticing you.
@@ -105,6 +113,17 @@ test('it finds the apps of this PC, opens them and brings them to the front', on
   const note = await hands.call<any>('find', { app: 'Notepad' }); await hands.call('launch', { bundle: note.bundle }, 20_000); const front = await until(async () => { const f = await hands.call<any>('target'); return f.bundle === note.bundle && f }, 'Notepad', 8000); console.log(JSON.stringify(front))
   await sleep(500); await step('type', { text: 'Written by OpenDive, हिंदी में भी', bundle: note.bundle }); writeFileSync(join(SHOTS, 'notepad.jpg'), Buffer.from((await hands.call<any>('look', { least: 0.2, most: 1 })).image, 'base64'))
   await hands.call('launch', { bundle: b }, 20_000); assert.equal((await hands.call<any>('target')).bundle, b)
+})
+test('the browser tells when a page is there, and closing it closes all of its windows', only, async () => {
+  const s = createServer((q, r) => { r.setHeader('content-type', 'text/html'); setTimeout(() => r.end(`<title>Shop ${q.url!.slice(1)}</title><h1>Shop</h1>`), 400) }).listen(0, '127.0.0.1'); await new Promise(r => s.once('listening', r))
+  const { bundle } = await hands.call<any>('browser'), titles: string[] = [], now = async () => { const f = await hands.call<any>('target'); if (f.bundle === bundle && f.title !== titles.at(-1)) titles.push(f.title); return f.bundle === bundle ? f.title as string : '' }
+  try {
+    await hands.call('launch', { bundle, url: `http://127.0.0.1:${(s.address() as AddressInfo).port}/one` }, 20_000); await until(async () => /^Shop one/.test(await now()), 'the page', 20_000)
+    await step('key', { key: 'ctrl+t', bundle }); await until(async () => !/^Shop/.test(await now()), 'an empty tab'); await sleep(1500); await now()
+    await step('key', { key: 'ctrl+n', bundle }); await sleep(2500); await now(); writeFileSync(join(SHOTS, 'browser.jpg'), Buffer.from((await hands.call<any>('look', { least: 0.2, most: 1 })).image, 'base64'))
+    assert.equal((await hands.call<any>('quit', { bundle }, 20_000)).done, true)
+  } finally { console.log('titles of the browser:', JSON.stringify(titles)); s.close(); s.closeAllConnections(); await hands.call('launch', { bundle: b }, 20_000) }
+  assert.ok(titles.some(t => /^Shop/.test(t)) && titles.filter(t => !/^Shop/.test(t)).every(empty), JSON.stringify(titles.map(t => [t, empty(t)])))
 })
 test('it closes an app like its own cross does, and says whether it is gone', only, async () => {
   const note = await hands.call<any>('find', { app: 'Notepad' }), front = async () => (await hands.call<any>('target')).bundle, open = async () => { await hands.call('launch', { bundle: note.bundle }, 20_000); await until(async () => await front() === note.bundle, 'Notepad') }

@@ -18,6 +18,7 @@ namespace OpenDive {
     static double halted, moved, touched, free, looked;
     /// You are writing to OpenDive, so keys go there and not to the app in front.
     public static volatile bool Writing;
+    public static bool Stopped { get { lock (gate) return stopped; } }
     public static void Halt() { lock (gate) { stopped = true; halted = Clock.Now; } }
     public static void Resume() { lock (gate) stopped = false; }
     public static void Looked() { lock (gate) looked = Clock.Now; }
@@ -29,6 +30,7 @@ namespace OpenDive {
     /// What has happened since a step began. `at`: a step of the mouse, which you also interrupt by moving it.
     static void Going(double since) { lock (gate) { if (stopped || halted > since) throw new Failure("STOPPED"); if (touched > since || moved > since) throw new Failure(Busy); } }
     static double Begin(bool mouse) {
+      Eyes.Remembered();
       lock (gate) {
         if (stopped) throw new Failure("STOPPED");
         // Since the engine asked, the screen had to settle, and you may have gone somewhere else. Merely moving the mouse does not matter for typing.

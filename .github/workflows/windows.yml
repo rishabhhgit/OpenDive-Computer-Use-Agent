@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       times: { description: 'How often the installed app is tested, to find what goes wrong only sometimes', default: '1' }
-      hands: { description: 'Only the hands and eyes, which takes three minutes', type: boolean, default: false }
+      hands: { description: 'Only the hands and eyes, which takes two minutes', type: boolean, default: false }
 permissions:
   contents: write
 # A newer change replaces an older one that is still being tested. A published version is always finished.
@@ -19,6 +19,8 @@ jobs:
     if: inputs.hands
     runs-on: windows-latest
     timeout-minutes: 10
+    # The second one has a screen like many laptops, with everything at 150 %.
+    strategy: { fail-fast: false, matrix: { scale: [100, 150] } }
     env: { DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1' }
     steps:
       - uses: actions/checkout@v5
@@ -28,17 +30,14 @@ jobs:
         run: |
           dotnet build windows/hands -c Release -o windows/dist/hands --artifacts-path windows/dist/hands-build -v quiet
           dotnet build test/pad -c Release -o windows/dist/pad --artifacts-path windows/dist/pad-build -v quiet
-      - name: At 100 %
+      - name: Make the screen larger
+        if: matrix.scale == 150
+        run: ./test/large.ps1
+      - name: The hands and eyes, on the screen
         run: node --test --test-timeout=60000 test/windows.screen.ts
-      - name: At 150 %, as on many laptops
-        if: always()
-        env: { OPENDIVE_SHOTS: '${{ github.workspace }}/windows/dist/shots/large' }
-        run: |
-          ./test/large.ps1
-          node --test --test-timeout=60000 test/windows.screen.ts
       - uses: actions/upload-artifact@v5
         if: always()
-        with: { name: pictures, path: windows/dist/shots, if-no-files-found: ignore }
+        with: { name: 'pictures-${{ matrix.scale }}', path: windows/dist/shots, if-no-files-found: ignore }
   accounts:
     if: github.event_name == 'workflow_dispatch' && !inputs.hands
     runs-on: windows-latest

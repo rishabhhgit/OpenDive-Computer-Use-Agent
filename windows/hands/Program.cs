@@ -47,7 +47,7 @@ namespace OpenDive {
     static bool At_once(Dictionary<string, object> o) {
       switch (Str(o, "op")) {
         // A task leaves pictures of the screen behind, which would take memory until the next one.
-        case "halt": Hands.Halt(); Task.Run(() => GC.Collect()); break;
+        case "halt": Hands.Halt(); Eyes.Forget(); Task.Run(() => GC.Collect()); break;
         case "resume": Hands.Resume(); break;
         // Another screen, or another size of it: the agent has to look again.
         case "changed": Hands.You(true); break;
@@ -75,7 +75,7 @@ namespace OpenDive {
         case "look": {
           var a = List(o.TryGetValue("area", out var v) ? v : null);
           if (a.Length == 4) return Picture(Eyes.CloseUp(a[0], a[1], a[2], a[3]));
-          Eyes.Settle(Num(o, "least"), Math.Max(0.05, Num(o, "most")));
+          Eyes.Settle(Num(o, "least"), Math.Max(0.05, Num(o, "most")), Num(o, "change"));
           // The picture and the controls take about as long, so they are made at the same time.
           var picture = Task.Run(Eyes.Look);
           var t = Where.At(null); var hide = Eyes.IsPrivate(t.Bundle);
@@ -89,14 +89,15 @@ namespace OpenDive {
           r["screenWidth"] = s.Width; r["screenHeight"] = s.Height; r["scale"] = Win.Scale; r["front"] = t.Json(); r["controls"] = list; r["texts"] = texts;
           return r;
         }
-        case "settle": Eyes.Settle(Num(o, "least"), Num(o, "most")); return null;
+        case "settle": Eyes.Settle(Num(o, "least"), Num(o, "most"), Num(o, "change")); return null;
         case "target": {
           if (!Has(o, "x")) return Where.At(null).Json();
           var p = At(o); var j = Where.At(p).Json(); var l = Reader.Label(p);
           j["label"] = l.name; j["kind"] = l.kind; j["text"] = l.text;
           return j;
         }
-        case "free": { var f = Hands.Free(); return new Dictionary<string, object> { ["ago"] = f.ago, ["used"] = f.used }; }
+        // The last thing that is asked before a step.
+        case "free": { var f = Hands.Free(); if (f.ago >= 0.9) Eyes.Remember(); return new Dictionary<string, object> { ["ago"] = f.ago, ["used"] = f.used }; }
         case "click": Hands.Click(At(o), bundle, Str(o, "button") == "right", (int)Num(o, "count"), Str(o, "hold")); return null;
         case "hover": Hands.Hover(At(o), bundle); return null;
         case "drag":
@@ -107,7 +108,7 @@ namespace OpenDive {
         case "type": Hands.Type(Str(o, "text"), bundle); return null;
         case "key": Hands.Key(Str(o, "key"), bundle, Num(o, "seconds")); return null;
         case "find": return Apps.Find(Str(o, "app"));
-        case "launch": Apps.Launch(bundle, Has(o, "url") ? Str(o, "url") : null); return null;
+        case "launch": Eyes.Remember(); Eyes.Remembered(); Apps.Launch(bundle, Has(o, "url") ? Str(o, "url") : null); return null;
         case "quit": return new Dictionary<string, object> { ["done"] = Apps.Quit(bundle) };
         case "browser": return Apps.Browser();
         case "names": return new Dictionary<string, object> { ["names"] = Apps.Names() };

@@ -50,7 +50,7 @@ export function prefs(o: any): Prefs {
 }
 
 /** What the agent needs the screen for. Before any of it the window gets out of the way. */
-const ON_SCREEN = new Set(['look', 'settle', 'target', 'find', 'click', 'hover', 'drag', 'scroll', 'type', 'key', 'launch', 'browser', 'draw'])
+const ON_SCREEN = new Set(['look', 'settle', 'target', 'find', 'click', 'hover', 'drag', 'scroll', 'type', 'key', 'launch', 'quit', 'browser', 'draw'])
 const MOUSE = new Set(['click', 'hover', 'drag', 'scroll'])
 
 /** What the app does: it shows what is going on, listens, passes on what you say, and does on the screen what the engine asks for. The same as native/App.swift on the Mac. */
@@ -137,7 +137,7 @@ export class Panel {
   private event(event: string, o: Json = {}) { this.w.engine({ ...o, event }) }
   /** It ended without being asked to. `why` is for you, if starting again is no use. */
   engineEnded(why = '') {
-    this.set({ connected: false, status: 'idle', doing: '', ask: null, you: false, })
+    this.set({ connected: false, status: 'idle', doing: '', ask: null, you: false })
     this.halt(); this.endReview(false); this.listen(false, false)
     if (why) { this.say(why); this.set({ stuck: true }) } else setTimeout(() => this.begin(), 700)
   }
@@ -200,7 +200,7 @@ export class Panel {
       case 'halt': this.halt(); this.endReview(false); return {}
 
       case 'look': {
-        const r = await hands.call('look', o.area ? { area: o.area } : { least: o.least, most: o.most })
+        const r = await hands.call('look', o.area ? { area: o.area } : { least: o.least, most: o.most, change: o.change })
         // Names that are on the screen are what people talk about.
         if (!o.area) this.w.ears.names([...new Set<string>((r.controls ?? []).map((c: Json) => String(c.name)).filter((n: string) => n.length > 2 && n.length < 32 && /\p{L}/u.test(n)))].slice(0, 40))
         return r
@@ -208,7 +208,11 @@ export class Panel {
       case 'settle': case 'find': case 'browser': return hands.call(op, o, 60_000)
       case 'target': return hands.call('target', o.x == null ? {} : { x: o.x, y: o.y })
       case 'launch': if (this.halted) throw new Failure('STOPPED'); this.acted = true; return hands.call('launch', { bundle: o.bundle, url: o.url }, 20_000)
-      case 'quit': if (this.halted) throw new Failure('STOPPED'); this.acted = true; return hands.call('quit', { bundle: o.bundle }, 20_000)
+      case 'quit':
+        if (this.halted) throw new Failure('STOPPED')
+        if (this.drafting) throw new Failure('The user is typing to you, so nothing was done. Look again in a moment.')
+        this.acted = true
+        return hands.call('quit', { bundle: o.bundle }, 20_000)
       case 'yours': return this.yours()
       case 'click': case 'hover': case 'drag': case 'scroll': case 'type': case 'key': return this.act(op, o)
       case 'review': return { ok: await this.review(String(o.text ?? ''), Number(o.seconds) || 4) }
@@ -233,7 +237,7 @@ export class Panel {
     // What it is doing right now shows on the faces of the logo and the pet.
     if (o.job) this.w.pages({ play: 'job', text: String(o.job) })
     if (o.feel === 'loved') this.w.pages({ play: 'loved' })
-    if (was && !working(this.b)) { this.doneAt = uptime(); if (!this.b.up && (this.b.reply || this.b.notice)) this.show(); this.finished(); undefined }
+    if (was && !working(this.b)) { this.doneAt = uptime(); if (!this.b.up && (this.b.reply || this.b.notice)) this.show(); this.finished() }
     return {}
   }
   /** You come first: wait until you let go of the mouse and keyboard. */

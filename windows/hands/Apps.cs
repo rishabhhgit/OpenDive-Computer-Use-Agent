@@ -147,7 +147,10 @@ namespace OpenDive {
         if (Where.Above(Win.Pid(w))) throw new Failure($"{Where.Who(w).App} runs as administrator, so Windows does not let OpenDive close it. The user has to do this.");
         Win.PostMessage(w, 0x112, (IntPtr)0xF060, IntPtr.Zero);
       }
-      for (var from = Clock.Now; Clock.Now - from < 3; System.Threading.Thread.Sleep(50)) if (Windows(bundle).Count == 0) return true;
+      for (var from = Clock.Now; Clock.Now - from < 4; System.Threading.Thread.Sleep(50)) {
+        if (Windows(bundle).Count == 0) return true;
+        if (Hands.Stopped) throw new Failure("STOPPED");
+      }
       return false;
     }
     public static void Launch(string bundle, string url) {

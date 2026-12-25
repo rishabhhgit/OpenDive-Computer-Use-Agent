@@ -158,7 +158,7 @@ private struct AccountRow: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: first ? 12 : 14) {
-        if first { mark.frame(width: 20, height: 20) } else { Emblem(symbol: ["claude": "asterisk", "codex": "circle.hexagongrid.fill", "gemini": "sparkle"][a.id] ?? "sparkles", side: 42, strong: used) }
+        if first { mark.frame(width: 20, height: 20) } else { Brand(id: a.id) }
         VStack(alignment: .leading, spacing: first ? 1 : 3) {
           HStack(spacing: 8) {
             Text(a.title).font(.system(size: first ? 14 : 15, weight: .semibold))

@@ -183,14 +183,26 @@ struct Box: View {
   }
 }
 
-/// A sign on a small tile, in the colour you chose. `strong`: this is the one that counts.
+/// A sign on a small tile, in the colour you chose.
 struct Emblem: View {
   let symbol: String
-  var side: CGFloat = 32, strong = false
+  var side: CGFloat = 32
   @Environment(\.theme) private var theme
   var body: some View {
-    Image(systemName: symbol).font(.system(size: side * 0.44, weight: .semibold)).foregroundStyle(strong ? Tone.onFull : theme.accent)
-      .frame(width: side, height: side).background { Soft(radius: side * 0.31).fill(theme.accent.opacity(strong ? 1 : 0.13)) }.accessibilityHidden(true)
+    Image(systemName: symbol).font(.system(size: side * 0.44, weight: .semibold)).foregroundStyle(theme.accent)
+      .frame(width: side, height: side).background { Soft(radius: side * 0.31).fill(theme.accent.opacity(0.13)) }.accessibilityHidden(true)
+  }
+}
+/// The logo of a company whose AI you can use, in its own colours. The tile is white on dark glass too, because the logo of ChatGPT is black.
+struct Brand: View {
+  let id: String
+  var side: CGFloat = 42
+  private static let logos: [String: NSImage] = ["claude": "claude", "codex": "chatgpt", "gemini": "gemini"].compactMapValues { NSImage(contentsOf: Figure.folder.appendingPathComponent("\($0).svg")) }
+  var body: some View {
+    if let logo = Brand.logos[id] {
+      Image(nsImage: logo).resizable().interpolation(.high).scaledToFit().frame(width: side * 0.6, height: side * 0.6)
+        .frame(width: side, height: side).background { Soft(radius: side * 0.31).fill(.white).overlay { Soft(radius: side * 0.31).strokeBorder(.black.opacity(0.09), lineWidth: 0.75) } }.accessibilityHidden(true)
+    } else { Emblem(symbol: "sparkles", side: side) }
   }
 }
 /// A word that tells how something is.

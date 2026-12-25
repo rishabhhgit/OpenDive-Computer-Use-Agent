@@ -3,7 +3,7 @@ import { fresh, headline, missing, mood, phase, pretty, ready, signedOut, spirit
 import { act, bridge } from './bridge.ts'
 import { fill, h, own, type Kid } from './dom.ts'
 import { WEARS } from './figure.ts'
-import { badge, cross, emblem, icon, main, pill, ring, sign, THEMES, wear, wide } from './look.ts'
+import { badge, brand, cross, emblem, icon, main, pill, ring, sign, THEMES, wear, wide } from './look.ts'
 import { EXTRAS, Life, species, SPECIES } from './pet.ts'
 import { face, Perch, Stage } from './petviews.ts'
 import { Logo, Spirit } from './spirit.ts'
@@ -104,7 +104,6 @@ function today(): Kid {
 
 // ---------- accounts ----------
 const accounts = (first: boolean) => b.accounts.map(a => person(a, first))
-const MARKS: Record<string, string> = { claude: 'burst', codex: 'hive', gemini: 'spark' }
 function person(a: Account, first: boolean): Kid {
   const mine = a.id === b.agent, use = ready(a), say = (what: string, know: string) => { if (!know) act(what, a.id); else act('confirm', b.confirm === `${a.id} ${what}` ? '' : `${a.id} ${what}`) }
   const p = (t: string, kind: 'soft' | 'strong' | 'bare', go: () => void) => pill(t, go, kind, true, { key: t, title: `${t}: ${a.title}`, 'aria-label': `${t}: ${a.title}` }), signin = () => say('signin', a.signin)
@@ -118,7 +117,7 @@ function person(a: Account, first: boolean): Kid {
   return h('div', { key: a.id, class: first ? 'person' : `person box own-card${used ? ' used' : ''}`, role: 'group', 'aria-label': `${a.title}, ${a.detail}` },
     // Anywhere on the row chooses an account that can be used.
     h('div', { class: 'person-top', onclick: (e: MouseEvent) => { if (use && !mine && !(e.target as Element).closest('button')) act('agent', a.id) } },
-      first ? h('span', { class: `mark${mine && use && !waits(a) ? ' on' : waits(a) ? ' wait' : ''}` }, waits(a) ? ring(16, { class: a.state === 'signing' ? 'accent' : '' }) : mine && use ? sign('check', 12, 3.4) : null) : emblem(MARKS[a.id] ?? 'stars', 42, used),
+      first ? h('span', { class: `mark${mine && use && !waits(a) ? ' on' : waits(a) ? ' wait' : ''}` }, waits(a) ? ring(16, { class: a.state === 'signing' ? 'accent' : '' }) : mine && use ? sign('check', 12, 3.4) : null) : brand(a.id),
       h('div', { class: 'grow' }, h('div', { class: 'named' }, a.title, !first && (waits(a) ? ring(13, { class: 'accent' }) : used && badge('In use', 'var(--mint)'))), h('p', { class: 'soft', style: { 'font-size': '13px', color: a.problem ? 'var(--amber)' : null } }, a.detail)), button),
     ask && h('div', { key: ask[0], class: 'ask melt' }, h('p', { style: { 'font-size': '13px', color: 'var(--body)' } }, ask[1]),
       h('div', { class: 'pair', style: { padding: '10px 0 0' } }, wide('Not now', () => act('confirm', ''), 'soft'), ...ask[2].map(([t, v], i) => wide(t, () => { act('confirm', ''); act(ask[0], v) }, i ? 'soft' : 'strong')))))

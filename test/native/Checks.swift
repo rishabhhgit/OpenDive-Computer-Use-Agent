@@ -155,10 +155,8 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     check(out == [], "in every corner of the screen all of it can be seen and pressed, and it comes back there \(out)")
     o.home(); await wait(0.1); let back = o.at
     check(!b.moved && abs(back.x - whole.midX) < 1, "it goes back to the top when you ask")
-    // A newer version is ready: its card has the button and a cross, and it is gone while a task runs.
-    b.ask = nil; b.status = "idle"; b.update = Update(state: "ready", version: "1.1.0"); o.layout(); await wait(0.8)
-    let new = o.page.parts[.card] ?? .zero, restart = await press(o.stand, [CGPoint(x: new.midX, y: new.maxY - 28)]), later = await press(o.stand, [CGPoint(x: new.maxX - 24, y: new.minY + 24)])
-    b.status = "running"; let calm = b.card == nil; b.status = "idle"; b.updateLater = true
+    // A newer version never shows up at the logo, only in the settings.
+    b.ask = nil; b.status = "idle"; b.update = Update(state: "ready", version: "1.1.0"); let calm = b.card == nil
     // The window: every tab, the cross, every page scrolls, and it can be taken anywhere but where you write.
     o.layout()
     let d = Desk(b, o.meter), w = d.window, v = w.contentView!; var moves = 0
@@ -166,8 +164,9 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     func scroller(_ v: NSView) -> NSScrollView? { (v as? NSScrollView) ?? v.subviews.lazy.compactMap { scroller($0) }.first }
     let row = await press(v, stride(from: 90, through: 670, by: 10).map { CGPoint(x: $0, y: 26) })
     check(row == ["page Home", "page Accounts", "page Pet and look", "page Settings", "shut"], "every page of the window opens with one click, and its cross closes it \(row)")
-    let strip = await press(v, [CGPoint(x: 540, y: v.bounds.height - 39)])
-    check(restart == ["update restart"] && later == ["later"] && calm && b.card == nil && strip == ["update restart"], "a new version can be put in place from its card and from the window, and it never gets in the way of a task \(restart) \(later) \(strip)")
+    let update = stride(from: 370, through: 414, by: 4).map { CGPoint(x: 529, y: $0) }, home = await press(v, update)
+    b.desk = .settings; await wait(0.4); let restart = await press(v, update)
+    check(calm && !home.contains("update restart") && restart.contains("update restart"), "a new version is put in place from the settings, and from nowhere else \(home) \(restart)")
     b.update = Update()
     b.accounts = ["claude", "codex", "gemini"].map { Account(id: $0, title: $0, company: "", state: "out", detail: "Not signed in", problem: false, install: "", signin: "", signout: "") }; b.agent = "claude"; b.screen = false; b.control = false; b.micAllowed = false; b.access = "none"
     b.log = (1...9).map { Entry(id: $0, at: Date(), spoken: false, asked: "Task \($0)", reply: "Done", state: "done") }

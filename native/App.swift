@@ -28,7 +28,7 @@ import SwiftUI
   }
 }
 
-@MainActor final class Agent: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+@MainActor final class Agent: NSObject, NSApplicationDelegate {
   private let ui = Overlay(), watcher = Watcher(), hands = Hands(), engine = Engine()
   /// The window. Not in the tests.
   private var desk: Desk?
@@ -209,7 +209,6 @@ import SwiftUI
     case "status": return permissions()
     case "update":
       let u = Update(state: o["state"] as? String ?? "off", version: o["version"] as? String ?? "", text: o["text"] as? String ?? "")
-      if u.ready && u.version != b.update.version { b.updateLater = false }
       b.update = u
       // The new version is put in place as soon as this one has ended, and then opens by itself.
       if u.state == "restarting" { listen(false, keep: false); NSApp.terminate(nil) }
@@ -497,7 +496,6 @@ import SwiftUI
     case "clear": ui.draw([], clear: true)
     // It never interrupts a task.
     case "update": if v == "check" || b.update.ready && !b.working { event("update", ["do": v]) }
-    case "later": b.updateLater = true
     // What was drawn belongs to the answer.
     case "dismiss": b.reply = ""; b.notice = ""; if b.status == "error" { b.status = "idle" }; if b.drawn { ui.draw([], clear: true) }
     case "speed": b.speed = v; hands.speed = Speed(rawValue: v) ?? .balanced; event("prefs", ["speed": v])
@@ -645,12 +643,7 @@ import SwiftUI
   @objc private func menuTalk() { ui.show(); pressed("mic", "on") }
   @objc private func menuType() { ui.show(); if b.connected, !b.missing.isEmpty { window(.setup) } else { pressed("typing", "") } }
   @objc private func menuStop() { stopNow() }
-  @objc private func menuUpdate() { if b.update.ready { pressed("update", "restart") } else { window(.settings); pressed("update", "check") } }
-  /// Called before a menu opens.
-  func validateMenuItem(_ i: NSMenuItem) -> Bool {
-    if i.action != #selector(menuUpdate) { return true }
-    i.title = b.update.ready ? "Restart to Update" : "Check for Updates…"
-    return b.update.state != "off" && !b.update.busy && !(b.update.ready && b.working)
-  }
+  /// The button for it is in the settings, and only there.
+  @objc private func menuUpdate() { window(.settings); if !b.update.ready { pressed("update", "check") } }
   @objc private func menuQuit() { pressed("quit", "") }
 }

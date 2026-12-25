@@ -123,7 +123,6 @@ Shall I send the slides now?
     snap("17-problem") { $0.status = "error"; $0.notice = "Claude has reached its limit: your 5-hour limit resets at 6 pm." }
     snap("18-notice") { $0.mic = true; $0.notice = "Getting Hindi and English ready…" }
     snap("19-drawn") { $0.drawn = true }
-    snap("19b-update") { $0.update = Update(state: "ready", version: "1.1.0") }
     // Where it is.
     snap("20-left-edge") { $0.toLeft = 40; $0.over = true; $0.reply = "Delhi is at **14 °C** with fog." }
     snap("21-right-edge") { $0.toRight = 40; $0.over = true; $0.reply = "Delhi is at **14 °C** with fog." }
@@ -139,7 +138,7 @@ Shall I send the slides now?
     snap("37-pet-away") { $0.me = pet("otter"); $0.status = "running"; $0.doing = "Opening Safari"; $0.away = true }
 
     // The window.
-    desk("40-desk-home") { $0.me = pet("otter", "Momo", who: "Asha") }
+    desk("40-desk-home") { $0.me = pet("otter", "Momo", who: "Rishabh") }
     desk("41-desk-today") { $0.me = pet("fox", "Kit", "violet"); $0.log = days; $0.status = "running"; $0.doing = "Opening Notes" }
     desk("42-desk-need") { $0.screen = false; $0.control = false }
     desk("43-desk-accounts") { $0.desk = .accounts; $0.accounts = three("in", "out", "missing") }
@@ -152,7 +151,6 @@ Shall I send the slides now?
     desk("45d-desk-settings-getting") { $0.desk = .settings; $0.update = Update(state: "getting", version: "1.1.0") }
     desk("45e-desk-settings-failed") { $0.desk = .settings; $0.update = Update(state: "error", text: "There is no connection to the updates. Try again later.") }
     desk("45f-desk-home-update") { $0.me = pet("otter", "Momo", who: "Asha"); $0.update = Update(state: "ready", version: "1.1.0") }
-    desk("45g-desk-home-update-dark") { $0.me = pet("otter", "Momo", who: "Asha", glass: "dark"); $0.update = Update(state: "ready", version: "1.1.0") }
     desk("46-desk-home-dark") { $0.me = pet("otter", "Momo", who: "Asha", glass: "dark") }
     desk("47-desk-look-dark") { $0.desk = .look; $0.me = pet("cat", "Miso", "violet", glass: "dark") }
     desk("48-desk-setup-account") { $0.desk = .setup; $0.access = "none"; $0.screen = false; $0.control = false; $0.micAllowed = false; $0.accounts = three("out", "out", "missing") }

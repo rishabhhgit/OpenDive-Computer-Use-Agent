@@ -50,7 +50,6 @@ struct CardView: View {
     case .answer: AnswerCard(b: b).transition(.melt)
     case .notice: NoticeCard(b: b).transition(.melt)
     case .drawn: Top(close: "Clear the drawings") { b.act("clear", "") } left: { Text("Drawn on the screen").fontWeight(.medium) }.padding(.bottom, 12).transition(.melt)
-    case .update: UpdateCard(b: b).transition(.melt)
     }
   }
 }
@@ -100,28 +99,6 @@ private struct NoticeCard: View {
   @ObservedObject var b: Board
   var body: some View {
     Top(close: "Close") { b.act("dismiss", "") } left: { Notice(text: b.notice, problem: b.status == "error" || b.phase == .stuck).padding(.top, 3) }.padding(.bottom, 14)
-  }
-}
-
-/// A newer version only waits for the restart.
-private struct UpdateCard: View {
-  @ObservedObject var b: Board
-  var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Top(close: "Later") { b.act("later", "") } left: { UpdateWords(b: b).padding(.top, 2) }
-      Button { b.act("update", "restart") } label: { WideLabel("Restart to Update") }
-        .buttonStyle(Press(kind: .strong)).help("Restart to Update").accessibilityLabel("Restart to Update").padding(.horizontal, 12)
-    }
-    .padding(.bottom, 12)
-  }
-}
-struct UpdateWords: View {
-  @ObservedObject var b: Board
-  var body: some View {
-    HStack(spacing: 10) {
-      Image(systemName: "arrow.down.circle.fill").font(.system(size: 18)).foregroundStyle(b.theme.accent).accessibilityHidden(true)
-      Text("OpenDive \(b.update.version) is ready").font(.system(size: 14, weight: .semibold)).lineLimit(1)
-    }
   }
 }
 

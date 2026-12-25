@@ -97,7 +97,6 @@ struct OrbView: View {
     if b.moved { Button("Back to the Top") { b.act("home", "") } }
     if b.drawn { Button("Clear the Drawings") { b.act("clear", "") } }
     Divider()
-    if b.update.ready, !b.working { Button("Restart to Update") { b.act("update", "restart") } }
     Button("Hide") { b.act("hide", "") }
     Button("Quit OpenDive") { b.act("quit", "") }
   }

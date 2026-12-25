@@ -31,8 +31,7 @@ struct DeskView: View {
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       // What is scrolled fades out below the tabs instead of being cut off.
-      .mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 18); Color.black; if strip { LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 18) } } }
-      if strip { UpdateStrip(b: b).transition(.move(edge: .bottom).combined(with: .opacity)) }
+      .mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 18); Color.black } }
     }
     .foregroundStyle(Tone.ink).font(.system(size: 14))
     .background { Pane() }
@@ -40,23 +39,6 @@ struct DeskView: View {
     .coordinateSpace(.stage)
     .environment(\.theme, b.theme).environment(\.colorScheme, b.me.scheme)
     .animation(.easeOut(duration: 0.18), value: b.desk)
-    .animation(.easeOut(duration: 0.25), value: strip)
-  }
-  /// The settings have this button themselves.
-  private var strip: Bool { b.update.ready && b.desk != .settings }
-}
-
-/// Below every page, as soon as a newer version is there.
-private struct UpdateStrip: View {
-  @ObservedObject var b: Board
-  var body: some View {
-    HStack(spacing: 12) {
-      UpdateWords(b: b).frame(maxWidth: .infinity, alignment: .leading)
-      Pill("Restart to Update", .strong, small: true) { b.act("update", "restart") }.disabled(b.working)
-    }
-    .padding(.leading, 14).padding(.trailing, 9).frame(height: 46)
-    .background { Box(radius: 23) }
-    .frame(maxWidth: 540).padding(.horizontal, 32).padding(.top, 8).padding(.bottom, 16)
   }
 }
 
@@ -79,14 +61,14 @@ private struct Tabs: View {
   @ObservedObject var b: Board
   @Namespace private var space
   @Environment(\.accessibilityReduceMotion) private var still
-  /// The first page is only there while something is missing, or while you are on it.
+  /// The first page is only there while something is missing, or while you are on it. A dot on the settings tells that a newer version is ready there.
   private var all: [Board.Desk] { Board.Desk.allCases.filter { $0 != .setup || b.desk == .setup || !b.missing.isEmpty && b.connected } }
   var body: some View {
     HStack(spacing: 0) {
       HStack(spacing: 0) {
         ForEach(all, id: \.self) { t in
           Segment(title: t.rawValue, on: b.desk == t, space: space, high: 30, side: 14) { b.act("page", t.rawValue) }
-            .overlay(alignment: .topTrailing) { if t == .setup, b.desk != .setup { Circle().fill(Tone.flame).frame(width: 6, height: 6).padding(.top, 7).padding(.trailing, 6) } }
+            .overlay(alignment: .topTrailing) { if b.desk != t, t == .setup || t == .settings && b.update.ready { Circle().fill(t == .setup ? Tone.flame : b.theme.accent).frame(width: 6, height: 6).padding(.top, 7).padding(.trailing, 6) } }
             .fixedSize()
             .accessibilityAddTraits(b.desk == t ? .isSelected : [])
         }

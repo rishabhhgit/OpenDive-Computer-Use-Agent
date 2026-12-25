@@ -35,7 +35,7 @@ struct Update: Equatable {
 @MainActor final class Board: ObservableObject {
   enum Phase { case starting, stuck, setup, asking, working, listening, idle }
   /// What can open under the bar.
-  enum Card { case review, question, answer, notice, drawn, update }
+  enum Card { case review, question, answer, notice, drawn }
   /// The pages of the window. The first one is there as long as something is missing.
   enum Desk: String, CaseIterable { case setup = "Setup", home = "Home", accounts = "Accounts", look = "Pet and look", settings = "Settings" }
   /// What has to be done once before it can start, in this order.
@@ -128,8 +128,6 @@ struct Update: Equatable {
   /// The agent has drawn something on the screen that is still there.
   @Published var drawn = false
   @Published var update = Update()
-  /// You closed the card about the new version. It is still in the window and in the menus.
-  @Published var updateLater = false
 
   /// What you pressed, and its value.
   var act: (String, String) -> Void = { _, _ in }
@@ -153,7 +151,7 @@ struct Update: Equatable {
     if question != nil { return .question }
     if phase == .starting { return nil }
     // The pages of the window show such messages themselves.
-    return !reply.isEmpty ? .answer : !notice.isEmpty && !deskKey ? .notice : drawn ? .drawn : update.ready && !updateLater && !deskKey && phase == .idle && !writing ? .update : nil
+    return !reply.isEmpty ? .answer : !notice.isEmpty && !deskKey ? .notice : drawn ? .drawn : nil
   }
   var theme: Theme { Theme.named(me.theme) }
   /// What the pet feels like.

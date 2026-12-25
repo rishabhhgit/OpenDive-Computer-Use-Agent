@@ -3,7 +3,7 @@
 Say or type what you want, and it does it on your computer with your mouse and keyboard, in any app.
 An AI you already have an account with does the thinking: Claude, ChatGPT or Gemini.
 
-![The logo and its bar while it works](pictures/36-pet-working-on-light.png)
+<p align="center"><img src="pictures/36-pet-working-on-light.png" alt="The logo and its bar while it works"></p>
 
 OpenDive is a small floating logo with one line of glass below it that says what is going on. Everything else is in a window, like in any other app. It is open source, it is built on your own computer, and it has no server of its own.
 
@@ -13,9 +13,11 @@ The Mac app is finished and in use. The [Windows app](#windows) is new: it is in
 
 ## Start
 
-    npm start
+Run this in the Terminal:
 
-The first start builds the app on this Mac, which takes about a minute, and puts **OpenDive** into the Applications folder of your home folder.
+    curl -fL https://github.com/rishabhhgit/OpenDive-Computer-Use-Agent/releases/latest/download/opendive.tar.gz | tar xz && cd opendive && npm start
+
+If you already have this folder, `npm start` in it is enough. The first start builds the app on this Mac, which takes about a minute, and puts **OpenDive** into the Applications folder of your home folder.
 After that you open it like any other app, and it does not need the terminal.
 
 You need:

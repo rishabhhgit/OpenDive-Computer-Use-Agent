@@ -24,7 +24,7 @@ jobs:
         run: node test/windows.accounts.ts
   build:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     env: { DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1' }
     steps:
       - uses: actions/checkout@v5

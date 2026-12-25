@@ -47,10 +47,10 @@ export function launch(cmd: string, args: string[], options: SpawnOptions = {}):
   const [file, ...first] = program(cmd) ?? [cmd]
   return spawn(file, [...first, ...args], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, ...options }) as ChildProcessWithoutNullStreams
 }
-/** The user's environment without the marks of another agent session this may have been started from. */
+/** The user's environment without the marks of another agent session this may have been started from. PowerShell 7 leaves a list of its own modules, over which the older PowerShell of Windows stumbles. */
 export function cleanEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const nested = !!process.env.CLAUDECODE, env: NodeJS.ProcessEnv = {}
-  for (const [k, v] of Object.entries(process.env)) if (k !== 'CLAUDECODE' && k !== 'ELECTRON_RUN_AS_NODE' && !k.startsWith('OPENDIVE_') && !(nested && /^CLAUDE_CODE_(?!USE_)/.test(k))) env[k] = v
+  for (const [k, v] of Object.entries(process.env)) if (k !== 'CLAUDECODE' && k !== 'ELECTRON_RUN_AS_NODE' && !/^PSModulePath$/i.test(k) && !k.startsWith('OPENDIVE_') && !(nested && /^CLAUDE_CODE_(?!USE_)/.test(k))) env[k] = v
   return { ...env, ...extra }
 }
 /** Calls `onLine` for every complete line. */

@@ -154,7 +154,7 @@ export async function signOut(id: AgentId) {
 export async function install(id: AgentId) {
   const [url, shell, windows] = PROGRAMS[id].installer
   const [cmd, args]: [string, string[]] = WIN
-    ? [`${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', "$ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; $s=Invoke-RestMethod -UseBasicParsing -TimeoutSec 60 $env:OPENDIVE_URL; if(!$s){exit 1}; & ([scriptblock]::Create($s))"]]
+    ? [`${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', "$ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; $s=Invoke-RestMethod -UseBasicParsing -TimeoutSec 60 $env:OPENDIVE_URL; if(!$s){exit 1}; try { & ([scriptblock]::Create($s)) } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"]]
     : ['/bin/bash', ['-c', 's=$(curl -fsSL --proto =https --max-time 60 "$1") && [ -n "$s" ] && exec "$2" -c "$s"', 'install', url, shell]]
   const r = await start(id, 'installing', cmd, args, 900, { CODEX_NON_INTERACTIVE: '1', NO_COLOR: '1', ...(WIN ? { OPENDIVE_URL: windows } : {}) })
   if (!r || accounts[id].state !== 'missing') return

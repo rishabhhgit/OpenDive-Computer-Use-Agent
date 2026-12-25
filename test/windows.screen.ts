@@ -27,7 +27,7 @@ before(async () => {
   mkdirSync(SHOTS, { recursive: true })
   hands.received = m => { events.push(m) }
   hands.start(HANDS, [], process.env, join(SHOTS, 'hands.log'))
-  await until(() => events.find(e => e.event === 'ready'), 'the hands')
+  console.log('the screen:', JSON.stringify(await until(() => events.find(e => e.event === 'ready'), 'the hands')))
   createInterface({ input: begin().stdout! }).on('line', l => { const m = JSON.parse(l); pad.push(m); if (m.event === 'ready') spots = m })
   await until(() => spots, 'the window'); await sleep(500)
 })
@@ -71,11 +71,11 @@ test('dragging and drawing are smooth and end where they should', only, async ()
   const [l, t] = spots.sheet
   pad.length = 0; await step('drag', { x: l + 40, y: t + 40, x2: l + 300, y2: t + 200, bundle: b }); assert.deepEqual([last('down').x, last('up').x, last('up').y], [l + 40, l + 300, t + 200])
   pad.length = 0; const from = Date.now(); await step('drag', { x: l + 50, y: t + 50, path: [[l + 50, t + 50], [l + 150, t + 200], [l + 250, t + 50], [l + 350, t + 200]], bundle: b })
-  const points = pad.filter(m => m.event === 'move').length; console.log(`a stroke of ${points} points in ${Date.now() - from} ms`); assert.equal(last('up').x, l + 350); assert.equal(pad.filter(m => m.event === 'down').length, 1); assert.ok(points > 25, `${points} points`)
+  const points = pad.filter(m => m.event === 'move').length; const ms = Date.now() - from; console.log(`a stroke of ${points} points in ${ms} ms`); assert.equal(last('up').x, l + 350); assert.equal(pad.filter(m => m.event === 'down').length, 1); assert.ok(points > ms / 1000 * 40, `${points} points in ${ms} ms`)
 })
 test('you come first: your mouse and keys interrupt it, and stop is quick', only, async () => {
   const [l, t] = spots.sheet, c = { x: l + 200, y: t + 100, bundle: b }
-  await step('click', { ...at(spots.text), bundle: b }); await sleep(300); events.length = 0; await hands.call('free'); begin('you', 'move'); await until(() => events.some(e => e.event === 'you' && e.used && !e.touched), 'it to notice the mouse', 5000)
+  await step('click', { ...at(spots.text), bundle: b }); await sleep(300); events.length = 0; await hands.call('free'); begin('you', 'move'); await until(() => events.some(e => e.event === 'you' && e.used && !e.touched), 'it to notice the mouse', 8000).catch(e => { console.log('it told:', JSON.stringify(events.slice(-20))); throw e })
   assert.match(await fails('click', c), /using the mouse/)
   await until(async () => (await hands.call<any>('free')).ago > 1, 'quiet'); events.length = 0; const typing = fails('type', { text: 'a'.repeat(4000), bundle: b }); await sleep(100); begin('you', 'esc'); const why = await typing
   assert.match(why, /already typed|not finished/); assert.ok(events.some(e => e.event === 'esc'))

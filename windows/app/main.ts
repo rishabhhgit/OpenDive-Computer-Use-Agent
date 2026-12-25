@@ -6,6 +6,7 @@ import { cleanEnv, DATA } from '../../engine/util.ts'
 import { phase, working } from '../ui/board.ts'
 import type { FromApp } from '../ui/bridge.ts'
 import { Ears } from './ears.ts'
+import { inIndia } from '../../engine/ears/which.ts'
 import { Link } from './link.ts'
 import { DOWNLOAD, look } from './newer.ts'
 import { Panel, prefs, type Prefs, type World } from './panel.ts'
@@ -115,7 +116,7 @@ async function start() {
   session.defaultSession.setPermissionCheckHandler((c, what) => what === 'media' && ours(c))
   Menu.setApplicationMenu(null)
 
-  ears = new Ears(DATA, kept.twice, tell, h => panel.heard(h), s => panel.speech(s), () => hands.call('limited', {}, 3000).then(r => r.limited === true).catch(() => false))
+  ears = new Ears(DATA, kept.twice, inIndia([...app.getPreferredSystemLanguages(), app.getLocale()], Intl.DateTimeFormat().resolvedOptions().timeZone), tell, h => panel.heard(h), s => panel.speech(s), () => hands.call('limited', {}, 3000).then(r => r.limited === true).catch(() => false))
   const world: World = {
     engine: m => engine.send(m), begin: startEngine, hands: { call: (op, a, ms) => hands.call(op, a, ms), send: m => hands.send(m) }, pages: tell,
     bar: {

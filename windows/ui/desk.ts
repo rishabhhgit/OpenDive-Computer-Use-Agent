@@ -62,7 +62,7 @@ function setup(): Kid {
       line(),
       task(3, 'Hear you', 'Microphone. Without it you type', b.micAllowed, done && !b.micAllowed, !b.micAllowed && pill('Allow', () => act('allow', 'mic'), done ? 'strong' : 'soft', true)),
       line(),
-      task(4, 'Understand you', voice.problem || (voice.ready ? 'Hindi, English and both mixed, on this PC' : voice.loading == null ? 'Its ears for Hindi and English load once, 750 MB' : `Loading its ears for Hindi and English: ${Math.round(voice.loading * 100)} %`), voice.ready, done && b.micAllowed && !voice.ready,
+      task(4, 'Understand you', voice.problem || (voice.ready ? `${languages()}, on this PC` : voice.loading == null ? `Its ears load once, ${voice.india === 'off' ? '750 MB' : '1.4 GB'}` : `Loading its ears: ${Math.round(voice.loading * 100)} %`), voice.ready, done && b.micAllowed && !voice.ready,
         !voice.ready && (voice.loading == null ? pill(voice.problem ? 'Try again' : 'Load', () => act('speech', 'load'), 'soft', true) : h('div', { class: 'load' }, h('i', { style: { width: `${voice.loading * 100}%` } }))))),
     b.notice && h('div', { key: 'notice', class: 'aside' }, h('div', { class: 'grow', style: { 'padding-top': '5px' } }, note(b.notice, b.stuck || b.status === 'error')), b.stuck && pill('Try again', () => act('again'), 'strong', true)),
     h('button', { key: 'start', type: 'button', class: `press ${done ? 'strong' : 'soft'} long`, onclick: () => act('start') }, done ? 'Start' : 'Finish later'))
@@ -82,7 +82,7 @@ function home(): Kid {
     p === 'setup' && pill('Finish the setup', () => act('page', 'setup'), 'strong', false, { key: 'finish', style: { 'margin-top': '16px' } }), p === 'stuck' && pill('Try again', () => act('again'), 'strong', false, { key: 'again', style: { 'margin-top': '16px' } }),
     h('div', { key: 'field', class: 'field well' }, b.me.pet && own(perch.canvas, { key: 'pet', class: 'perch', title: b.me.name || 'Click for a trick' }),
       h('textarea', { key: 'text', rows: 1, placeholder: hint, 'aria-label': hint, spellcheck: 'false', made: (e: HTMLTextAreaElement) => { field = e; e.value = text; requestAnimationFrame(() => e.focus()) }, oninput: () => write(field!.value), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send() } } }),
-      !empty ? main('up', 'Send', send, 32) : busy ? main('stop', 'Stop', () => act('stop'), 32) : main(b.mic ? 'stop' : 'mic', b.mic ? 'Stop listening' : 'Say it. Hindi, English or both mixed', talk, 32))))
+      !empty ? main('up', 'Send', send, 32) : busy ? main('stop', 'Stop', () => act('stop'), 32) : main(b.mic ? 'stop' : 'mic', b.mic ? 'Stop listening' : `Say it, in one of ${b.speech.india === 'on' ? 42 : 30} languages`, talk, 32))))
 }
 
 // ---------- accounts ----------
@@ -129,6 +129,12 @@ function look(): Kid {
 // ---------- settings ----------
 let own_: HTMLTextAreaElement | null = null
 const save = () => { if (own_ && own_.value !== b.instructions) act('instructions', own_.value) }
+/** What it understands on this PC. */
+const languages = () => b.speech.india === 'on' ? 'Hindi, English, Marathi, Tamil and 38 more languages' : 'Hindi, English and 28 more languages'
+function india(): string {
+  const { india: is, indiaPart: part } = b.speech
+  return is === 'loading' ? `${languages()}. Loading Marathi, Malayalam, Tamil and 9 others: ${Math.round(part * 100)} %` : is === 'waiting' ? `${languages()}. Marathi, Malayalam, Tamil and 9 others come by themselves: 660 MB, once, and not over a hotspot` : is === 'on' ? `${languages()}. It finds out by itself which one you speak` : `${languages()}. Marathi, Malayalam, Tamil and 9 others load once, 660 MB`
+}
 function twice(): string {
   const { twice: t, part } = b.speech
   return t === 'off' ? 'A second listener catches what the first one mishears. Loads 1.5 GB once' : t === 'loading' ? `Loading the second listener: ${Math.round(part * 100)} %. You can talk meanwhile` : t === 'on' ? 'Two listeners on this PC: one catches what the other mishears' : 'Comes by itself on a quick PC: 1.5 GB, once, and not over a hotspot'
@@ -140,6 +146,7 @@ function settings(): Kid {
       row('Thinking', 'Careful is slower and better at hard tasks', segments('Thinking', [['fast', 'Fast'], ['smart', 'Careful']], b.model, v => act('model', v))), line(),
       row('Mouse', 'How fast it moves the pointer', segments('Mouse speed', [['deliberate', 'Calm'], ['balanced', 'Balanced'], ['fast', 'Fast']], b.speed, v => act('speed', v))), line(),
       row('Access', b.access === 'full' ? 'It does what you say, in any app' : b.access === 'screen' ? LIMITED : 'It does nothing on this PC', segments('Access', [['full', 'Complete'], ['screen', 'Limited'], ['none', 'Off']], b.access, v => act('access', v))), line(),
+      row('Languages', india(), b.speech.india === 'off' && pill('Load', () => act('speech', 'india'), 'soft', true)), line(),
       ...(b.speech.twice === 'slow' ? [] : [row('Listens twice', twice(), segments('Listens twice', [['yes', 'On'], ['no', 'Off']], b.speech.twice === 'off' ? 'no' : 'yes', v => act('twice', v))), line()]),
       row('Shortcut', 'Brings it from any app', segments('Shortcut', ['ctrl+space', 'ctrl+alt+space', 'ctrl+shift+space', 'ctrl+shift+k'].map(k => [k, pretty(k)]), b.shortcut, v => act('shortcut', v), 'two')), line(),
       row(`Version ${b.version}`, version, busy ? h('span', { style: { 'margin-right': '6px', display: 'flex' } }, ring(16)) : out ? pill('Download', () => act('update', 'get'), 'strong', true) : pill(u.state === 'error' ? 'Try again' : 'Check for Updates', () => act('update', 'check'), 'soft', true))),

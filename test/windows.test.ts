@@ -6,9 +6,11 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
+import { adapt, header } from '../engine/ears/adapt.ts'
+import { again, type Others } from '../engine/ears/again.ts'
 import { fetchFile, have } from '../engine/ears/fetch.ts'
 import { finder, open as openEar, recites, understand, type Ear } from '../engine/ears/open.ts'
-import { astray, foreign } from '../engine/ears/which.ts'
+import { astray, foreign, type Guess, indian, inIndia } from '../engine/ears/which.ts'
 import { isOpen, isStop } from '../engine/speech.ts'
 import { readLines } from '../engine/util.ts'
 import { Listener, type Said } from '../windows/app/listen.ts'
@@ -114,7 +116,7 @@ async function open(o: { access?: string; prefs?: object; env?: Record<string, s
     pages: m => { t.pages.push(m) },
     bar: { show() {}, keys: on => { t.keys = on; t.panel.keys(on) }, focused: () => t.keys, through: on => { t.hands.push(on ? 'through' : 'solid') }, hidden: on => { t.hands.push(on ? 'hidden' : 'seen') }, home() {}, spot() {} },
     desk: { visible: () => t.window.on, using: () => t.window.on && t.window.using, show() { const f = !t.window.on; t.window = { on: true, using: true }; return f }, away() { t.window = { on: false, using: false } }, close() { if (t.window.on) { t.window = { on: false, using: false }; t.panel.windowClosed() } }, small() {}, carry() {} },
-    ears: { start: () => { t.ears.push('start') }, stop: () => { t.ears.push('stop') }, forget: () => { t.ears.push('forget') }, unsent: () => '', talking: () => false, listenFor: w => { t.ears.push(...Object.keys(w)) }, review: on => { t.ears.push(on ? 'review' : 'no review') }, load() {}, names() {}, twice() {} },
+    ears: { start: () => { t.ears.push('start') }, stop: () => { t.ears.push('stop') }, forget: () => { t.ears.push('forget') }, unsent: () => '', talking: () => false, listenFor: w => { t.ears.push(...Object.keys(w)) }, review: on => { t.ears.push(on ? 'review' : 'no review') }, load() {}, addIndia() {}, names() {}, twice() {} },
     page: (x, y) => ({ x: x / 1.5, y: y / 1.5 }), mic: () => t.mic, open: what => { t.hands.push(`open ${what}`) }, newest: async () => ({ state: 'ready', version: '9.9.9', text: '' }), copy() {}, shortcut: () => true, tray() {}, menu() {}, save: p => { t.saved = p }, quit() {},
   }
   t.panel = new Panel(w, prefs(o.prefs)); t.panel.start()
@@ -208,10 +210,10 @@ async function play(l: Listener, ...parts: Float32Array[]) { for (const p of par
 const reader = (texts: string[], live = true, wait = 1): Ear & { heard: number[] } => {
   let n = 0
   const e: Ear & { heard: number[] } = { heard: [], async read(s) { e.heard.push(s.length / rate); const t = texts[n++] ?? ''; await sleep(wait); return t } }
-  if (live) e.live = async () => { let long = 0; return { async feed(s) { long += s.length; return long > rate * 0.4 ? (texts[n] ?? '').split(' ').slice(0, Math.ceil(long / rate * 3)).join(' ') : '' }, async end() { return '' } } }
+  if (live) e.live = async () => { let long = 0; return { async feed(s) { long += s.length; return long > rate * 0.4 ? (texts[n] ?? '').split(' ').slice(0, Math.ceil(long / rate * 3)).join(' ') : '' }, async end() { return { text: '', mark: '' } } } }
   return e
 }
-function listen(first: Ear, second: Ear | null = null) { const got: Said[] = [], l = new Listener(s => { if (!('level' in s)) got.push(s) }, first, second); l.urgent = isStop; l.unfinished = isOpen; return { l, got, finals: () => got.filter(s => 'final' in s) as { final: string; other?: string }[] } }
+function listen(first: Ear, careful: Ear | null = null, more: Partial<Others> = {}) { const got: Said[] = [], l = new Listener(s => { if (!('level' in s)) got.push(s) }, first, again(first, { which: null, india: null, careful, ...more })); l.urgent = isStop; l.unfinished = isOpen; return { l, got, finals: () => got.filter(s => 'final' in s) as { final: string; other?: string }[] } }
 
 test('it hears where an instruction ends, waits in the middle of a sentence, and loses no beginning', async () => {
   const ear = reader(['Open the calendar.', 'Write to.', 'Asha that I am late.', 'Thanks.']), { l, got, finals } = listen(ear)
@@ -237,7 +239,7 @@ test('of two listeners the careful one counts, and nobody waits for it when it i
   const b = listen(reader(['Same words.']), reader(['Same words.'], false)); await play(b.l, noise(0.5), voice(1.5), noise(1.2)); assert.deepEqual(b.finals(), [{ final: 'Same words.' }])
   const c = listen(reader(['Open the mail.']), reader(['Too late.'], false, 9000)); await play(c.l, noise(0.5), voice(1), noise(1.5)); await until(() => c.finals().length, 'the quick one', 4000); assert.deepEqual(c.finals(), [{ final: 'Open the mail.' }])
   let again = 0
-  const d = listen({ async read() { again++; return 'read again' }, async live() { return { async feed() { return 'open' }, async end() { return 'Open the mail.' } } } }); await play(d.l, noise(0.5), voice(1), noise(1.2)); assert.deepEqual([d.finals(), again], [[{ final: 'Open the mail.' }], 0])
+  const d = listen({ async read() { again++; return 'read again' }, async live() { return { async feed() { return 'open' }, async end() { return { text: 'Open the mail.', mark: '' } } } } }); await play(d.l, noise(0.5), voice(1), noise(1.2)); assert.deepEqual([d.finals(), again], [[{ final: 'Open the mail.' }], 0])
   assert.ok(recites('Send Delete Archive', ['Send', 'Delete', 'Archive', 'Reply'])); assert.ok(!recites('Archive the mail and send a reply', ['Send', 'Delete', 'Archive', 'Reply']))
 })
 test('what it takes for a language that nobody spoke is read again as English', async () => {
@@ -248,7 +250,7 @@ test('what it takes for a language that nobody spoke is read again as English', 
   const e = await openEar('', { library }); asked.length = 0
   assert.equal(await e.read(new Float32Array(1)), 'That does not make sense.'); assert.equal(await e.read(new Float32Array(2)), 'सफारी खोलो'); assert.equal(await e.read(new Float32Array(3)), ''); assert.deepEqual(asked, [[1, 'auto'], [1, 'en'], [2, 'auto'], [3, 'auto'], [3, 'en']])
   const odd = (text: string, mark = '') => astray({ text, mark }); assert.ok(!odd('Open the café menu') && !odd('Open Safari और मौसम दिखाओ') && odd('Erzählen Hyorphen alia.') && odd(' … ') && odd('Tadas in Mail', 'lv') === false && odd('Oli said be warned', 'de'))
-  const as: unknown[] = [], l = listen({ async read(_s, _n, how) { as.push(how); return 'That does not make sense.' }, async live() { return { async feed() { return 'Tadas' }, async end() { return 'Tadas mēksants.' } } } }); await play(l.l, noise(0.5), voice(1), noise(1.2)); assert.deepEqual([l.finals(), as], [[{ final: 'That does not make sense.' }], ['en']])
+  const as: unknown[] = [], l = listen({ async read(_s, _n, how) { as.push(how); return 'That does not make sense.' }, async live() { return { async feed() { return 'Tadas' }, async end() { return { text: 'Tadas mēksants.', mark: '' } } } } }); await play(l.l, noise(0.5), voice(1), noise(1.2)); assert.deepEqual([l.finals(), as], [[{ final: 'That does not make sense.' }], ['en']])
 })
 test('a sentence in another language counts as it is, and Hindi, English and the languages of India stay with the first listener', async () => {
   const is = (text: string, mark: string, guess: Record<string, number> | null, first?: string) => foreign({ text, mark }, guess, first)
@@ -266,6 +268,44 @@ test('a sentence in another language counts as it is, and Hindi, English and the
   assert.deepEqual(await understand(e, new Float32Array(9003), which), { text: 'That makes sense.', foreign: false }); assert.deepEqual(asked, [[9003, 'auto'], ['which', 9003], [9003, 'en']])
   assert.deepEqual(await which(new Float32Array(100)), {}, 'too short to tell')
 })
+test('Marathi, Malayalam and Tamil are understood by the model for India, and it is never in the way of the others', async () => {
+  const asked: string[] = [], says = (name: string, text: string): Ear => ({ async read() { asked.push(name); return text } }), knows = (g: Guess) => async () => g
+  const get = async (quick: { text: string; mark: string }, o: { which?: Guess; india?: string; careful?: string }) => { asked.length = 0; return again(says('first', 'read as English'), { which: o.which ? knows(o.which) : null, india: o.india === undefined ? null : says('india', o.india), careful: o.careful === undefined ? null : says('careful', o.careful) })(new Float32Array(9000), [], Promise.resolve(quick)) }
+  const marathi = 'तुम्ही उद्याचे हवामान दाखवा', tamil = 'நாளை வானிலை காட்டு'
+  assert.deepEqual(await get({ text: 'तुम्हीं उद्या च्या हवामान दखावा', mark: 'hi' }, { which: { mr: 0.6, hi: 0.4 }, india: marathi, careful: 'तुम उद्याचे' }), { text: marathi, other: 'तुम्हीं उद्या च्या हवामान दखावा' }); assert.deepEqual(asked, ['india'], 'the slow one has nothing to add')
+  assert.deepEqual(await get({ text: 'नालय वानिले काट', mark: '' }, { which: { ta: 0.9 }, india: tamil }), { text: tamil, other: 'नालय वानिले काट' })
+  // Hindi and English stay with the ones that know them best. What the one for India makes of them goes along only if it can be of use.
+  assert.deepEqual(await get({ text: 'मौसम दिखाओ', mark: 'hi' }, { which: { hi: 0.9 }, india: 'मौसम दिखाओ ना' }), { text: 'मौसम दिखाओ', other: 'मौसम दिखाओ ना' })
+  assert.deepEqual(await get({ text: 'Turn on the lights.', mark: 'en' }, { which: { en: 0.9 }, india: 'turn on the light' }), { text: 'Turn on the lights.', other: 'turn on the light' })
+  assert.deepEqual(await get({ text: 'Set the ceiling lights to twenty.', mark: 'en' }, { which: { en: 0.9 }, india: 'satisfying lies a plenty' }), { text: 'Set the ceiling lights to twenty.', other: '' })
+  assert.deepEqual(await get({ text: 'Open the male from Asha.', mark: 'en' }, { which: { en: 0.9 }, india: 'open the mail from asha', careful: 'Open the mail from Asha.' }), { text: 'Open the mail from Asha.', other: 'Open the male from Asha.' })
+  // Another language of the world: only those count that know it.
+  assert.deepEqual(await get({ text: 'Überprüfe meine Mail.', mark: 'de' }, { which: { de: 0.9 }, india: 'उबर प्रूफ माइन मेल' }), { text: 'Überprüfe meine Mail.', other: '' })
+  assert.deepEqual(await get({ text: 'Overprufe meine Mail.', mark: 'de' }, { which: { de: 0.9 }, careful: 'Überprüfe meine Mail.' }), { text: 'Überprüfe meine Mail.', other: 'Overprufe meine Mail.' }); assert.deepEqual(await get({ text: 'Перевірте мою пошту.', mark: 'uk' }, { which: { uk: 0.9 }, careful: 'Проверте мою пошту.' }), { text: 'Перевірте мою пошту.', other: '' })
+  // The first one has understood nothing.
+  assert.deepEqual(await get({ text: '', mark: '' }, { which: { en: 0.9 } }), { text: 'read as English', other: '' }); assert.deepEqual(await get({ text: '', mark: '' }, { which: { ml: 0.9 }, india: 'കാലാവസ്ഥ കാണിക്കൂ' }), { text: 'കാലാവസ്ഥ കാണിക്കൂ', other: 'read as English' })
+  // Now and then it writes English in the letters of another language of India.
+  assert.ok(!indian('ਆਈ ਵਨ ਟੂ ਚੈੱਕ ਮਾਈ ਪਾਸਬੁੱਕ', { text: 'I want to check my passbook', mark: 'en' }, { en: 0.5, pa: 0.2 })); assert.ok(indian('ਮੇਰੇ ਲਈ ਇਸਦਾ ਕੋਈ ਮਤਲਬ ਨਹੀਂ ਸੀ', { text: '', mark: '' }, { pa: 0.7 })); assert.ok(!indian('मेरे लिए इसका कोई मतलब नहीं है', { text: '', mark: '' }, { hi: 0.9 }))
+  assert.ok(inIndia(['en-IN'], 'Europe/London') && inIndia(['en-US'], 'Asia/Calcutta') && inIndia(['mr'], 'UTC') && !inIndia(['en-US', 'de-DE', 'es-419'], 'America/New_York'))
+  // All of it together, as you speak.
+  const l = listen({ async read() { return '' }, async live() { return { async feed() { return 'नालय' }, async end() { return { text: 'नालय वानिले काट', mark: '' } } } } }, null, { which: knows({ ta: 0.9 }), india: says('india', tamil) }); await play(l.l, noise(0.5), voice(1), noise(1.2)); assert.deepEqual(l.finals(), [{ final: tamil, other: 'नालय वानिले काट' }])
+})
+test('the file for the languages of India is written anew in place, without touching its numbers', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'opendive-adapt-')), file = join(dir, 'm.gguf')
+  const int = (n: number) => { const b = Buffer.alloc(4); b.writeInt32LE(n); return b }, long = (n: number) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b }, text = (s: string) => Buffer.concat([long(Buffer.byteLength(s)), Buffer.from(s)]), floats = (...l: number[]) => { const b = Buffer.alloc(l.length * 4); l.forEach((x, i) => b.writeFloatLE(x, i * 4)); return b }
+  const pieces = Array.from({ length: 5000 }, (_, i) => (i ? `▁शब्द${i}` : '<unk>')), parts: [string, Buffer][] = [['preprocessor.featurizer.window', floats(9)], ['encoder.pre_encode.out.bias', floats(1, 2)], ['encoder.layers.0.norm_feed_forward1.weight', floats(3)], ['encoder.layers.0.feed_forward1.linear1.bias', floats(4)], ['encoder.layers.0.norm_self_att.bias', floats(5)], ['encoder.layers.0.self_attn.linear_q.weight', floats(6)], ['encoder.layers.0.conv.pointwise_conv1.weight', floats(7)], ['encoder.layers.0.conv.batch_norm.running_mean', floats(8)], ['decoder.prediction.embed.weight', floats(10)], ['decoder.prediction.dec_rnn.lstm.weight_ih_l0', floats(11)], ['decoder.prediction.dec_rnn.lstm.bias_ih_l0', floats(1.5, 2)], ['decoder.prediction.dec_rnn.lstm.bias_hh_l0', floats(0.25, -1)], ['joint.joint_net.2.weight', floats(12)]]
+  let at = 0; const infos = parts.map(([name, data]) => { const o = Buffer.concat([text(name), int(1), long(data.length / 4), int(0), long(at)]); at += Math.ceil(data.length / 32) * 32; return o })
+  // The real file has long names for 688 lists of numbers. Here an empty text makes as much room.
+  const front = Buffer.concat([Buffer.from('GGUF'), int(3), long(parts.length), long(3), text('general.architecture'), int(8), text('parakeet'), text('filling'), int(8), text(' '.repeat(6000)), text('parakeet.tokenizer.pieces'), int(9), int(8), long(pieces.length), ...pieces.map(text), ...infos]), pad = (b: Buffer) => Buffer.concat([b, Buffer.alloc(-b.length & 31)])
+  try {
+    writeFileSync(file, Buffer.concat([pad(front), ...parts.map(([, d]) => pad(d))])); const before = readFileSync(file); adapt(file); const after = readFileSync(file), { about, tensors, end } = header(after), begin = Math.ceil(end / 32) * 32
+    assert.equal(after.length, before.length); assert.equal(begin, pad(front).length, 'the numbers begin where they began')
+    assert.deepEqual(tensors.map(t => t.name), ['unused.window', 'enc.pre_encode.out.bias', 'enc.blocks.0.norm_ff1.weight', 'enc.blocks.0.ff1.linear1.bias', 'enc.blocks.0.norm_attn.bias', 'enc.blocks.0.attn.linear_q.weight', 'enc.blocks.0.conv.pointwise1.weight', 'enc.blocks.0.conv.bn.running_mean', 'pred.embed.weight', 'pred.lstm.0.Wx', 'pred.lstm.0.bias', 'unused.bias', 'joint.out.weight'])
+    tensors.forEach((t, i) => { const now = after.subarray(begin + Number(t.offset), begin + Number(t.offset) + parts[i][1].length); assert.deepEqual([...now], [...(t.name === 'pred.lstm.0.bias' ? floats(1.75, 1) : parts[i][1])], t.name) })
+    assert.deepEqual((about.get('tokenizer.ggml.tokens') as string[]).slice(-2), ['▁शब्द4999', '<blank>']); assert.equal(about.get('tokenizer.ggml.blank_token_id'), 5000); assert.equal(about.get('stt.parakeet.encoder.att_context_left'), -1); assert.equal(about.get('stt.parakeet.encoder.use_bias'), true); assert.ok(Math.abs(Number(about.get('stt.frontend.pre_emphasis')) - 0.97) < 1e-6)
+    adapt(file); assert.deepEqual(readFileSync(file), after, 'twice does no harm'); writeFileSync(file, 'something else entirely'); assert.throws(() => adapt(file), /not a speech model/)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
 test('the speech model arrives whole or not at all, and an interrupted download goes on', async () => {
   const data = Buffer.from(Array.from({ length: 300_000 }, (_, i) => i * 7 % 251)), dir = mkdtempSync(join(tmpdir(), 'opendive-model-')), asked: (string | undefined)[] = []
   let cut = true
@@ -275,5 +315,7 @@ test('the speech model arrives whole or not at all, and an interrupted download 
   try {
     await assert.rejects(fetchFile(dir, m, () => {}), /interrupted/); assert.ok(!have(dir, m)); cut = false; await fetchFile(dir, m, p => parts.push(p)); assert.ok(have(dir, m)); assert.deepEqual(asked, [undefined, 'bytes=100000-']); assert.deepEqual(readFileSync(join(dir, 'm.gguf')), data); assert.equal(parts.at(-1), 1)
     await assert.rejects(fetchFile(dir, { ...m, file: 'n.gguf', sha256: '0'.repeat(64) }, () => {}), /thrown away/); assert.ok(!existsSync(join(dir, 'n.gguf')) && !existsSync(join(dir, 'n.gguf.part')))
+    // What is done to a file after it has arrived is done before anybody can use it.
+    await fetchFile(dir, { ...m, file: 'o.gguf', then: f => { assert.ok(!existsSync(join(dir, 'o.gguf'))); writeFileSync(f, 'done') } }, () => {}); assert.equal(readFileSync(join(dir, 'o.gguf'), 'utf8'), 'done')
   } finally { s.close(); rmSync(dir, { recursive: true, force: true }) }
 })

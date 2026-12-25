@@ -78,7 +78,7 @@ export interface Board {
   confirm: string
   agent: string; model: string; speed: string; access: string; shortcut: string; instructions: string
   /** How far the download of the speech model is, from 0 to 1. Null: nothing is loading. */
-  speech: { ready: boolean; loading: number | null; problem: string; /** The second listener: off, waiting, loading (`part` of it), on, or slow (not on this PC). */ twice: string; part: number }
+  speech: { ready: boolean; loading: number | null; problem: string; /** The second listener: off, waiting, loading (`part` of it), on, or slow (not on this PC). */ twice: string; part: number; /** The model for the languages of India: off, waiting, loading (`indiaPart` of it) or on. */ india: string; indiaPart: number }
   shapes: Shape[]
   /** Which version this is, and what is known about a newer one: off (nothing yet), checking, current, ready (it can be downloaded) or error. */
   version: string; update: { state: string; version: string; text: string }
@@ -87,7 +87,7 @@ export const fresh = (): Board => ({
   connected: false, stuck: false, status: 'idle', doing: '', reply: '', notice: '', you: false, ask: null, review: null,
   mic: false, hearing: false, heard: false, writing: false, up: false, seen: true, over: false, moved: false,
   screen: true, control: true, micAllowed: true, me: { ...PERSONAL }, asleep: false, page: 'home', deskSeen: false, deskKey: false,
-  accounts: [], confirm: '', agent: 'claude', model: 'fast', speed: 'balanced', access: 'none', shortcut: 'ctrl+space', instructions: '', speech: { ready: true, loading: null, problem: '', twice: 'waiting', part: 0 }, shapes: [], version: '1.0.0', update: { state: 'off', version: '', text: '' },
+  accounts: [], confirm: '', agent: 'claude', model: 'fast', speed: 'balanced', access: 'none', shortcut: 'ctrl+space', instructions: '', speech: { ready: true, loading: null, problem: '', twice: 'waiting', part: 0, india: 'off', indiaPart: 0 }, shapes: [], version: '1.0.0', update: { state: 'off', version: '', text: '' },
 })
 
 export const ready = (a: Account) => ['checking', 'unknown', 'in'].includes(a.state)

@@ -19,7 +19,7 @@ export interface World {
   /** The logo is there. `through`: every click goes to the app behind, whatever is drawn there. */
   bar: { show(on: boolean): void; keys(on: boolean): void; focused(): boolean; through(on: boolean): void; hidden(on: boolean): void; home(): void; spot(at: [number, number]): void }
   desk: { visible(): boolean; using(): boolean; show(): boolean; away(): void; close(): void; small(): void; carry(way: 'start' | [number, number]): void }
-  ears: { start(): void; stop(): void; forget(): void; unsent(): string; talking(): boolean; listenFor(words: { stop: string; no: string; open: string }): void; review(on: boolean): void; load(): void; names(names: string[]): void; twice(on: boolean): void }
+  ears: { start(): void; stop(): void; forget(): void; unsent(): string; talking(): boolean; listenFor(words: { stop: string; no: string; open: string }): void; review(on: boolean): void; load(): void; addIndia(): void; names(names: string[]): void; twice(on: boolean): void }
   /** Points on the page for a point on the screen, as the hands count. */
   page(x: number, y: number): { x: number; y: number }
   mic(): boolean
@@ -350,7 +350,7 @@ export class Panel {
       // The page that gets it ready is done, or put off.
       case 'start': w.desk.close(); return w.pages({ play: 'hop' })
       case 'allow': this.keep({ setup: true }); return w.open('mic')
-      case 'speech': return w.ears.load()
+      case 'speech': return v === 'india' ? w.ears.addIndia() : w.ears.load()
       case 'twice': this.keep({ twice: v === 'yes' }); return w.ears.twice(v === 'yes')
       case 'review': return this.endReview(v === 'yes')
       case 'answer': if (b.ask) { this.event('answer', { ask: b.ask.id, choice: v }); this.set({ ask: null }) } return

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statfsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { adapt } from './adapt.ts'
 
 /** A file that is too large to come with the app. It is fetched once, from a fixed version, and used only if it is exactly the expected one. */
-export interface Wanted { file: string; size: number; sha256: string; url: string }
+export interface Wanted { file: string; size: number; sha256: string; url: string; /** What is done to it once, after it has arrived. */ then?: (file: string) => void }
 /** Reads Hindi, English and both mixed, and 25 other languages. Made by NVIDIA (Nemotron 3.5 ASR, licence OpenMDW-1.1), packed for transcribe.cpp. */
 export const NEMOTRON: Wanted = {
   file: 'nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf', size: 751_094_240, sha256: 'b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c',
@@ -18,6 +19,12 @@ export const QWEN: Wanted = {
 export const FINDER: Wanted = {
   file: 'lang-id-voxlingua107-ecapa-Q8_0.gguf', size: 26_693_632, sha256: '063e6cb0af3d53085fc7d68356dfde5ecee2ffa7bc79855f7e4ff930081bfe3a',
   url: 'https://huggingface.co/handy-computer/lang-id-voxlingua107-ecapa-gguf/resolve/e59f0f3847e77723b7d58447ef9456fa0c7e9436/lang-id-voxlingua107-ecapa-Q8_0.gguf',
+}
+/** Reads Marathi, Malayalam, Tamil, Telugu, Kannada, Bengali and more than 50 other languages of India, and finds out by itself which it is.
+ * Made by the Indian Institute of Science in Bangalore (SraVaani 1.0 by ARTPARK, licence MIT), packed for parakeet.cpp by Henil1. */
+export const SRAVAANI: Wanted = {
+  file: 'sravaani-1.0-Q8_0.gguf', size: 659_828_768, sha256: '9f27be85a0da3f11629038db17ff4ae92246e65497f4da1659de5322db794669',
+  url: 'https://huggingface.co/Henil1/Sravaani-1.0-GGUF/resolve/0d36e7ce4136ecd7f7f6caf7f20cba9cec192658/sravaani-q8_0.gguf', then: adapt,
 }
 export const path = (dir: string, m: Wanted) => join(dir, m.file)
 export const have = (dir: string, m: Wanted) => { try { return statSync(path(dir, m)).size === m.size } catch { return false } }
@@ -47,6 +54,7 @@ export async function fetchFile(dir: string, m: Wanted, progress: (part: number)
   const h = createHash('sha256')
   for await (const d of createReadStream(part, { highWaterMark: 1 << 20 })) h.update(d as Buffer)
   if (h.digest('hex') !== m.sha256) { rmSync(part, { force: true }); throw new Error('The download is not what it should be, so it was thrown away. Try again.') }
+  m.then?.(part)
   renameSync(part, path(dir, m))
   progress(1)
 }

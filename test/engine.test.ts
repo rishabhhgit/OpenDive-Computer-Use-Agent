@@ -71,7 +71,7 @@ test('what is not so simple after all goes to the AI, and so does what did not w
   // Without the hands nothing is done, and the AI finds another way or says why.
   assert.equal(await asked('scroll down', { control: true, title: 'x', slow: 0, bundle: '' }), 'scroll down')
   // Two listeners who disagree.
-  for (const [text, other] of [['open notes', 'open notes and write milk'], ['youtube kholo', 'youtube mat kholo'], ['youtube mat kholo', 'youtube kholo']]) { await mac.reset(); mac.event({ event: 'said', text, other }); await until(() => mac.prompts.at(-1)!.includes(other), 'the AI'); await mac.idle(); assert.deepEqual(mac.actions, []) }
+  for (const [text, other] of [['open notes', 'open notes and write milk'], ['youtube kholo', 'youtube mat kholo'], ['youtube mat kholo', 'youtube kholo']]) { await mac.reset(); const n = mac.prompts.length; mac.event({ event: 'said', text, other }); await until(() => mac.prompts.length > n, 'the AI'); await mac.idle(); assert.ok(mac.prompts.at(-1)!.includes(other)); assert.deepEqual(mac.actions, []) }
   // A stop counts here as well.
   await mac.reset(); mac.screen = { slow: 400, bundle: 'com.apple.Safari' }; const n = mac.prompts.length; mac.say('new tab'); await until(() => mac.state.status === 'running', 'the start'); mac.stop(); await mac.idle(); await sleep(100); assert.equal(mac.prompts.length, n)
 })

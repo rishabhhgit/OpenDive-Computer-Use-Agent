@@ -20,9 +20,9 @@ export class Ears {
   private now = { talking: false, unsent: '' }
   /** The languages of India are likely spoken here. */
   private india: boolean
-  constructor(data: string, twice: boolean, india: boolean, tell: (m: FromApp) => void, heard: (h: Heard) => void, state: (s: Partial<Board['speech']>) => void, limited: () => Promise<boolean>) { this.limited = limited; this.want = twice; this.india = india; this.dir = join(data, 'models'); this.mark = join(data, 'models', 'without-graphics-card.txt'); this.never = join(data, 'models', 'without-second-listener.txt'); this.slow = existsSync(this.never); this.plain = existsSync(this.mark); this.log = join(data, 'ears.log'); this.tell = tell; this.heard = heard; this.state = state }
+  constructor(data: string, twice: boolean, india: boolean, tell: (m: FromApp) => void, heard: (h: Heard) => void, state: (s: Partial<Board['speech']>) => void, limited: () => Promise<boolean>) { this.limited = limited; this.want = twice; this.dir = join(data, 'models'); this.india = india || existsSync(`${path(this.dir, SRAVAANI)}.part`); this.mark = join(data, 'models', 'without-graphics-card.txt'); this.never = join(data, 'models', 'without-second-listener.txt'); this.slow = existsSync(this.never); this.plain = existsSync(this.mark); this.log = join(data, 'ears.log'); this.tell = tell; this.heard = heard; this.state = state }
   /** At the start: whether everything is there. Then it gets ready at once, so that your first word is not lost. */
-  begin() { const there = have(this.dir, NEMOTRON); this.state({ ready: there, loading: null, problem: '' }); if (there) this.wake() }
+  begin() { this.show(); if (have(this.dir, NEMOTRON)) this.wake() }
 
   private send(m: ToEars) { this.child?.postMessage(m) }
   private wake() {
@@ -41,13 +41,17 @@ export class Ears {
       // Once more. If it cannot run here at all, that would only heat the PC.
       if (this.on && ++this.fails < 3) { this.wake(); this.send({ on: true }) } else if (this.on) { this.stop(); this.heard({ failed: 'Listening stopped, because the speech model does not run on this PC. Details are in ears.log. You can type instead.' }) }
     })
-    this.ready = false
+    this.ready = false; this.given.clear()
     if (this.words) this.send(this.words)
+    this.give()
   }
+  /** The other models it has got so far, each once. */
+  private given = new Set<string>()
+  private give() { for (const [m, as] of [[FINDER, 'which'], [SRAVAANI, 'india']] as const) if (this.child && !this.given.has(as) && have(this.dir, m)) { this.given.add(as); this.send(as === 'which' ? { which: path(this.dir, m) } : { india: path(this.dir, m) }) } }
   private received(m: FromEars) {
     if ('ready' in m) { this.ready = true; this.fails = 0; this.pace = m.pace; void this.more(); if (!this.on) this.later() }
     // Somebody speaks one of them here after all.
-    if ('spoken' in m) { this.india = true; void this.more(); return }
+    if ('spoken' in m) { this.india = true; void this.more(false, new Intl.DisplayNames(['en'], { type: 'language' }).of(m.spoken)); return }
     if ('failed' in m) { this.ready = true; this.fails = 9; this.child?.kill(); if (this.on) { this.stop(); this.heard({ failed: `The speech model could not be started: ${m.failed}` }) } return }
     if ('second' in m) { if (!m.second) this.tooSlow(); return this.show() }
     if ('unsent' in m) this.now = m
@@ -56,22 +60,25 @@ export class Ears {
     if (!this.on) return
     if ('level' in m || 'hearing' in m || 'final' in m) this.heard(m)
   }
-  /** What it needs besides the first model, one after the other. The connection of a phone is not for that. */
-  private async more() {
-    for (const m of [FINDER, SRAVAANI]) if (have(this.dir, m)) this.send(m === FINDER ? { which: path(this.dir, m) } : { india: path(this.dir, m) })
-    if (!have(this.dir, FINDER) || (this.india && !have(this.dir, SRAVAANI))) {
-      if (this.getting || await this.limited()) { this.show(); return this.again() }
-      this.getting = new AbortController()
-      try {
-        if (!have(this.dir, FINDER)) { await fetchFile(this.dir, FINDER, () => {}, fetch, this.getting.signal); this.send({ which: path(this.dir, FINDER) }) }
-        if (this.india && !have(this.dir, SRAVAANI)) { await fetchFile(this.dir, SRAVAANI, p => { this.part = p; this.show() }, fetch, this.getting.signal); this.send({ india: path(this.dir, SRAVAANI) }) }
-      } catch (e) { console.error(e) } finally { this.getting = null; this.part = null }
+  /** What it needs besides the first model, one after the other. The connection of a phone is not for that, unless you ask for it. `spoken`: a language that somebody has just spoken and that is still missing. */
+  private async more(asked = false, spoken = ''): Promise<void> {
+    const missing = () => !have(this.dir, FINDER) || (this.india && !have(this.dir, SRAVAANI))
+    if (missing() && !this.getting) {
+      const wait = !asked && await this.limited()
+      if (spoken) this.heard({ state: wait ? `That sounds like ${spoken}. For that I have to load 660 MB once, see Languages in the settings.` : `That sounds like ${spoken}. I load my ears for it now: 660 MB, only once.` })
+      if (!wait && !this.getting) {
+        const { signal } = this.getting = new AbortController()
+        try {
+          await fetchFile(this.dir, FINDER, () => {}, fetch, signal); this.give()
+          if (this.india && !have(this.dir, SRAVAANI)) { this.part = 0; this.show(); await fetchFile(this.dir, SRAVAANI, p => { this.part = p; this.show() }, fetch, signal); this.give(); this.heard({ state: 'I understand Marathi, Tamil and 10 more languages of India now.' }) }
+        } catch (e) { console.error(e); if (asked || spoken) this.heard({ state: e instanceof Error ? e.message : String(e) }) } finally { this.getting = null; this.part = null }
+      }
     }
     this.show(); await this.again()
   }
   private getting: AbortController | null = null; private part: number | null = null
   /** You want the languages of India. */
-  addIndia() { this.india = true; void this.more() }
+  addIndia() { this.india = true; void this.more(true) }
   /** A second, slower model that seldom mishears a name. It comes by itself, but only on a PC that is quick and has room for it: its download is twice as large. */
   private pace = 9; private slow: boolean; private want: boolean; private second: AbortController | null = null
   private get able() { return !this.slow && this.pace < 0.46 && totalmem() > 11e9 }

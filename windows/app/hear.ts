@@ -45,7 +45,12 @@ port.on('message', ({ data: m }) => {
   if ('names' in m) { names = m.names; if (listener) listener.names = names; return }
   if ('second' in m) { if (m.second) void add(m.second); else { wanted = ''; second = others.careful = null } return }
   if ('which' in m) return void ear.then(() => finder(m.which, library)).then(w => { others.which = async s => { const g = await w(s); notice(g); return g } }, e => console.error(e))
-  if ('india' in m) return void ear.then(() => open(m.india, { library, language: '' })).then(e => { forIndia = e; if (!tired.has('india')) others.india = e }, e => console.error(e))
+  if ('india' in m) {
+    // What you say while it is still being loaded waits for it.
+    const coming = ear.then(() => open(m.india, { library, language: '' }))
+    forIndia = { read: async (sound: Float32Array) => (await coming).read(sound) }; if (!tired.has('india')) others.india = forIndia
+    coming.catch(e => { console.error(e); forIndia = others.india = null }); return
+  }
   line = line.then(async () => {
     if ('on' in m) {
       listener?.stop(); listener = null

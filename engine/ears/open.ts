@@ -65,11 +65,17 @@ export async function open(path: string, { library = 'transcribe-cpp', language 
   await ear.read(Float32Array.from({ length: 16_000 }, () => (Math.random() - 0.5) * 0.002)).catch(() => '')
   return ear
 }
+/** Without the silence before and after the words, which only makes the small model less sure. */
+export function trim(sound: Float32Array) {
+  const n = 320, loud = Array.from({ length: Math.floor(sound.length / n) }, (_, i) => { let q = 0; for (let k = i * n; k < (i + 1) * n; k++) q += sound[k] ** 2; return Math.sqrt(q / n) }), high = [...loud].sort((a, b) => a - b)[Math.floor(loud.length * 0.95)] * 0.1
+  const from = loud.findIndex(v => v > high), to = loud.findLastIndex(v => v > high), cut = sound.subarray(Math.max(0, (from - 4) * n), (to + 5) * n)
+  return from < 0 || cut.length < 9600 ? sound : cut
+}
 /** The small model that only says which language it hears. It needs a moment of 0.5 seconds at least. */
 export async function finder(path: string, library = 'transcribe-cpp'): Promise<(sound: Float32Array) => Promise<Guess>> {
   const { initialize, TranscribeModel } = (await import(library)) as Library
   await initialize()
-  const s = (await TranscribeModel.load(path, { backend: 'auto' })).createLangIdSession(), run = async (sound: Float32Array): Promise<Guess> => sound.length < 8000 ? {} : Object.fromEntries((await s.run(sound)).candidates.filter(c => c.p > 0.001).map(c => [c.code, c.p]))
+  const s = (await TranscribeModel.load(path, { backend: 'auto' })).createLangIdSession(), run = async (sound: Float32Array): Promise<Guess> => sound.length < 8000 ? {} : Object.fromEntries((await s.run(trim(sound))).candidates.filter(c => c.p > 0.001).map(c => [c.code, c.p]))
   await run(new Float32Array(16_000).map(() => (Math.random() - 0.5) * 0.002)).catch(() => {})
   return run
 }

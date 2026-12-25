@@ -21,14 +21,14 @@ function script(t: string) {
 /** Hindi or English was spoken, and Nemotron understood nothing or took the beginning for another language, which its letters or its mark show. In our recordings it was English every time, and never Hindi. */
 export const astray = ({ text, mark }: Reading) => !/[\p{L}\p{N}]/u.test(text) || /\p{L}/u.test(text.normalize('NFC').replace(/[A-Za-zéèêçñï\u0900-\u097f]/g, '')) || LEARNED.includes(mark)
 /** Whether Nemotron's reading is the right one, because somebody spoke a language that the first listener does not know: for "hi" everything except English and the languages of India, otherwise everything but its own.
- * With 977 recordings of real people it was right for 321 of 327 sentences in 17 other languages, and never wrong for 650 in English, Hindi, both mixed and 13 more languages of India. */
+ * With 1206 recordings of real people, with pauses and noise around them, it found 454 of 471 sentences in 17 other languages, and never took one of 735 in English, Hindi, both mixed and 13 more languages of India for one. */
 export function foreign({ text, mark }: Reading, guess: Guess | null, first = 'hi'): boolean {
   const home = first === 'hi' ? HOME : [first], how = script(text), known = LEARNED.includes(mark) && !home.includes(mark)
   if (!how || home.includes(mark) || (first === 'hi' && how === 'devanagari')) return false
   if (!guess) return known || how === 'other'
   const sum = (l: string[]) => l.reduce((n, c) => n + (guess[c] ?? 0), 0), here = sum(home), there = sum([...LEARNED, ...NEAR].filter(c => !home.includes(c)))
   const all = words(text), sure = all.filter(w => ENGLISH.has(w)).length / all.length, may = all.filter(w => PERHAPS.has(w)).length / all.length
-  if (home.includes('en') && !mark && how === 'latin' && (sure > 0.15 || (sure + may >= 0.2 && there < 0.9))) return false
+  if (home.includes('en') && !mark && how === 'latin' && (sure > 0.15 || sure + may >= (there < 0.9 ? 0.2 : 0.4))) return false
   // Vietnamese or Turkish can be told by their many accents, which English and Hindi in Latin letters do not have.
   const accents = how === 'latin' && letters(text, /[^\x00-\x7f]/g) > letters(text, /\p{L}/gu) * 0.12
   return there > 0.5 || (here < 0.6 && (known || how === 'other')) || (here < 0.8 && accents)

@@ -63,14 +63,14 @@ The agent works in whatever app is in front, so the window moves out of the way 
 ![The logo in its moods and colours](pictures/51-logo.png)
 
 OpenDive itself is a fluffy little diver. It looks at your pointer, blinks, hops when you click it and laughs when you stroke it. It holds a hand to its ear while it listens, pulls its mask over its eyes and dives while it works, and raises its hand when it needs you.
-Its fur was painted hair by hair by a program in this repository, `scripts/figure.swift`, and it comes in six colours.
+Its fur was painted hair by hair by a program in this repository, `scripts/figure.swift`. It has the colour of skin from the start, and it also comes in white and in five other colours.
 
 ## Your pet and your glass
 
 ![The pets](pictures/50-pets.png)
 
 An otter sits next to the logo from the start. Choose another of the eight animals, its fur, something for it to wear and a name, or no pet at all. It looks at your pointer, listens when you talk, dives out and swims next to the agent's pointer while it works, cheers when a task is done, and falls asleep when nothing happens. Stroke it, press it for a trick, or give it a treat.
-The glass is white with dark text. You can make it dark, give it and the logo one of six colours, and say what the app calls you. All of this stays on your Mac.
+The glass is white with dark text. You can make it dark, give it and the logo one of seven colours, and say what the app calls you. All of this stays on your Mac.
 
 ## Accounts
 

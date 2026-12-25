@@ -36,7 +36,7 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
   @MainActor static func panel() {
     let bad = Personal(["pet": "dragon", "coat": 99, "theme": "nope", "who": String(repeating: "x", count: 99), "extra": 7, "swims": "yes"])
     var mine = Personal(); mine.pet = "fox"; mine.coat = 2; mine.extra = "crown"; mine.name = "Momo"; mine.who = "Asha"; mine.swims = false; mine.theme = "rose"; mine.glass = "dark"
-    check(bad.pet == "" && bad.coat == 3 && bad.theme == "ocean" && bad.who.count == 24 && bad.extra == "none" && bad.swims && Personal(mine.saved) == mine && Personal([:]) == Personal(), "what you made your own is kept, and damaged settings do no harm")
+    check(bad.pet == "" && bad.coat == 3 && bad.theme == "cream" && bad.who.count == 24 && bad.extra == "none" && bad.swims && Personal(mine.saved) == mine && Personal([:]) == Personal(), "what you made your own is kept, and damaged settings do no harm")
     check(Personal([:]).species?.id == "otter" && Personal([:]).scheme == .light && Personal(["pet": ""]).species == nil && Personal(["glass": "blue"]).scheme == .light && mine.scheme == .dark, "there is a pet and white glass from the start, and no pet if you want none")
     // How well each colour can be read on the glass itself: at least 4.5 to 1, in every colour you can choose.
     var worst = 99.0
@@ -183,7 +183,7 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     }
     check(stiff == [], "every page scrolls, and the window can be taken on each \(stiff)")
     b.log = []; b.access = "full"; b.accounts = []; b.screen = true; b.control = true; b.desk = .home; await wait(0.4)
-    // With nothing below them, the text field and the ideas are in the middle of the window.
+    // With nothing below it, the text field is in the middle of the window.
     func field(_ v: NSView) -> NSTextField? { (v as? NSTextField) ?? v.subviews.lazy.compactMap { field($0) }.first }
     moves = 0; if let f = field(v) { await drag(v, v.convert(CGPoint(x: f.bounds.midX, y: f.bounds.midY), from: f), by: CGSize(width: 60, height: 0)) }
     check(moves == 0 && field(v) != nil && !w.isKeyWindow && !o.panel.isKeyWindow, "where you write, the mouse selects text and does not move the window")

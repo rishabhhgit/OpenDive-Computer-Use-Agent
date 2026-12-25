@@ -48,8 +48,8 @@ const MARATHI = /(^|\s)(आहे|आहेत|आणि|मला|मी|तु
 /** Whether the reading of the model for India is the right one, because somebody spoke Marathi, Malayalam, Tamil or another of its languages. `quick`: how Nemotron has read it. That one writes them down as if they were Hindi. */
 export function indian(text: string, quick: Reading, guess: Guess | null): boolean {
   const all = letters(text, /[\p{L}\p{M}]/gu), own = LETTERS.find(([from, to]) => [...text].filter(c => c.codePointAt(0)! >= from && c.codePointAt(0)! <= to).length > all / 2), likely = (codes: string) => codes.split(' ').reduce((n, c) => n + (guess?.[c] ?? 0), 0)
-  // Now and then it writes English in the letters of Punjabi or Malayalam.
-  if (own) return likely(own[2]) > 0.3 || (quick.mark !== 'en' && !['bn as', 'pa'].includes(own[2]))
+  // Now and then it writes English in the letters of Punjabi or Malayalam. Mostly Nemotron says then that it was English.
+  if (own) return quick.mark !== 'en' && (likely(own[2]) > 0.3 || !['bn as', 'pa'].includes(own[2]))
   if (letters(text, /[\u0900-\u097f]/g) <= all / 2) return false
   const there = (text.match(MARATHI) ?? []).length, here = (text.match(HINDI) ?? []).length
   return there > here || (there === here && likely('mr ne sa sd') > 0.5)

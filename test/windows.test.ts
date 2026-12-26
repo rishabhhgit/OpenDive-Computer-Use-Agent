@@ -117,7 +117,7 @@ async function open(o: { access?: string; prefs?: object; env?: Record<string, s
     pages: m => { t.pages.push(m) },
     bar: { show() {}, keys: on => { t.keys = on; t.panel.keys(on) }, focused: () => t.keys, through: on => { t.hands.push(on ? 'through' : 'solid') }, hidden: on => { t.hands.push(on ? 'hidden' : 'seen') }, home() {}, spot() {} },
     desk: { visible: () => t.window.on, using: () => t.window.on && t.window.using, show() { const f = !t.window.on; t.window = { on: true, using: true }; return f }, away() { t.window = { on: false, using: false } }, close() { if (t.window.on) { t.window = { on: false, using: false }; t.panel.windowClosed() } }, small() {}, carry() {} },
-    ears: { start: () => { t.ears.push('start') }, stop: () => { t.ears.push('stop') }, forget: () => { t.ears.push('forget') }, unsent: () => '', take: t_ => { t.ears.push(`take ${t_}`) }, talking: () => false, listenFor: w => { t.ears.push(...Object.keys(w)) }, review: on => { t.ears.push(on ? 'review' : 'no review') }, load() {}, addIndia() {}, names() {}, twice() {} },
+    ears: { start: () => { t.ears.push('start') }, stop: () => { t.ears.push('stop') }, forget: () => { t.ears.push('forget') }, unsent: () => '', talking: () => false, listenFor: w => { t.ears.push(...Object.keys(w)) }, review: on => { t.ears.push(on ? 'review' : 'no review') }, load() {}, addIndia() {}, names() {}, twice() {} },
     page: (x, y) => ({ x: x / 1.5, y: y / 1.5 }), mic: () => t.mic, open: what => { t.hands.push(`open ${what}`) }, update: { look: asked => { t.hands.push(asked ? 'look for a newer one' : 'look') }, restart: () => { t.hands.push('restart to update') } }, copy() {}, shortcut: () => true, tray() {}, menu() {}, save: p => { t.saved = p }, quit() {},
   }
   t.panel = new Panel(w, prefs(o.prefs)); t.panel.start()
@@ -244,18 +244,13 @@ const reader = (texts: string[], live = true, wait = 1): Ear & { heard: number[]
   if (live) e.live = async () => { let long = 0; return { async feed(s) { long += s.length; return long > rate * 0.4 ? (texts[n] ?? '').split(' ').slice(0, Math.ceil(long / rate * 3)).join(' ') : '' }, async end() { return { text: '', mark: '' } } } }
   return e
 }
-function listen(first: Ear, careful: Ear | null = null, more: Partial<Others> = {}) { const got: Said[] = [], l = new Listener(s => { if (!('level' in s)) got.push(s) }, first, again(first, { which: null, india: null, careful, ...more })); l.urgent = isStop; l.unfinished = isOpen; return { l, got, finals: () => got.filter(s => 'final' in s).map(({ after: _, ...s }) => s) as { final: string; other?: string }[] } }
+function listen(first: Ear, careful: Ear | null = null, more: Partial<Others> = {}) { const got: Said[] = [], l = new Listener(s => { if (!('level' in s)) got.push(s) }, first, again(first, { which: null, india: null, careful, ...more })); l.urgent = isStop; l.unfinished = isOpen; return { l, got, finals: () => got.filter(s => 'final' in s) as { final: string; other?: string }[] } }
 
 test('it hears where an instruction ends, waits in the middle of a sentence, and loses no beginning', async () => {
   const ear = reader(['Open the calendar.', 'Write to.', 'Asha that I am late.', 'Thanks.']), { l, got, finals } = listen(ear)
   await play(l, noise(1), voice(1.5), noise(1.2)); assert.deepEqual(finals(), [{ final: 'Open the calendar.' }]); assert.ok(ear.heard[0] > 1.7, 'the moment before belongs to it'); assert.deepEqual(got.filter(s => 'hearing' in s), [{ hearing: true }, { hearing: false }])
   await play(l, voice(0.9), noise(1.1)); assert.equal(finals().length, 1, 'it goes on after "to"'); await play(l, voice(1.4), noise(1.2)); assert.equal(finals()[1].final, 'Write to Asha that I am late.')
   await play(l, noise(6, 0.004)); assert.equal(finals().length, 2, 'a fan is not a voice')
-  // A moment before that it says what it has, but not in the middle of a sentence. If that is clear already, nobody waits for the rest of the pause.
-  assert.deepEqual(got.filter(s => 'maybe' in s), [{ maybe: 'Open the calendar.' }, { maybe: 'Write to Asha that I am late.' }]); assert.ok((got.find(s => 'final' in s) as { after?: number }).after! > 0.6)
-  const q = listen(reader(['Open YouTube.', 'and play music'])); await play(q.l, noise(0.5), voice(1), noise(0.4)); assert.deepEqual([q.got.at(-1), q.finals().length], [{ maybe: 'Open YouTube.' }, 0]); q.l.take('something else'); assert.equal(q.finals().length, 0)
-  q.l.take('Open YouTube.'); assert.deepEqual(q.finals(), [{ final: 'Open YouTube.' }]); await play(q.l, voice(1), noise(1)); assert.deepEqual(q.finals().map(f => f.final), ['Open YouTube.', 'and play music'])
-  const on = listen(reader(['Open YouTube.', 'and play music'])); await play(on.l, noise(0.5), voice(1), noise(0.4), voice(0.2)); on.l.take('Open YouTube.'); assert.equal(on.finals().length, 0, 'you have gone on, so it was not all of it'); await play(on.l, voice(0.8), noise(1)); assert.equal(on.finals()[0].final, 'Open YouTube. and play music')
 })
 test('a pause counts as long as it was, also when the reading takes longer', async () => {
   // Everything is read only after all of it was said.

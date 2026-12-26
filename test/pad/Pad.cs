@@ -71,10 +71,6 @@ static class Pad {
     // F9: like an app that is busy and reacts late.
     var late = new System.Windows.Forms.Timer { Interval = 700 }; late.Tick += (s, e) => { late.Stop(); sheet.BackColor = sheet.BackColor == Color.White ? Color.Gold : Color.White; };
     f.KeyDown += (s, e) => { if (e.KeyCode == Keys.F9) late.Start(); };
-    // F7: a film runs in a corner, or ends.
-    var film = new Panel { Location = new Point(480, 200), Size = new Size(190, 120), Visible = false }; var dice = new Random(7); f.Controls.Add(film); film.BringToFront();
-    var next = new System.Windows.Forms.Timer { Interval = 40 }; next.Tick += (s, e) => { using (var g = film.CreateGraphics()) for (var i = 0; i < 24; i++) using (var b = new SolidBrush(Color.FromArgb(dice.Next(256), dice.Next(256), dice.Next(256)))) g.FillRectangle(b, dice.Next(170), dice.Next(100), 50, 40); };
-    f.KeyDown += (s, e) => { if (e.KeyCode == Keys.F7) { film.Visible = next.Enabled = !next.Enabled; } };
     f.KeyDown += (s, e) => Tell($"{{\"event\":\"key\",\"key\":\"{e.KeyData}\"}}");
     f.Shown += (s, e) => {
       SetForegroundWindow(f.Handle); text.Focus();

@@ -132,114 +132,29 @@ namespace OpenDive {
         }
       return into;
     }
-    static Canvas Rough() { var s = Win.Screen; return new Canvas(Math.Max(1, s.Width / Coarse), Math.Max(1, s.Height / Coarse)); }
-    /// Something is being done, so from now on it watches the screen, and goes on for a few seconds after that.
-    public static void Watch() {
-      wanted = Clock.Now;
-      if (Interlocked.Exchange(ref watching, 1) == 0) new Thread(Watching) { IsBackground = true, Name = "motion" }.Start();
-    }
-    static double wanted; static int watching, waiting;
-    static void Watching() {
-      try {
-        var s = Win.Screen;
-        using (var c = Rough()) {
-          byte[] a = new byte[c.W * c.H * 4], b = new byte[a.Length];
-          Motion.Begin();
-          while (Clock.Now - wanted < 6) {
-            var now = Win.Screen;
-            if (now.Width != s.Width || now.Height != s.Height) break;
-            Glance(c, a); Motion.See(a, c.W, c.H, Clock.Now); (a, b) = (b, a);
-            Thread.Sleep(waiting > 0 ? 15 : 50);
-          }
-        }
-      } catch (Exception e) { Program.Log(e); Thread.Sleep(300); }
-      finally { Motion.Begin(); Interlocked.Exchange(ref watching, 0); }
-    }
-    /// Nobody needs it any more.
-    public static void Forget() => wanted = 0;
-    /// Waits until the screen has been still for a moment, apart from what never is, but not longer than `most`. `change`: so long it waits for the first change since the last step began, because an app that is busy reacts late.
-    public static void Settle(double least, double most, double change) {
-      var from = Clock.Now;
-      Watch();
-      if (most < 0.06) { Thread.Sleep((int)(Math.Max(least, most) * 1000)); return; }
-      Interlocked.Increment(ref waiting);
-      try {
-        var (since, seen) = Motion.Since(from);
-        while (true) {
-          Thread.Sleep(10);
-          var t = Clock.Now; var (changed, busy, pictures) = Motion.Changed(since, t);
-          // With a film on the screen it cannot be seen for sure whether an app has already reacted, so it gets a moment more.
-          if (pictures > seen + 1 && t - from > (busy ? Math.Max(least, Math.Min(0.35, most)) : least) && (changed > since || t - from > change) && t - Math.Max(changed, from) > 0.16) { Motion.Rest(); return; }
-          if (t - from > most) return;
-        }
-      } finally { Interlocked.Decrement(ref waiting); }
-    }
-  }
-
-  /// Knows when each part of the screen changed. A film, a moving advertisement or a running text never stands still, and waiting for it would cost up to two seconds at every step.
-  /// So what was in motion before a step does not count after it, with everything around it that belongs to it. A whole new page always counts. The same as in native/Screen.swift.
-  static class Motion {
-    const int Cell = 20, Step = 2;
-    static readonly object gate = new object();
-    static byte[] was; static int wide, high, pictures;
-    /// Of each part: when it changed last, and how often lately. An old change counts for less and less, half after 0.7 seconds. The last one stands for things too small to be found in a part.
-    static double[] last = new double[0], heat = new double[0], oldLast, oldHeat; static bool[] asleep = new bool[0]; static double turned, begun;
-    static double Warm(int c, double now) => heat[c] * Math.Exp(last[c] - now);
     [DllImport("msvcrt", CallingConvention = CallingConvention.Cdecl)] static extern int memcmp(byte[] a, byte[] b, UIntPtr n);
-
-    /// It starts to watch, or has stopped. What it knew is too old.
-    public static void Begin() { lock (gate) { was = null; last = new double[0]; heat = new double[0]; asleep = new bool[0]; oldHeat = null; } }
-    /// Compares a picture with the one before. The one before must stay as it is until the next call.
-    public static void See(byte[] now, int w, int h, double t) {
-      lock (gate) {
-        pictures++;
-        if (was == null || was.Length != now.Length) { wide = w / Cell + 1; high = h / Cell + 1; last = new double[wide * high + 1]; heat = new double[last.Length]; asleep = new bool[last.Length]; oldHeat = null; was = now; return; }
-        if (memcmp(was, now, (UIntPtr)(uint)now.Length) != 0) {
-          var hit = new bool[last.Length]; int strong = 0, all = 0; var some = false;
-          for (var y = 0; y < h; y += Step) for (var x = 0; x < w; x += Step) {
-            var i = (y * w + x) * 4; all++;
-            if (now[i] == was[i] && now[i + 1] == was[i + 1] && now[i + 2] == was[i + 2]) continue;
-            some = hit[y / Cell * wide + x / Cell] = true;
-            // The green of a pixel says most about how bright it is.
-            if (Math.Abs(now[i + 1] - was[i + 1]) > 40) strong++;
-          }
-          if (!some) hit[hit.Length - 1] = true;
-          for (var c = 0; c < hit.Length; c++) if (hit[c]) { heat[c] = Warm(c, t) + 1; last[c] = t; }
-          // Another page or window, or a cut in a film.
-          if (strong * 4 > all) turned = t;
+    static bool Same(byte[] a, byte[] b) => a.Length == b.Length && memcmp(a, b, (UIntPtr)(uint)a.Length) == 0;
+    static Canvas Rough() { var s = Win.Screen; return new Canvas(Math.Max(1, s.Width / Coarse), Math.Max(1, s.Height / Coarse)); }
+    static Task<byte[]> before;
+    /// How the screen looks right before a step, to tell afterwards whether anything has happened yet. It is taken while the step is still being prepared, so nothing waits for it.
+    public static void Remember() => before = Task.Run(() => { try { using (var c = Rough()) return Glance(c, new byte[c.W * c.H * 4]); } catch (Exception) { return null; } });
+    /// The step begins, so from now on the picture would already show what it does.
+    public static void Remembered() => before?.Wait(200);
+    public static void Forget() => before = null;
+    /// Waits until nothing has moved for a moment, but not longer than `most`. `change`: so long it waits for the first change since the last step began, because an app that is busy reacts late.
+    public static void Settle(double least, double most, double change) {
+      double from = Clock.Now, changed = from;
+      if (most < 0.06) { Thread.Sleep((int)(Math.Max(least, most) * 1000)); return; }
+      using (var c = Rough()) {
+        byte[] was = Glance(c, new byte[c.W * c.H * 4]), now = new byte[was.Length];
+        var first = change > 0 && before is Task<byte[]> b && b.IsCompleted ? b.Result : null; var some = first == null || !Same(first, was);
+        while (true) {
+          var t = Clock.Now;
+          if (t - from > most || t - from > least && (some || t - from > change) && t - changed > 0.16) return;
+          Thread.Sleep(20);
+          Glance(c, now);
+          if (!Same(was, now)) { changed = Clock.Now; some = true; (was, now) = (now, was); }
         }
-        was = now;
-      }
-    }
-    /// Every part that is in motion now, each time with the whole box around those that touch, because a film is a box and some of it is always still for a while.
-    static bool[] Restless(double now, double least) {
-      var hot = new bool[last.Length]; for (var c = 0; c < hot.Length; c++) hot[c] = Warm(c, now) >= least;
-      var o = (bool[])hot.Clone(); var seen = new bool[hot.Length]; var todo = new Stack<int>();
-      for (var start = 0; start < wide * high; start++) {
-        if (!hot[start] || seen[start]) continue;
-        int l = wide, t = high, r = 0, b = 0;
-        todo.Push(start); seen[start] = true;
-        while (todo.Count > 0) {
-          var i = todo.Pop(); int x = i % wide, y = i / wide;
-          l = Math.Min(l, x); t = Math.Min(t, y); r = Math.Max(r, x); b = Math.Max(b, y);
-          for (var ny = Math.Max(0, y - 2); ny <= Math.Min(high - 1, y + 2); ny++) for (var nx = Math.Max(0, x - 2); nx <= Math.Min(wide - 1, x + 2); nx++) { var n = ny * wide + nx; if (hot[n] && !seen[n]) { seen[n] = true; todo.Push(n); } }
-        }
-        for (var y = Math.Max(0, t - 1); y <= Math.Min(high - 1, b + 1); y++) for (var x = Math.Max(0, l - 1); x <= Math.Min(wide - 1, r + 1); x++) o[y * wide + x] = true;
-      }
-      return o;
-    }
-    /// A step begins. What is in motion now has nothing to do with it.
-    public static void Mark() { lock (gate) { begun = Clock.Now; if (last.Length > 0) { asleep = Restless(begun, 3); oldLast = (double[])last.Clone(); oldHeat = (double[])heat.Clone(); } } }
-    /// Everything that counts has come to rest. What moved until now was the last step, and it must not look like a film to the next one.
-    public static void Rest() { lock (gate) for (var c = 0; c < heat.Length; c++) if (!asleep[c]) heat[c] = oldHeat != null ? oldHeat[c] * Math.Exp(oldLast[c] - last[c]) : 0; }
-    /// When the last step began, and how many pictures there have been.
-    public static (double since, int pictures) Since(double from) { lock (gate) return (begun > 0 ? Math.Min(begun, from) : from, pictures); }
-    /// When something changed last that counts. What the step itself has set in motion gets a good second to come to rest.
-    public static (double at, bool busy, int pictures) Changed(double since, double now) {
-      lock (gate) {
-        var more = now - since > 1.2 && last.Length > 0 ? Restless(now, 9) : null; var at = turned; var busy = false;
-        for (var c = 0; c < last.Length; c++) { busy |= asleep[c]; if (last[c] > at && !asleep[c] && !(more != null && more[c])) at = last[c]; }
-        return (at, busy, pictures);
       }
     }
   }

@@ -28,7 +28,7 @@ after(() => rmSync(dir, { recursive: true, force: true }))
 test('it types, clicks, drags and draws exactly what it should, stops at once, and its windows can be pressed, moved, scrolled and closed', how, async () => {
   // The windows of this test lie behind all others, on the desktop. What it remembers goes into its own folder.
   const lines = (await run(join(dir, 'run'), [], { env: { ...process.env, OPENDIVE_DATA: join(dir, 'checks'), OPENDIVE_ART: join(from, '../art') } })).stdout.trim().split('\n')
-  assert.deepEqual(lines.filter(l => !l.startsWith('ok')), []); assert.equal(lines.length, 51)
+  assert.deepEqual(lines.filter(l => !l.startsWith('ok')), []); assert.equal(lines.length, 44)
 })
 
 test('an instruction ends with a short pause, but not in the middle of a sentence', how, async t => {

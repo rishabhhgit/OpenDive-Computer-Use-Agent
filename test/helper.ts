@@ -10,8 +10,6 @@ export async function until<T>(f: () => T | Promise<T>, what: string, ms = 6000)
   throw new Error(`Waited too long for ${what}`)
 }
 const START = { app: 'Notes', bundle: 'com.apple.Notes', title: 'My note', controls: [] as object[], texts: [] as object[], /** What is there after so many scrolls. */ pages: [] as { texts: object[]; controls: object[] }[], /** What is really at a place. */ under: null as null | ((x: number, y: number) => string), sees: true, control: true, label: '', kind: 'button', image: '' }
-/** What is installed there. Names in small letters come from what was said, and most of them are no apps. */
-const APPS = ['Safari', 'Google Chrome', 'Notes', 'Photo Booth', 'Photos', 'Music', 'Terminal', 'WhatsApp']
 type Screen = typeof START & {
   /** The mouse was used since the agent last looked; `touch`: it will be used while the screen settles. */
   used: boolean; touch: boolean
@@ -28,8 +26,6 @@ export class Mac {
   dir = mkdtempSync(join(tmpdir(), 'opendive-test-'))
   /** What was done on the screen, and everything the panel was told. */
   actions: any[] = []; told: any[] = []; config: any = {}
-  /** How often it has looked at the screen. */
-  looks = 0
   child!: ChildProcess
   errors = ''
   private s: Partial<Screen> = {}
@@ -65,18 +61,15 @@ export class Mac {
     switch (m.op) {
       case 'config': this.config = m; this.told.push(m); return this.allowed()
       case 'status': return this.allowed()
-      case 'state': case 'ask': case 'listen': case 'accounts': case 'update': case 'take': this.told.push(m); return {}
+      case 'state': case 'ask': case 'listen': case 'accounts': case 'update': this.told.push(m); return {}
       case 'draw': this.told.push(m); return {}
       case 'resume': if (m.n >= this.stops) this.halted = false; return {}
       case 'halt': this.stopHands(); return {}
       case 'settle': if (s.touch) this.s = { ...this.s, touch: false, used: true }; return {}
       case 'yours': { const used = !!s.used; if (used) this.s = { ...this.s, used: false }; return { used } }
-      case 'look': this.looks++; return { image: s.image ? readFileSync(s.image).toString('base64') : Buffer.from(m.area ? 'part' : 'jpg').toString('base64'), width: 1280, height: 800, screenWidth: 1440, screenHeight: 900, front: { app: s.app, bundle: s.bundle, title: s.title }, controls: s.controls, texts: s.texts, ...s.pages?.[Math.min(this.scrolled, s.pages.length - 1)], area: m.area }
+      case 'look': return { image: s.image ? readFileSync(s.image).toString('base64') : Buffer.from(m.area ? 'part' : 'jpg').toString('base64'), width: 1280, height: 800, screenWidth: 1440, screenHeight: 900, front: { app: s.app, bundle: s.bundle, title: s.title }, controls: s.controls, texts: s.texts, ...s.pages?.[Math.min(this.scrolled, s.pages.length - 1)], area: m.area }
       case 'target': return { app: s.app, bundle: s.bundle, title: s.title, label: m.x != null && s.under ? s.under(m.x, m.y) : s.label, kind: s.kind }
-      case 'find': {
-        const small = m.app === m.app.toLowerCase(), has = small ? APPS.find(a => a.toLowerCase() === m.app) ?? APPS.find(a => ` ${a.toLowerCase()} `.includes(` ${m.app} `)) : m.app
-        return !has || m.app === 'Nothing' ? { error: `There is no app called "${m.app}".` } : { app: has, bundle: /^(Safari|Google Chrome)$/.test(has) && small ? `com.${has === 'Safari' ? 'apple.Safari' : 'google.Chrome'}` : `test.${has.toLowerCase()}` }
-      }
+      case 'find': return m.app === 'Nothing' ? { error: 'There is no app called "Nothing".' } : { app: m.app, bundle: `test.${m.app.toLowerCase()}` }
       case 'browser': return { app: 'Safari', bundle: 'com.apple.Safari' }
       case 'quit': if (this.halted) return { error: 'STOPPED' }; this.actions.push(m); return { done: !s.stays }
     }

@@ -48,7 +48,7 @@ OpenDive looks for a new version when it starts and every five minutes, on the M
 Nothing is replaced before you press the button, and never during a task. Only versions signed by the maker of your copy are taken.
 If Windows or a virus scanner does not let an update install itself, OpenDive stays as it is, says so in the settings and shows you the download.
 
-To publish a version, commit your changes and run `npm run release` (or `npm run release 1.2.0`). It tests the engine, builds the app once the way the others will, signs it and puts it on GitHub. There the app for Windows is built and tested, which takes about ten minutes. Until then nobody gets the version, and then everybody does, on both systems at the same moment. If you have to stop meanwhile, `npm run release finish` goes on. With `npm run release try` it stops before that: the version can be downloaded and tried, but nobody gets it as an update until `npm run release finish`.
+To publish a version, commit your changes and run `npm run release` (or `npm run release 1.2.0`). It tests the engine, builds the app once the way the others will, signs it and puts it on GitHub. There the app for Windows is built and tested, which takes about ten minutes. Until then nobody gets the version, and then everybody does, on both systems at the same moment. If you have to stop meanwhile, `npm run release finish` goes on.
 The key that signs updates is in `~/.config/opendive/release-key.pem`, and the certificate of the finished Mac app in the folder `mac` beside it. Keep a copy of the whole folder `~/.config/opendive`: without the key, the apps that are out there cannot be updated any more, and without the certificate everybody has to allow the app everything again. If you publish your own version of OpenDive, change `updates` in `package.json` to your repository and empty its `key`.
 
 ## Use
@@ -58,7 +58,6 @@ The key that signs updates is in `~/.config/opendive/release-key.pem`, and the c
 | Show or hide it | Control + Space, from anywhere (you can change it in the settings) |
 | Talk | Click the logo or the microphone and speak [your language](#languages), also mixed. You never choose one. A short pause sends what you said |
 | Type | Click the words in the bar, or write into the window, and press Return |
-| Simple things | "Open YouTube", "YouTube kholo", "close Safari", "new tab", "go back", "scroll down" or "volume 40" are done at once, without asking the AI. This works in many languages |
 | Change direction | Just say or type it while it works |
 | Stop | Say "stop", "ruko", "bas" or the word for it in your language, press the black button, or press Esc twice |
 | Take over | Use the mouse or keyboard. It waits, looks again and goes on |
@@ -159,7 +158,7 @@ The certificate lies in a keychain of its own, in the folder with the app's data
 * `test/`: stand-ins for the three AI programs and for the screen, so the tests need no account and touch nothing. For a few seconds they put windows on the desktop, behind all others.
 
 The app starts the engine, and they talk over its input and output, one JSON object per line.
-Settings, the log and the speech model are in `~/Library/Application Support/OpenDive`, and on Windows in `%LOCALAPPDATA%\OpenDive`. `times.log` there says how many seconds each part of a task took, and nothing else, so that you can see where the time goes. On a Mac your pet and your look are in the app's preferences.
+Settings, the log and the speech model are in `~/Library/Application Support/OpenDive`, and on Windows in `%LOCALAPPDATA%\OpenDive`. On a Mac your pet and your look are in the app's preferences.
 
 ## Contributing
 

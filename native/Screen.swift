@@ -1,7 +1,5 @@
 import AppKit
 import ApplicationServices
-import AudioToolbox
-import CoreAudio
 import ScreenCaptureKit
 import os
 
@@ -12,78 +10,9 @@ func uptime() -> Double { ProcessInfo.processInfo.systemUptime }
 
 // MARK: - Watching the screen
 
-/// Knows when each part of the screen changed. A film, a moving advertisement or a running text never stands still, and waiting for it would cost up to two seconds at every step.
-/// So what was in motion before a step does not count after it, with everything around it that belongs to it. A whole new page always counts.
-struct Motion {
-  private static let step = 8, side = 10
-  private var was: [UInt32] = [], wide = 0, high = 0
-  /// Of each part: when it changed last, and how often lately. An old change counts for less and less, half after 0.7 seconds. The last one stands for things too small to be found in a part.
-  private var last: [Double] = [], heat: [Double] = []
-  private var turned = 0.0, asleep: [Bool] = []
-  /// The same when the last step began.
-  private var before: (last: [Double], heat: [Double]) = ([], [])
-  private func warm(_ c: Int, _ now: Double) -> Double { heat[c] * exp(last[c] - now) }
-  /// Compares a picture with the one before.
-  mutating func see(_ p: CVPixelBuffer, _ now: Double) {
-    CVPixelBufferLockBaseAddress(p, .readOnly); defer { CVPixelBufferUnlockBaseAddress(p, .readOnly) }
-    guard let base = CVPixelBufferGetBaseAddress(p) else { turned = now; return }
-    let row = CVPixelBufferGetBytesPerRow(p), w = CVPixelBufferGetWidth(p) / Motion.step, h = CVPixelBufferGetHeight(p) / Motion.step
-    if was.count != w * h || wide != w / Motion.side + 1 {
-      was = Array(repeating: 0, count: w * h); wide = w / Motion.side + 1; high = h / Motion.side + 1
-      last = Array(repeating: 0, count: wide * high + 1); heat = last; asleep = Array(repeating: false, count: last.count); turned = now
-    }
-    var hit = [Bool](repeating: false, count: last.count), strong = 0
-    was.withUnsafeMutableBufferPointer { was in hit.withUnsafeMutableBufferPointer { hit in
-      for y in 0..<h {
-        let line = (base + y * Motion.step * row).assumingMemoryBound(to: UInt32.self), cells = (y / Motion.side) * wide, own = y * w
-        for x in 0..<w {
-          let v = line[x * Motion.step], o = was[own + x]
-          if o == v { continue }
-          was[own + x] = v; hit[cells + x / Motion.side] = true
-          // The green of a pixel says most about how bright it is.
-          if abs(Int((v >> 8) & 255) - Int((o >> 8) & 255)) > 40 { strong += 1 }
-        }
-      }
-    } }
-    if !hit.contains(true) { hit[hit.count - 1] = true }
-    for c in hit.indices where hit[c] { heat[c] = warm(c, now) + 1; last[c] = now }
-    // Another page or window, or a cut in a film.
-    if strong * 4 > w * h { turned = now }
-  }
-  /// Every part that is in motion now, each time with the whole box around those that touch, because a film is a box and some of it is always still for a while.
-  private func restless(_ now: Double, _ least: Double) -> [Bool] {
-    var out = last.indices.map { warm($0, now) >= least }, seen = [Bool](repeating: false, count: out.count)
-    let hot = out
-    for start in 0..<(wide * high) where hot[start] && !seen[start] {
-      var todo = [start], a = wide, b = high, c = 0, d = 0
-      seen[start] = true
-      while let i = todo.popLast() {
-        let x = i % wide, y = i / wide
-        a = min(a, x); b = min(b, y); c = max(c, x); d = max(d, y)
-        for ny in max(0, y - 2)...min(high - 1, y + 2) { for nx in max(0, x - 2)...min(wide - 1, x + 2) where hot[ny * wide + nx] && !seen[ny * wide + nx] { seen[ny * wide + nx] = true; todo.append(ny * wide + nx) } }
-      }
-      for y in max(0, b - 1)...min(high - 1, d + 1) { for x in max(0, a - 1)...min(wide - 1, c + 1) { out[y * wide + x] = true } }
-    }
-    return out
-  }
-  /// A step begins. What is in motion now has nothing to do with it.
-  mutating func mark(_ now: Double) { if !last.isEmpty { asleep = restless(now, 3); before = (last, heat) } }
-  /// Everything that counts has come to rest. What moved until now was the last step, and it must not look like a film to the next one.
-  mutating func rest() { for c in heat.indices where !asleep[c] { heat[c] = before.heat.count == heat.count ? before.heat[c] * exp(before.last[c] - last[c]) : 0 } }
-  /// Whether something was in motion when the step began.
-  var busy: Bool { asleep.contains(true) }
-  /// When something changed last that counts. What the step itself has set in motion gets a good second to come to rest.
-  func changed(_ begun: Double, _ now: Double) -> Double {
-    let more = now - begun > 1.2 ? restless(now, 9) : []
-    var at = turned
-    for c in last.indices where last[c] > at && !asleep[c] && !(more.isEmpty ? false : more[c]) { at = last[c] }
-    return at
-  }
-}
-
 /// Keeps the newest picture of the main screen while an agent works, so looking takes no time and it is known when the screen has settled.
 final class Watcher: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
-  private struct State { var frame: CVPixelBuffer?; var motion = Motion(); var failed: String? }
+  private struct State { var frame: CVPixelBuffer?; var changed = 0.0; var failed: String? }
   private let state = OSAllocatedUnfairLock(uncheckedState: State())
   private let queue = DispatchQueue(label: "agent.screen", qos: .userInteractive), pen = CIContext(options: [.cacheIntermediates: false])
   private var stream: SCStream?, used = 0.0
@@ -146,24 +75,19 @@ final class Watcher: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
   func stream(_ s: SCStream, didOutputSampleBuffer b: CMSampleBuffer, of type: SCStreamOutputType) {
     guard type == .screen, let info = (CMSampleBufferGetSampleAttachmentsArray(b, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
           let raw = info[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete, let p = b.imageBuffer else { return }
-    let now = uptime()
-    state.withLockUnchecked { $0.frame = p; $0.motion.see(p, now) }
+    state.withLockUnchecked { $0.frame = p; $0.changed = uptime() }
   }
   func stream(_ s: SCStream, didStopWithError e: Error) {
     state.withLockUnchecked { $0.failed = e.localizedDescription }
     if (e as? SCStreamError)?.code == .userStopped { ended() }
   }
 
-  /// A step begins now.
-  func mark() { let now = uptime(); state.withLockUnchecked { $0.motion.mark(now) } }
-  /// Waits until the screen has been still for a moment, apart from what never is, but not longer than `most`. `change`: so long it waits for the first change since `since`, because an app that is busy reacts late.
+  /// Waits until the screen has been still for a moment, but not longer than `most`. `change`: so long it waits for the first change since `since`, because an app that is busy reacts late.
   func settle(least: Double, most: Double, change: Double = 0, since: Double = 0) async {
     let from = uptime(), begun = since > 0 ? min(since, from) : from
     while true {
-      let now = uptime(), (changed, busy) = state.withLockUnchecked { ($0.motion.changed(begun, now), $0.motion.busy) }
-      // With a film on the screen it cannot be seen for sure whether an app has already reacted, so it gets a moment more.
-      if now - from > (busy ? max(least, min(0.35, most)) : least) && (changed > begun || now - from > change) && now - max(changed, from) > 0.16 { return state.withLockUnchecked { $0.motion.rest() } }
-      if now - from > most { return }
+      let now = uptime(), changed = state.withLockUnchecked { $0.changed }
+      if now - from > most || now - from > least && (changed > begun || now - from > change) && now - max(changed, from) > 0.16 { return }
       try? await Task.sleep(for: .milliseconds(20))
     }
   }
@@ -319,25 +243,6 @@ func label(at p: CGPoint, _ t: Target) -> (name: String, kind: String, text: Str
     cur = up as! AXUIElement
   }
   return ("", "", text)
-}
-
-// MARK: - Sound
-
-/// Changes how loud this Mac is: to a level from 0 to 1, by a step, or silent and back.
-func setVolume(to: Double?, by: Double, mute: Bool?) throws {
-  var device = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
-  var which = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-  guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &which, 0, nil, &size, &device) == noErr, device != 0 else { throw Failure("This Mac has no speaker to change.") }
-  var silent = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute, mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
-  var level = AudioObjectPropertyAddress(mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume, mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
-  func quiet(_ on: Bool) -> Bool { var v: UInt32 = on ? 1 : 0; return AudioObjectSetPropertyData(device, &silent, 0, nil, UInt32(MemoryLayout<UInt32>.size), &v) == noErr }
-  if let mute { guard quiet(mute) else { throw Failure("The sound of this speaker cannot be switched off from here.") }; return }
-  var now = Float32(0); size = UInt32(MemoryLayout<Float32>.size)
-  guard AudioObjectGetPropertyData(device, &level, 0, nil, &size, &now) == noErr else { throw Failure("This speaker is only made louder or quieter on the speaker itself.") }
-  var next = Float32(max(0, min(1, to ?? Double(now) + by)))
-  guard AudioObjectSetPropertyData(device, &level, 0, nil, size, &next) == noErr else { throw Failure("The volume could not be changed.") }
-  // Louder also means that it can be heard again.
-  if by > 0 || (to ?? 0) > 0 { _ = quiet(false) }
 }
 
 // MARK: - Apps

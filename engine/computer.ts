@@ -1,8 +1,6 @@
 import { agent, ask, busy, takeQueued } from './agent.ts'
 import { BROWSERS, canRunCommands, doubt, isChat, keys, leaves, modifiers, refusal, risky, secrets, SETTINGS, TERMINALS, type Target } from './limits.ts'
 import * as panel from './panel.ts'
-import { forGemini } from './pictures.ts'
-import type { Plan as Quick } from './quick.ts'
 import { mark } from './rules.ts'
 import { save, settings } from './settings.ts'
 import { isCheer } from './speech.ts'
@@ -17,12 +15,6 @@ const CALL = seconds('OPENDIVE_CALL_SECONDS', 45) * 1000
 const APPEAR = seconds('OPENDIVE_APPEAR_SECONDS', 1.5) * 1000
 /** All waiting in one call together. After that the agent has to look, or it misses what happens meanwhile. */
 const WAIT = seconds('OPENDIVE_WAIT_SECONDS', 10) * 1000
-/** The same if it knows what to wait for, because then it notices by itself when that has come. */
-const LONG = seconds('OPENDIVE_LONG_SECONDS', 40) * 1000
-/** All long waits of one task together: from here on it is asked whether that makes sense, and after three times as much it has to tell the user. */
-const PATIENCE = seconds('OPENDIVE_PATIENCE_SECONDS', 60) * 1000
-/** Shorter ones do not count, they are a part of every game. */
-const SERIOUS = Math.min(5000, WAIT / 2)
 
 // ---------- one use of a tool ----------
 interface Control { kind: string; name: string; x: number; y: number; beside?: string }
@@ -32,21 +24,17 @@ interface Call { run: number; seen: Seen; until: number; waited: number; gone?: 
   /** The address bar of a browser has the keyboard. */
   bar?: boolean
   /** What the agent has to know about a step that was done differently than it asked for. */
-  aside?: string
-  /** Something has really been done. What fails after that, such as waiting for the page, is no reason to do it again. */
-  acted?: boolean }
+  aside?: string }
 let seen: Seen = { image: null, controls: [] }
-/** How long the task that is going on has waited. */
-let patience = { run: -1, ms: 0 }
 const begin = (gone?: AbortSignal): Call => ({ run: agent.run, seen, until: Date.now() + CALL, waited: 0, gone })
 /** The task that was stopped last. */
 let halted = -1
 /** What it is at right now. The logo and the pet show it on their faces, so it goes out before each step and not after the whole call. */
-export type Job = 'think' | 'look' | 'open' | 'close' | 'click' | 'type' | 'key' | 'scroll' | 'drag' | 'draw' | 'hover' | 'volume' | 'wait' | 'oops' | 'offline'
-const JOBS = new Set<string>(['open', 'close', 'click', 'type', 'key', 'scroll', 'drag', 'hover', 'volume', 'wait'])
-const WORDS: Record<Job, string> = { think: 'Thinking…', look: 'Looking…', open: 'Opening…', close: 'Closing…', click: 'Clicking…', type: 'Typing…', key: 'Pressing keys…', scroll: 'Scrolling…', drag: 'Dragging…', draw: 'Drawing…', hover: 'Pointing…', volume: 'Changing the volume…', wait: 'Waiting…', oops: 'Trying another way…', offline: 'No connection…' }
-/** The faces know no closing of their own, it looks like opening, and the volume like a key. */
-const at = (job: Job) => panel.tell('state', { job: job === 'close' ? 'open' : job === 'volume' ? 'key' : job, doing: WORDS[job] })
+export type Job = 'think' | 'look' | 'open' | 'close' | 'click' | 'type' | 'key' | 'scroll' | 'drag' | 'draw' | 'hover' | 'wait' | 'oops' | 'offline'
+const JOBS = new Set<string>(['open', 'close', 'click', 'type', 'key', 'scroll', 'drag', 'hover', 'wait'])
+const WORDS: Record<Job, string> = { think: 'Thinking…', look: 'Looking…', open: 'Opening…', close: 'Closing…', click: 'Clicking…', type: 'Typing…', key: 'Pressing keys…', scroll: 'Scrolling…', drag: 'Dragging…', draw: 'Drawing…', hover: 'Pointing…', wait: 'Waiting…', oops: 'Trying another way…', offline: 'No connection…' }
+/** The faces know no closing of their own, it looks like opening. */
+const at = (job: Job) => panel.tell('state', { job: job === 'close' ? 'open' : job, doing: WORDS[job] })
 const over = (c: Call) => !!c.gone?.aborted || c.run !== agent.run || !busy() || halted === c.run
 
 /** The hands are held still until the agent may use them again. `stops` is how often the user stopped it in the app, so that a "go on" from before the last stop does nothing. */
@@ -102,27 +90,23 @@ export function placed(list: Control[], words: Words[], k = 1): (Control & { bes
 }
 /** Without angle brackets, a title cannot end the block it is shown in and go on as the user. */
 const safe = (t: string) => oneLine(t.replace(/[<>"]/g, ' '), 80).replaceAll(mark(), '')
-async function view(c: Call, note = '', least = 0, most = 0.05, change = 0, had: any = null): Promise<{ note: string; image: string }> {
+async function view(c: Call, note = '', least = 0, most = 0.05, change = 0): Promise<{ note: string; image: string }> {
   hold(c)
-  const r = had ?? await panel.call('look', { least, most, change })
+  const r = await panel.call('look', { least, most, change })
   hold(c)
-  // Gemini gives every position in thousandths of the picture, also when it is asked for pixels. So everything it reads is counted like that as well.
-  const front: Target = r.front, [width, height] = forGemini() ? [1000, 1000] : [r.width, r.height], kx = width / r.screenWidth, ky = height / r.screenHeight
+  const front: Target = r.front, k = r.width / r.screenWidth
   // The app already leaves these out, like it does in the picture. Their contents must never reach a provider.
   if (secrets.test(front.bundle)) { front.title = ''; r.controls = r.texts = [] }
-  seen = { image: { width, height, screenWidth: r.screenWidth, screenHeight: r.screenHeight }, controls: placed(r.controls ?? [], r.texts ?? [], r.scale) }
+  seen = { image: { width: r.width, height: r.height, screenWidth: r.screenWidth, screenHeight: r.screenHeight }, controls: placed(r.controls ?? [], r.texts ?? [], r.scale) }
   c.seen = seen
-  const list = seen.controls.map((x, i) => `${i + 1} ${x.kind} "${safe(x.name)}"${x.beside ? ` (${safe(x.beside)})` : ''} ${Math.round(x.x * kx)},${Math.round(x.y * ky)}`).join('\n')
-  return { image: r.image, note: `${note ? `${note}\n` : ''}Screen ${width}x${height}. In front: ${safe(front.app)}${front.title ? ` (${safe(front.title)})` : ''}.${list ? `\nControls in this window (number, kind, name, what is next to it if the name is not enough, position):\n${list}` : ''}` }
+  const list = seen.controls.map((x, i) => `${i + 1} ${x.kind} "${safe(x.name)}"${x.beside ? ` (${safe(x.beside)})` : ''} ${Math.round(x.x * k)},${Math.round(x.y * k)}`).join('\n')
+  return { image: r.image, note: `${note ? `${note}\n` : ''}Screen ${r.width}x${r.height}. In front: ${safe(front.app)}${front.title ? ` (${safe(front.title)})` : ''}.${list ? `\nControls in this window (number, kind, name, what is next to it if the name is not enough, position):\n${list}` : ''}` }
 }
-/** The screen as it was a moment ago, when you seemed to be done speaking. Looking takes up to a third of a second, and this way nobody waits for it. */
-let glanced: { at: number; look: Promise<any> } | null = null
-export function glance() { const look = panel.call('look', { least: 0, most: 0.05, change: 0, early: true }, 3000); look.catch(() => {}); glanced = { at: Date.now(), look } }
 /** The screen that goes along with a new task. */
-export async function first() { const g = glanced; glanced = null; const c = begin(), had = g && Date.now() - g.at < 1500 ? await g.look.catch(() => null) : null; return view(c, '', 0, 0.05, 0, had) }
+export const first = () => view(begin())
 export async function look(i: any, gone?: AbortSignal): Promise<Shot> {
   const c = begin(gone)
-  hold(c); at('look'); between = null
+  hold(c); at('look')
   if (!i?.area) { const r = await view(c); at('think'); return { said: said(), ...r } }
   const [x, y, x2, y2] = (Array.isArray(i.area) ? i.area : []).map(Number), a = spot(c, x, y), b = spot(c, x2, y2)
   if (b.x - a.x < 8 || b.y - a.y < 8) throw new UserError('An area is [left, top, right, bottom] in the latest screenshot.')
@@ -130,8 +114,6 @@ export async function look(i: any, gone?: AbortSignal): Promise<Shot> {
   hold(c); at('think')
   return { said: said(), image: r.image, note: 'That part of the screen, enlarged. Positions for steps still belong to the full screenshot.' }
 }
-/** Now and then Gemini writes a line break as a backslash and an n. In code and in paths of Windows these are meant as they are. */
-function lines(text: string) { return forGemini() && text.includes('\\n') && !/[\n\r"'`]|\\(?!n)|\b[a-z]:\\/i.test(text) ? text.replaceAll('\\n', '\n') : text }
 type Point = { x: number; y: number }
 function spot(c: Call, x: unknown, y: unknown): Point {
   const i = c.seen.image
@@ -288,7 +270,6 @@ async function step(c: Call, i: any): Promise<Rest> {
       if (is.some((t, n) => refusal(t) || t.bundle !== was[n].bundle || (t.label ?? '') !== (was[n].label ?? ''))) throw new UserError('The screen changed while the user was deciding, so this step was not done. Look again.')
     }
     await panel.call(op, { ...args, ...points[0], bundle: was[0].bundle }, 60_000)
-    c.acted = true
     return was[0]
   }
   /** Quits an app the way its own menu does. Browsers do not listen to a short cmd+q, and closing one window after the other hits the wrong ones. */
@@ -298,7 +279,6 @@ async function step(c: Call, i: any): Promise<Rest> {
     if (review || TERMINALS.test(t.bundle)) await confirm(c, review || `Quit ${t.app} and everything that runs in it?`)
     hold(c)
     const { done } = await panel.call<{ done: boolean }>('quit', { bundle: t.bundle })
-    c.acted = true
     lately = []
     c.aside = done ? `${t.app} is closed.` : `${t.app} has not closed yet. It may be asking something first, for example whether to save.`
     return [0.1, 0.6]
@@ -329,7 +309,6 @@ async function step(c: Call, i: any): Promise<Rest> {
       hold(c)
       const before = url ? (await panel.call<Target>('target', {})).title : ''
       await panel.call('launch', { bundle: t.bundle, url: url || undefined })
-      c.acted = true
       if (!url) { c.bar = BROWSERS.test(t.bundle); return [0.35, 1.8, 0.8] }
       opened(c, meaning(url))
       await arrive(c, before, true)
@@ -361,7 +340,7 @@ async function step(c: Call, i: any): Promise<Rest> {
       return [0.1, 0.6]
     }
     case 'type': {
-      const text = lines(String(i.text ?? ''))
+      const text = String(i.text ?? '')
       if (!text || text.length > 5000) throw new UserError('Type between 1 and 5000 characters at a time.')
       const before = (await panel.call<Target>('target', {})).title, t = await act('type', { text }, [null], `type "${oneLine(text, 200)}"`, t => (!/[\n\r]/.test(text) ? '' : TERMINALS.test(t.bundle) ? `Run "${oneLine(text, 120)}" in ${t.app}?` : isChat(t) ? `Send this in ${t.app}?` : ''))
       if (BROWSERS.test(t.bundle)) {
@@ -387,35 +366,18 @@ async function step(c: Call, i: any): Promise<Rest> {
       }
       return /^(shift\+|option\+|ctrl\+|alt\+)*(cmd|ctrl|alt)\+/.test(k) || k === 'return' ? [0.12, 1.6, 1] : [0.12, 0.9, 0.3]
     }
-    case 'volume': {
-      const n = Math.min(100, Math.max(0, Number(i.amount ?? 15) || 0)) / 100, way = String(i.direction ?? '')
-      await panel.call('volume', way === 'up' ? { by: n } : way === 'down' ? { by: -n } : i.amount == null ? { mute: false } : n ? { to: n } : { mute: true })
-      return [0, 0.2]
-    }
     case 'wait': {
-      const want = plain(i.until), ms = want ? Math.min(LONG, Math.max(1, Number(i.seconds) || 99) * 1000) : Math.min(WAIT - c.waited, Math.max(0.1, Number(i.seconds) || 1) * 1000), from = Date.now(), end = Math.min(c.until, from + ms)
-      if (patience.run !== c.run) patience = { run: c.run, ms: 0 }
-      if (ms >= SERIOUS && patience.ms >= PATIENCE * 3) throw new UserError(`You have waited ${Math.round(patience.ms / 1000)} seconds in this task, and that is enough. End it now: say in one sentence what you were waiting for and how far it is. The user can ask you to look again.`)
-      if (!want) c.waited += ms
-      let come = false
-      for (let next = 0; Date.now() < end && !news() && !come; ) {
-        hold(c)
-        if (want && Date.now() >= next) { const { list, words } = await around(c); come = [...words.map(w => w.text), ...list.map(x => x.name)].some(t => plain(t).includes(want)); next = Date.now() + 1000 }
-        if (!come) await new Promise(r => setTimeout(r, Math.min(80, Math.max(1, end - Date.now()))))
-      }
-      if (ms >= SERIOUS) patience.ms += Date.now() - from
-      c.aside = [want ? come ? `"${safe(String(i.until))}" is there.` : `"${safe(String(i.until))}" did not come within ${Math.round((Date.now() - from) / 1000)} seconds.` : '',
-        !come && patience.ms >= PATIENCE ? `You have waited ${Math.round(patience.ms / 1000)} seconds in this task by now. Unless the user asked you to wait for exactly this, stop here and tell them in one sentence what you are waiting for.` : ''].filter(Boolean).join(' ') || c.aside
+      const ms = Math.min(WAIT - c.waited, Math.max(0.1, Number(i.seconds) || 1) * 1000), end = Math.min(c.until, Date.now() + ms)
+      c.waited += ms
+      while (Date.now() < end && !news()) { hold(c); await new Promise(r => setTimeout(r, Math.min(80, Math.max(1, end - Date.now())))) }
       return [0, 0.3]
     }
     default: throw new UserError(`There is no step called "${kind}".`)
   }
 }
-let doing: { c: Call; end: Promise<Shot>; plan?: Plan; /** A simple command of the user. */ own?: boolean } | null = null
-/** What the user asked for in so many words while the AI was still thinking. That was done at once, so the screen the AI thinks about is an old one. */
-let between: { run: number; what: string } | null = null
+let doing: { c: Call; end: Promise<Shot>; plan?: Plan } | null = null
 /** The steps of one call. While the model is still writing them there may be `more`. */
-interface Plan { key: string; list: any[]; more: boolean; begun: number; /** Nobody waits for a picture of the result. */ blind?: boolean }
+interface Plan { key: string; list: any[]; more: boolean; begun: number }
 /** A call that is carried out while it is being written. This way the first click comes about a third of a second earlier. */
 let early: { plan: Plan; c: Call; end: Promise<Shot> } | null = null
 export function ahead(key: string, list: any[]) {
@@ -443,7 +405,7 @@ export async function act(i: any, gone?: AbortSignal): Promise<Shot> {
   const c = begin(gone)
   hold(c)
   while (doing) {
-    if (!over(doing.c) && !doing.own) throw new UserError('Another do is still running, so this one was not done. Put all steps into one call and wait for its result.')
+    if (!over(doing.c)) throw new UserError('Another do is still running, so this one was not done. Put all steps into one call and wait for its result.')
     await doing.end.catch(() => {})
   }
   const mine = { c, end: steps(c, { key: '', list, more: false, begun: 0 }) }
@@ -463,13 +425,10 @@ async function steps(c: Call, plan: Plan): Promise<Shot> {
       // First, so that whatever the user does while the screen settles is noticed below. Strokes of one drawing follow each other quickly.
       if (done) await panel.call('settle', x?.path && list[done - 1]?.path ? { least: 0.02, most: 0.05 } : { least: wait[0], most: wait[1], change: wait[2] ?? 0 })
       hold(c)
-      if (!plan.blind && between?.run === c.run) { why = `Meanwhile the user asked for "${safe(between.what)}", and that was done at once. So the screen has changed, and these steps were not done. Look at this and go on from here, if there is still something to do.`; between = null; break }
-      // What comes after a simple command is the next one, not a change of plan.
-      if (!plan.blind && news()) { why = 'The user said something new, so the remaining steps were not done.'; break }
+      if (news()) { why = 'The user said something new, so the remaining steps were not done.'; break }
       if (done && Date.now() >= c.until) { why = 'This took long, so the remaining steps were not done yet. Go on with them if they are still right.'; break }
       if (x?.do === 'wait' && c.waited >= WAIT) { why = `You have waited ${WAIT / 1000} seconds, so the remaining steps were not done. Look at what is on the screen now and go on from there.`; break }
-      // Opening something does not depend on what is under the mouse.
-      if (x?.do !== 'wait' && !(plan.blind && /^(open|close)$/.test(x?.do)) && x?.do !== 'volume' && (await panel.call('yours', {}, 40_000)).used && !plan.blind) { why = 'The user used the mouse or keyboard meanwhile, so the screen may have changed. The remaining steps were not done. Look at this and go on from here.'; break }
+      if (x?.do !== 'wait' && (await panel.call('yours', {}, 40_000)).used) { why = 'The user used the mouse or keyboard meanwhile, so the screen may have changed. The remaining steps were not done. Look at this and go on from here.'; break }
       hold(c)
       plan.begun = done + 1
       if (JOBS.has(x?.do)) at(x.do === 'drag' && x.path ? 'draw' : x.do)
@@ -486,28 +445,9 @@ async function steps(c: Call, plan: Plan): Promise<Shot> {
   // How many there are is only known at the end.
   if (why) await next(Infinity)
   const n = plan.list.length
-  if (plan.blind) { if (why) throw new UserError(why); return { said: '', note: '', image: null } }
   const r = await view(c, `${done} of ${n} ${n === 1 ? 'step' : 'steps'} done.${c.aside ? ` ${c.aside}` : ''}${why ? ` ${why}` : ''}`, wait[0], wait[1], wait[2])
   if (!why.startsWith('Step')) at('think')
   return { said: said(), ...r }
-}
-
-/** Something simple that was asked for in so many words, see quick.ts. It goes through the same checks as a step of the AI. `beside`: what was said, if the AI is thinking about something else meanwhile. */
-export async function quickly(p: Quick, beside = ''): Promise<void> {
-  const c = begin()
-  hold(c)
-  if (p.volume) { at('volume'); await panel.call('volume', p.volume); if (beside) at('think'); return }
-  while (doing) { if (!over(doing.c) && !doing.own) throw new UserError('It is doing something else.'); await doing.end.catch(() => {}) }
-  hold(c)
-  const work = async () => {
-    // Where the middle of the screen is, it knows only once it has seen it.
-    if (!seen.image && p.steps!.some((s: any) => s.do === 'scroll')) await view(c)
-    if (beside) between = { run: c.run, what: beside }
-    return steps(c, { key: '', list: p.steps!, more: false, begun: 0, blind: true })
-  }
-  const mine = doing = { c, end: work(), own: true }
-  try { await mine.end } catch (e) { if (!c.acted) throw e } finally { if (doing === mine) doing = null }
-  if (beside && !over(c)) at('think')
 }
 
 const KINDS = ['circle', 'box', 'arrow', 'line', 'note']

@@ -66,7 +66,6 @@ import SwiftUI
   private var greeted = false
   /// You asked macOS for the screen, and a fresh copy of the app is looking whether it may see it now.
   private var asked = false, looking = false
-  private let consent = Consent()
   /// You are getting it ready. This is kept, so that the page is there again after macOS has opened the app again.
   private var setting: Bool { get { prefs.bool(forKey: "setup") } set { if newValue { prefs.set(true, forKey: "setup") } else { prefs.removeObject(forKey: "setup") } } }
   /// How you gave instructions last. The shortcut goes on the same way.
@@ -204,8 +203,6 @@ import SwiftUI
 
   private func run(_ op: String, _ o: [String: Any]) async throws -> [String: Any] {
     // The agent sees and uses what is in front, and this app is not in its pictures. So its window goes first, but not while you are using it.
-    // While you are still speaking, nothing is moved away for a look that may not be needed.
-    if o["early"] as? Bool == true, desk?.visible == true { throw Failure("The window of OpenDive is open.") }
     if Agent.onScreen.contains(op), let d = desk, d.visible {
       let from = uptime()
       defer { if b.you { b.you = false } }
@@ -303,8 +300,6 @@ import SwiftUI
       freeAt = uptime()
       return ["used": busy]
     case "click", "hover", "drag", "scroll", "type", "key": try await act(op, o); return [:]
-    case "take": voice.take(o["text"] as? String ?? ""); return [:]
-    case "volume": try setVolume(to: o["to"] as? Double, by: num(o, "by"), mute: o["mute"] as? Bool); return [:]
     case "find":
       guard let a = findApp(o["app"] as? String ?? "") else { throw Failure("There is no app called \"\(o["app"] as? String ?? "")\".") }
       return ["app": a.name, "bundle": a.bundle]
@@ -345,7 +340,7 @@ import SwiftUI
     ui.stepAside(!mouse ? [] : !path.isEmpty ? smooth(path) : [try spot(o)] + (op == "drag" ? [try spot(o, "x2", "y2")] : [])); defer { ui.stepAside(nil) }
     if !ui.panel.isKeyWindow { hands.panelHasKeys = false }
     if op == "click" { ui.point(try spot(o)) }
-    actedAt = uptime(); watcher.mark()
+    actedAt = uptime()
     if mouse { ui.swim(to: try path.last ?? (op == "drag" ? spot(o, "x2", "y2") : spot(o))) }
     acted = true
     switch op {
@@ -363,7 +358,7 @@ import SwiftUI
     if drafting { throw Failure("The user is typing to you, so nothing was done. Look again in a moment.") }
     let all = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).filter { $0.processIdentifier != getpid() && !$0.isTerminated }
     if all.isEmpty { return true }
-    acted = true; actedAt = uptime(); watcher.mark()
+    acted = true; actedAt = uptime()
     for a in all { a.terminate() }
     let from = uptime()
     while !all.allSatisfy(\.isTerminated), uptime() - from < 4 { if hands.stopped { throw Failure("STOPPED") }; try? await Task.sleep(for: .milliseconds(40)) }
@@ -371,7 +366,7 @@ import SwiftUI
   }
   private func launch(_ bundle: String, _ url: String?) async throws {
     if hands.stopped { throw Failure("STOPPED") }
-    acted = true; actedAt = uptime(); watcher.mark()
+    acted = true; actedAt = uptime()
     let w = NSWorkspace.shared, how = NSWorkspace.OpenConfiguration(); how.activates = true
     guard let app = w.urlForApplication(withBundleIdentifier: bundle) else { throw Failure("That app could not be opened.") }
     if let url {
@@ -439,16 +434,9 @@ import SwiftUI
   }
   private func allow(_ what: String) {
     setting = true
-    Task { await consent.prepare(what); await ask(what) }
-  }
-  private func ask(_ what: String) async {
     if what == "screen" { asked = true }
-    // macOS asks by itself the first time. After a no, only its settings can change that, and then the answer comes at once.
-    if what == "mic" {
-      let from = uptime(), yes = await AVCaptureDevice.requestAccess(for: .audio)
-      _ = permissions()
-      if yes || uptime() - from > 0.6 { return }
-    }
+    // macOS asks by itself the first time. After a no, only its settings can change that.
+    if what == "mic", AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined { Task { _ = await AVCaptureDevice.requestAccess(for: .audio); _ = permissions() }; return }
     let pane = ["screen": "Privacy_ScreenCapture", "control": "Privacy_Accessibility", "mic": "Privacy_Microphone"][what] ?? ""
     if what == "screen" { CGRequestScreenCaptureAccess() }
     if what == "control" { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) }
@@ -464,12 +452,11 @@ import SwiftUI
     case .state(let t): say(t)
     case .level(let l): ui.meter.add(l)
     case .hearing(let on): b.hearing = on; if on { stir(); getReady() }
-    case .maybe(let t, let other): if b.review == nil, !hits("stop", t), !hits("noise", t) { understood(); event("maybe", ["text": t, "other": other]) }
     case .final(let t, let other):
       if hits("stop", t) { return stopNow(t) }
       if hits("noise", t) || decided(t) { return }
-      understood(); event("said", ["text": t, "other": other, "after": voice.quiet])
-    case .failed(let t): b.mic = false; b.hearing = false; ui.meter.clear(); say(t); event("mic", ["on": false])
+      understood(); event("said", ["text": t, "other": other])
+    case .failed(let t): b.mic = false; b.hearing = false; ui.meter.clear(); say(t)
     }
   }
   /// "Got it" for a moment. This is all you see of what you said.
@@ -489,7 +476,7 @@ import SwiftUI
   private func listen(_ on: Bool, keep: Bool = true) {
     if quiet || on == b.mic || on && !b.connected { return }
     let unsent = voice.unsent
-    b.mic = on; b.hearing = false; b.notice = ""; ui.meter.clear(); event("mic", ["on": on])
+    b.mic = on; b.hearing = false; b.notice = ""; ui.meter.clear()
     if on { event("ears", ["do": "wake", "limited": net.currentPath.isExpensive || net.currentPath.isConstrained]); Task { await voice.start() }; return }
     voice.stop()
     event("ears", ["do": "rest"])

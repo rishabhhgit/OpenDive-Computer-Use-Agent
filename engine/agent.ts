@@ -3,10 +3,9 @@ import { startClaude } from './backends/claude.ts'
 import { startCodex } from './backends/codex.ts'
 import { startGemini } from './backends/gemini.ts'
 import type { Backend, Result } from './backends/types.ts'
-import { NOTHING, rules } from './rules.ts'
+import { rules } from './rules.ts'
 import { settings } from './settings.ts'
 import { isThanks } from './speech.ts'
-import * as times from './times.ts'
 import { clip, errText, UserError } from './util.ts'
 
 /** What to use for "fast" and "smart". The names always mean the newest model of that kind. */
@@ -26,7 +25,7 @@ export type Status = 'idle' | 'running' | 'waiting' | 'error'
 export interface Question { title: string; detail: string; choices: { id: string; title: string; detail?: string }[] }
 
 /** The agent as others see it. `run` changes whenever work starts or ends, so nothing left over from one task can act in the next. */
-export const agent = { status: 'idle' as Status, error: '', run: 0, queue: [] as string[], question: null as Question | null, /** What is going on is a simple command, without the model. */ alone: false }
+export const agent = { status: 'idle' as Status, error: '', run: 0, queue: [] as string[], question: null as Question | null }
 export const busy = () => agent.status === 'running' || agent.status === 'waiting'
 
 interface Hooks {
@@ -65,8 +64,6 @@ let talk: { who: 'User' | 'You'; text: string }[] = []
 let reply = { key: '', text: '' }
 /** The company could not be reached, and that is what the panel shows. */
 let trouble = false
-/** What was done without the model since it last heard something. */
-let did: string[] = []
 
 const recipe = () => JSON.stringify([settings.agent, settings.model, rules()])
 function set(status: Status, error = '') { agent.status = status; agent.error = error; hooks.changed() }
@@ -76,10 +73,10 @@ function ensure(): Backend {
   if (backend && made === recipe()) return backend
   drop()
   const mine = epoch, on = <T extends unknown[]>(f: (...a: T) => void) => (...a: T) => { if (mine === epoch) f(...a) }
-  const back = () => { times.wakes(); if (trouble) { trouble = false; hooks.doing('', { description: 'Thinking…', job: 'think' }) } }
-  made = recipe(); informed = !talk.length; used = 0; did = []
+  const back = () => { if (trouble) { trouble = false; hooks.doing('', { description: 'Thinking…', job: 'think' }) } }
+  made = recipe(); informed = !talk.length; used = 0
   backend = START[settings.agent]({
-    doing: on((tool, input) => { times.wakes(); trouble = false; hooks.doing(tool, input) }),
+    doing: on((tool, input) => { trouble = false; hooks.doing(tool, input) }),
     ahead: on((key, steps) => { back(); if (agent.status === 'running') hooks.ahead(key, steps) }),
     text: on((key, text) => { back(); reply = { key, text }; hooks.says(text, false) }),
     delta: on((key, text) => { back(); reply = { key, text: (reply.key === key ? reply.text : '') + text }; hooks.says(reply.text, false) }),
@@ -90,15 +87,11 @@ function ensure(): Backend {
   }, { ...MODELS[settings.agent][settings.model], rules: rules(), mcp: mcpConfig })
   return backend
 }
-/** The microphone is on, so a task can come at any moment. */
-let listening = false
 function rest() {
   clearTimeout(idle)
-  idle = setTimeout(() => { if (!busy() && !listening) drop() }, IDLE)
+  idle = setTimeout(() => { if (!busy()) drop() }, IDLE)
   idle.unref()
 }
-/** Gemini's program takes five seconds to start. So it is there as long as somebody listens, and rests like the others afterwards. */
-export function listens(on: boolean) { listening = on; if (on) warm(); else if (backend && !busy()) rest() }
 /** Starts its process before there is anything to do, so the first task does not wait for it. */
 export function warm() {
   // After an error a new process waits for the next task. By then you may have signed in, which a running one does not notice.
@@ -117,46 +110,25 @@ export async function send(text: string): Promise<void> {
   // What an error or a stop left behind goes first. Later on it would look like something new.
   await begin([...agent.queue.splice(0), text].join('\n'))
 }
-/** Something simple was done while the model was thinking about something else. */
-export function aside(text: string) { talk.push({ who: 'User', text }); did.push(text) }
-/** Does something simple without the model. Returns what you said meanwhile, or null if it did not work. Then the model gets it, as if nothing had happened. */
-export async function direct(text: string, act: () => Promise<void>): Promise<string[] | null> {
-  clearTimeout(idle)
-  agent.run++; reply = { key: '', text: '' }; starting = 'yes'; trouble = false
-  agent.alone = true; set('running'); times.now('did')
-  const { run } = agent
-  let done = true
-  try { await act() } catch { done = false } finally { agent.alone = false }
-  if (run !== agent.run) return []
-  const cancelled = (starting as string) === 'cancelled'
-  starting = 'no'
-  if (cancelled) { talk.push({ who: 'User', text }); finish({ ok: false, text: '', interrupted: true }); return [] }
-  if (!done) { agent.run++; agent.status = 'idle'; return null }
-  const more = agent.queue.splice(0)
-  talk.push({ who: 'User', text }); did.push(text); times.end('at once')
-  finish({ ok: true, text: NOTHING })
-  return more
-}
 async function begin(text: string): Promise<void> {
   let to: Backend
   try { to = ensure() } catch (e) { set('error', errText(e)); throw e }
   clearTimeout(idle)
-  const past = informed || !talk.length ? '' : recap(), mine = epoch, since = !past && did.length ? `(Since your last answer this was already done for the user: ${did.map(t => `"${clip(t, 80)}"`).join(', ')}.)\n\n` : ''
-  did = []
+  const past = informed || !talk.length ? '' : recap(), mine = epoch
   talk.push({ who: 'User', text })
   if (talk.length > 60) talk = talk.slice(-40)
   agent.run++; reply = { key: '', text: '' }; starting = 'yes'; trouble = false
-  set('running'); times.now('looked')
+  set('running')
   const view = await hooks.see().catch(() => null), cancelled = (starting as string) === 'cancelled'
   starting = 'no'
   if (mine !== epoch) return
   if (cancelled) return finish({ ok: false, text: '', interrupted: true })
-  informed = true; times.now('thought')
-  to.send(`${past}${since}${text}${view ? `\n\n<screen_now>\n${view.note}\n</screen_now>` : ''}`, view?.image).catch(e => { if (mine === epoch) finish({ ok: false, text: '', error: errText(e) }) })
+  informed = true
+  to.send(`${past}${text}${view ? `\n\n<screen_now>\n${view.note}\n</screen_now>` : ''}`, view?.image).catch(e => { if (mine === epoch) finish({ ok: false, text: '', error: errText(e) }) })
 }
 function finish(r: Result) {
   if (!busy()) return
-  agent.run++; starting = 'no'; times.end(r.ok ? `${settings.agent} ${settings.model}` : r.interrupted ? 'stopped' : 'failed')
+  agent.run++; starting = 'no'
   withdraw()
   if (r.interrupted) talk.push({ who: 'You', text: '(stopped by the user before it was finished)' })
   else if (r.text) talk.push({ who: 'You', text: r.text })

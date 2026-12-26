@@ -273,7 +273,7 @@ export class Panel {
     if ('state' in h) this.say(h.state)
     if ('level' in h) this.w.pages({ play: 'level', level: h.level })
     if ('hearing' in h) { this.set({ hearing: h.hearing }); if (h.hearing) this.stir() }
-    if ('failed' in h) { this.set({ mic: false, hearing: false }); this.say(h.failed) }
+    if ('failed' in h) { this.set({ mic: false, hearing: false }); this.say(h.failed); this.event('mic', { on: false }) }
     if ('maybe' in h && !this.b.review && !this.hits('stop', h.maybe) && !this.hits('noise', h.maybe)) { this.understood(); this.event('maybe', { text: h.maybe, ...(h.other ? { other: h.other } : {}) }) }
     if ('final' in h) {
       const t = h.final
@@ -295,7 +295,7 @@ export class Panel {
   listen(on: boolean, keep = true) {
     if (on === this.b.mic || (on && !this.b.connected)) return
     const unsent = on ? '' : this.w.ears.unsent()
-    this.set({ mic: on, hearing: false, notice: '' }); this.w.pages({ play: 'level', level: 0 })
+    this.set({ mic: on, hearing: false, notice: '' }); this.w.pages({ play: 'level', level: 0 }); this.event('mic', { on })
     if (on) return this.w.ears.start()
     this.w.ears.stop()
     if (keep && unsent) this.heard({ final: unsent })

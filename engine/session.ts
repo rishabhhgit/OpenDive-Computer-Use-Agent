@@ -1,5 +1,5 @@
 import * as accounts from './accounts.ts'
-import { agent, aside, asks, busy, clear, direct, forget, init, interrupt, kill, renew, respond, send, shutdown, warm, withdraw } from './agent.ts'
+import { agent, aside, asks, busy, clear, direct, forget, init, interrupt, kill, listens, renew, respond, send, shutdown, warm, withdraw } from './agent.ts'
 import * as computer from './computer.ts'
 import * as ears from './ears.ts'
 import { keys, SECRETS } from './limits.ts'
@@ -240,6 +240,7 @@ async function event(name: string, d: any): Promise<void> {
     if (text) return instruct(text, false)
     return warm()
   }
+  if (name === 'mic') return listens(d.on === true && settings.access !== 'none')
   if (name === 'opened') { if (accounts.blocked(settings.agent)) void accounts.check(settings.agent).then(() => allowed()).catch(complain); if (settings.access === 'none') askAccess(); else warm() }
   if (name === 'account') return account(String(d.do), d.id, String(d.way ?? ''))
   if (name === 'permissions') return allowed(d)

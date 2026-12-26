@@ -90,11 +90,15 @@ function ensure(): Backend {
   }, { ...MODELS[settings.agent][settings.model], rules: rules(), mcp: mcpConfig })
   return backend
 }
+/** The microphone is on, so a task can come at any moment. */
+let listening = false
 function rest() {
   clearTimeout(idle)
-  idle = setTimeout(() => { if (!busy()) drop() }, IDLE)
+  idle = setTimeout(() => { if (!busy() && !listening) drop() }, IDLE)
   idle.unref()
 }
+/** Gemini's program takes five seconds to start. So it is there as long as somebody listens, and rests like the others afterwards. */
+export function listens(on: boolean) { listening = on; if (on) warm(); else if (backend && !busy()) rest() }
 /** Starts its process before there is anything to do, so the first task does not wait for it. */
 export function warm() {
   // After an error a new process waits for the next task. By then you may have signed in, which a running one does not notice.

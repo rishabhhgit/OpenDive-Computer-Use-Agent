@@ -461,7 +461,7 @@ import SwiftUI
       if hits("stop", t) { return stopNow(t) }
       if hits("noise", t) || decided(t) { return }
       understood(); event("said", ["text": t, "other": other, "after": voice.quiet])
-    case .failed(let t): b.mic = false; b.hearing = false; ui.meter.clear(); say(t)
+    case .failed(let t): b.mic = false; b.hearing = false; ui.meter.clear(); say(t); event("mic", ["on": false])
     }
   }
   /// "Got it" for a moment. This is all you see of what you said.
@@ -481,7 +481,7 @@ import SwiftUI
   private func listen(_ on: Bool, keep: Bool = true) {
     if quiet || on == b.mic || on && !b.connected { return }
     let unsent = voice.unsent
-    b.mic = on; b.hearing = false; b.notice = ""; ui.meter.clear()
+    b.mic = on; b.hearing = false; b.notice = ""; ui.meter.clear(); event("mic", ["on": on])
     if on { event("ears", ["do": "wake", "limited": net.currentPath.isExpensive || net.currentPath.isConstrained]); Task { await voice.start() }; return }
     voice.stop()
     event("ears", ["do": "rest"])

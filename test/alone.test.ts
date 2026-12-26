@@ -40,6 +40,13 @@ test('stop words with nothing running, noises, thanks, and words for somebody el
   await sleep(200); assert.deepEqual(m.prompts, ['Pause.'])
   assert.equal(await m.do('SAY -'), '', 'what was not meant for it gets no answer'); assert.equal(await m.do('SAY Ho gaya.'), 'Ho gaya.')
 }))
+test('while the microphone is on, the program of the AI waits for the next task and does not have to start again', () => other({ OPENDIVE_IDLE_SECONDS: '0.3' }, async m => {
+  const alive = () => { const { pid } = m.log('started.log').at(-1); try { process.kill(pid, 0); return true } catch { return false } }, n = () => m.log('started.log').length
+  await m.access('full'); m.event({ event: 'mic', on: true }); await until(() => n() === 1, 'its program, before there is a task'); await m.do('SAY one'); await sleep(900); assert.ok(alive()); await m.do('SAY two'); assert.equal(n(), 1)
+  m.event({ event: 'mic', on: false }); await until(() => !alive(), 'the end of it'); await m.do('SAY three'); assert.equal(n(), 2)
+  // Without access to the computer nothing is started.
+  await m.access('none'); const was = n(); m.event({ event: 'mic', on: true }); await sleep(200); assert.equal(n(), was)
+}))
 test('a long conversation goes on in a fresh one with a short summary, and so does one after a pause', () => other({ OPENDIVE_IDLE_SECONDS: '0.4' }, async m => {
   await m.access('full'); await m.do('SAY Rahul ka number mil gaya.'); await m.do('FILL 120000')
   assert.match(await m.do('PAST?'), /User: SAY Rahul ka number mil gaya\.\nYou: Rahul ka number mil gaya\./)

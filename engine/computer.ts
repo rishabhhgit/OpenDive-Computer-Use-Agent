@@ -1,6 +1,7 @@
 import { agent, ask, busy, takeQueued } from './agent.ts'
 import { BROWSERS, canRunCommands, doubt, isChat, keys, leaves, modifiers, refusal, risky, secrets, SETTINGS, TERMINALS, type Target } from './limits.ts'
 import * as panel from './panel.ts'
+import { forGemini } from './pictures.ts'
 import type { Plan as Quick } from './quick.ts'
 import { mark } from './rules.ts'
 import { save, settings } from './settings.ts'
@@ -106,7 +107,7 @@ async function view(c: Call, note = '', least = 0, most = 0.05, change = 0, had:
   const r = had ?? await panel.call('look', { least, most, change })
   hold(c)
   // Gemini gives every position in thousandths of the picture, also when it is asked for pixels. So everything it reads is counted like that as well.
-  const front: Target = r.front, [width, height] = settings.agent === 'gemini' ? [1000, 1000] : [r.width, r.height], kx = width / r.screenWidth, ky = height / r.screenHeight
+  const front: Target = r.front, [width, height] = forGemini() ? [1000, 1000] : [r.width, r.height], kx = width / r.screenWidth, ky = height / r.screenHeight
   // The app already leaves these out, like it does in the picture. Their contents must never reach a provider.
   if (secrets.test(front.bundle)) { front.title = ''; r.controls = r.texts = [] }
   seen = { image: { width, height, screenWidth: r.screenWidth, screenHeight: r.screenHeight }, controls: placed(r.controls ?? [], r.texts ?? [], r.scale) }

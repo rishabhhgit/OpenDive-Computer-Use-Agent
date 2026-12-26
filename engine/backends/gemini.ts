@@ -1,16 +1,17 @@
 import type { ChildProcess } from 'node:child_process'
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import { into, put } from '../pictures.ts'
+import { files, put } from '../pictures.ts'
 import { cleanEnv, DATA, end, launch, onPath, PC, readLines, UserError } from '../util.ts'
 import { bare, withUnheard, type Backend, type Host, type Options } from './types.ts'
 
-const DIR = join(DATA, 'gemini'), OPEN = join(DIR, 'open'), SCREEN = join(DIR, 'screen')
+const DIR = join(DATA, 'gemini'), OPEN = join(DIR, 'open')
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
-/** Only the screen tools may run, and it may open the pictures of the screen, see pictures.ts. Everything else of its own is switched off by the agent file, and refused here as well. Files anywhere else are refused because nobody has allowed them. */
+/** Only the screen tools may run, and it may open the pictures of the screen, see pictures.ts. Everything else of its own is switched off by the agent file, and refused here as well. Files anywhere else are refused because nobody has allowed them, and nobody is there to ask.
+ * "agentMode" has to be here: without it the program decides by itself. And whoever has opened all their files to it for their own work has not opened them to us. */
 const SETTINGS = {
-  agentMode: '', toolPermission: 'request-review', trustedWorkspaces: [DIR],
-  permissions: { allow: ['mcp(mac/*)', 'read_file(screen/*)'], deny: ['command(*)', 'unsandboxed(*)', 'read_file(.agents/*)', 'read_file(.agents/agents/*)', 'read_file(open/*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)'] },
+  agentMode: '', toolPermission: 'request-review', allowNonWorkspaceAccess: false, trustedWorkspaces: [DIR],
+  permissions: { allow: ['mcp(mac/*)', 'read_file(screen/*)'], deny: ['command(*)', 'unsandboxed(*)', `read_file(${join(DIR, '.agents')})`, `read_file(${OPEN})`, 'write_file(*)', 'read_url(*)', 'execute_url(*)'] },
 }
 const MORE = `
 
@@ -34,7 +35,7 @@ export function startGemini(host: Host, o: Options): Backend {
   writeFileSync(join(DIR, '.agents/agents/mac.md'), `---\nname: mac\ndescription: Uses this ${PC} for the user.\nexcludeDefaultComponents: true\nmainAgent: true\nsubagent: false\ntools: [read_file]\n---\n\n${o.rules}${MORE}\n`, { mode: 0o600 })
   writeFileSync(join(DIR, '.agents/mcp_config.json'), JSON.stringify({ mcpServers: { mac: { serverUrl: o.mcp.url, timeoutSeconds: 600, tools: Object.fromEntries(['look', 'do', 'draw'].map(t => [t, { eager: true }])) } } }), { mode: 0o600 })
   tidy(readdirSync(OPEN).filter(f => UUID.test(f)))
-  const forget = into(SCREEN)
+  const forget = files()
 
   let child: ChildProcess | null = null, conversation = '', model = o.model, errors = '', gone = false
   /** A turn is going on, and whether it was heard, stopped, or has to be said again. */

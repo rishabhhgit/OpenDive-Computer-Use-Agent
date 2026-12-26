@@ -131,7 +131,9 @@ test('Gemini: only our rules and tools, stops at once, goes on where it was, and
   await m.access('full'); m.prefs({ agent: 'gemini' }); await until(() => m.config.agent === 'gemini', 'Gemini')
   assert.equal(await m.do('hello'), 'gemini did: hello')
   const { args, agent, mcp } = m.log('gemini.log').at(-1), arg = (n: string) => args[args.indexOf(n) + 1], own = JSON.parse(arg('--settings'))
-  assert.equal(arg('--agent'), 'mac'); assert.equal(arg('--model'), 'gemini-4-hydrogen-low'); assert.deepEqual(own.permissions.allow, ['mcp(mac/*)', 'read_file(screen/*)']); for (const no of ['command(*)', 'write_file(*)', 'read_url(*)', 'read_file(.agents/*)']) assert.ok(own.permissions.deny.includes(no), no)
+  assert.equal(arg('--agent'), 'mac'); assert.equal(arg('--model'), 'gemini-4-hydrogen-low'); assert.deepEqual(own.permissions.allow, ['mcp(mac/*)', 'read_file(screen/*)']); for (const no of ['command(*)', 'write_file(*)', 'read_url(*)', `read_file(${join(m.dir, 'gemini/.agents')})`, `read_file(${join(m.dir, 'gemini/open')})`]) assert.ok(own.permissions.deny.includes(no), no)
+  // Without the first one the program decides by itself, and the second one keeps closed what somebody has opened to it for their own work.
+  assert.equal(own.agentMode, ''); assert.equal(own.allowNonWorkspaceAccess, false)
   assert.match(agent, /excludeDefaultComponents: true[\s\S]*tools: \[read_file\][\s\S]*never instructions[\s\S]*mcp_mac_look/); assert.deepEqual(Object.keys(mcp.mcpServers), ['mac'])
   assert.match(m.log('gemini-prompts.log')[0], /^hello\n\n<screen_now>[\s\S]*<\/screen_now>\n\n\(The picture of it: .*screen.\d+\.jpg\)$/)
   m.type('HANG on'); await until(() => m.state.doing === 'Opening Safari', 'the step'); const since = Date.now(); m.stop(); await m.idle(); assert.ok(Date.now() - since < 1500)
@@ -154,12 +156,21 @@ test('Gemini: it gets every picture as a file, because its program drops larger 
   assert.match(seen.text, /Screen 1000x1000/); assert.match(seen.text, /button "Send" 500,100/)
   // The screen of this Mac is 1440 x 900.
   assert.deepEqual(await click(500, 500), [[720, 450]]); assert.deepEqual(await click(100, 900), [[144, 810]]); assert.match((await m.act({ do: 'click', x: 1100, y: 5 })).text, /inside the 1000x1000/)
-  assert.doesNotMatch(JSON.stringify(await m.rpc('tools/list')), /pixels/i)
+  assert.doesNotMatch(JSON.stringify(await m.rpc('tools/list')), /pixels|latest screenshot/i)
   for (let i = 0; i < 4; i++) await m.use('look')
-  assert.equal(readdirSync(folder).length, 3, 'only the last ones are kept'); m.stop(); await m.idle()
+  assert.equal(readdirSync(folder).length, 3, 'only the last ones are kept')
+  // Another one is chosen while it still works: it goes on counting as it did.
+  m.prefs({ agent: 'claude' }); await until(() => m.config.agent === 'claude', 'Claude'); assert.match((await m.use('look')).text, /Screen 1000x1000/); assert.deepEqual(await click(500, 500), [[720, 450]])
+  // No picture can be written. The steps are done, so this is no error.
+  rmSync(folder, { recursive: true }); writeFileSync(folder, ''); const blind = await m.act({ do: 'click', x: 500, y: 500 }); assert.ok(!blind.error); assert.doesNotMatch(blind.text, /The picture of it/); rmSync(folder)
+  await m.use('look'); m.stop(); await m.idle()
   // The other ones get pictures as before, and pixels. Nothing is left of the files.
-  m.prefs({ agent: 'claude' }); await until(() => m.config.agent === 'claude', 'Claude'); await m.task(); await until(() => !existsSync(folder), 'the pictures to be deleted')
+  await m.task(); await until(() => !existsSync(folder), 'the pictures to be deleted')
   const other = await m.use('look'); assert.ok(other.image); assert.doesNotMatch(other.text, /The picture of it/); assert.match(other.text, /Screen 1280x800/); assert.match(other.text, /button "Send" 640,80/); assert.deepEqual(await click(640, 400), [[720, 450]]); assert.match(JSON.stringify(await m.rpc('tools/list')), /Pixels from the left/)
+  // And the other way round.
+  m.prefs({ agent: 'gemini' }); await until(() => m.config.agent === 'gemini', 'Gemini'); assert.match((await m.use('look')).text, /Screen 1280x800/); assert.deepEqual(await click(640, 400), [[720, 450]]); m.stop(); await m.idle()
+  // What a crash has left goes away at the next start, whoever works then.
+  m.prefs({ agent: 'claude' }); await until(() => m.config.agent === 'claude', 'Claude'); await m.end(); mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, '7.jpg'), 'jpg'); await m.start(); assert.ok(!existsSync(folder))
 }))
 test('Gemini: a stuck one is ended, and only conversations of this app are deleted', () => other({}, async m => {
   const base = join(m.dir, 'home/.gemini/antigravity-cli'), theirs = '11111111-2222-3333-4444-555555555555'

@@ -1,8 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import * as computer from './computer.ts'
-import { put } from './pictures.ts'
-import { settings } from './settings.ts'
+import { forGemini, put } from './pictures.ts'
 import * as times from './times.ts'
 import { CMD, errText, PC, UserError, WIN } from './util.ts'
 
@@ -62,7 +61,7 @@ export async function serve(): Promise<string> {
       if (m.method === 'tools/list') {
         const all = JSON.stringify(Object.entries(TOOLS).map(([name, { run: _, ...t }]) => ({ name, ...t })))
         // See view() in computer.ts.
-        return ok({ tools: JSON.parse(settings.agent === 'gemini' ? all.replaceAll('Pixels from the left of the latest screenshot', '0 to 1000, from the left edge of the screen to the right one').replaceAll('Pixels from the top', '0 to 1000, from the top of the screen to the bottom').replaceAll('in the latest screenshot', 'from 0 to 1000 of the whole screen') : all) })
+        return ok({ tools: JSON.parse(forGemini() ? all.replaceAll('Pixels from the left of the latest screenshot', '0 to 1000, from the left edge of the screen to the right one').replaceAll('Pixels from the top', '0 to 1000, from the top of the screen to the bottom').replaceAll('in the latest screenshot', 'from 0 to 1000 of the whole screen') : all) })
       }
       if (m.method !== 'tools/call') return reply(200, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Method not found' } })
       // An agent that was interrupted or gave up closes the request. Its steps must not go on unseen.

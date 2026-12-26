@@ -22,6 +22,16 @@ func make(_ s: Speed = .balanced) -> (Hands, Rec) {
   return (h, r)
 }
 func check(_ ok: Bool, _ what: String) { print(ok ? "ok  " : "FAIL", what) }
+/// An old answer of macOS that belongs to another signature is cleared once, and one that counts never.
+@MainActor func consents() async {
+  let c = Consent(); var gone: [String] = [], may: Set<String> = ["mic"]
+  c.counts = { may.contains($0) }; c.forget = { gone.append($0) }
+  for what in ["screen", "control", "mic", "elsewhere"] { await c.prepare(what) }
+  check(gone == ["ScreenCapture", "Accessibility"], "an answer that does not count is cleared, and one that counts stays: \(gone)")
+  // You have pressed again, or allowed it meanwhile.
+  may = []; for what in ["screen", "control", "mic"] { await c.prepare(what) }
+  check(gone.count == 2, "it is cleared only once: \(gone)")
+}
 func fails(_ f: () async throws -> Void) async -> String { do { try await f(); return "" } catch { return (error as? Failure)?.text ?? "\(error)" } }
 func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.global().asyncAfter(deadline: .now() + s, execute: f) }
 
@@ -29,7 +39,7 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
   static func main() async {
     if CommandLine.arguments.count > 1 { return await ears(CommandLine.arguments[1], open: CommandLine.arguments[2], stop: CommandLine.arguments[3], press: CommandLine.arguments.contains("press"), slow: CommandLine.arguments.contains("slow"), second: CommandLine.arguments.first { $0.hasPrefix("second=") }.map { String($0.dropFirst(7)) }) }
     async let a: Void = typing(); async let b: Void = mouse(); async let c: Void = drawing(); async let d: Void = long()
-    await panel(); await windows(); motion()
+    await consents(); await panel(); await windows(); motion()
     _ = await (a, b, c, d)
   }
   /// What counts as a change of the screen while a film runs on it.

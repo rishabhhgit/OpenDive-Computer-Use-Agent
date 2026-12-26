@@ -66,6 +66,7 @@ import SwiftUI
   private var greeted = false
   /// You asked macOS for the screen, and a fresh copy of the app is looking whether it may see it now.
   private var asked = false, looking = false
+  private let consent = Consent()
   /// You are getting it ready. This is kept, so that the page is there again after macOS has opened the app again.
   private var setting: Bool { get { prefs.bool(forKey: "setup") } set { if newValue { prefs.set(true, forKey: "setup") } else { prefs.removeObject(forKey: "setup") } } }
   /// How you gave instructions last. The shortcut goes on the same way.
@@ -438,9 +439,16 @@ import SwiftUI
   }
   private func allow(_ what: String) {
     setting = true
+    Task { await consent.prepare(what); await ask(what) }
+  }
+  private func ask(_ what: String) async {
     if what == "screen" { asked = true }
-    // macOS asks by itself the first time. After a no, only its settings can change that.
-    if what == "mic", AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined { Task { _ = await AVCaptureDevice.requestAccess(for: .audio); _ = permissions() }; return }
+    // macOS asks by itself the first time. After a no, only its settings can change that, and then the answer comes at once.
+    if what == "mic" {
+      let from = uptime(), yes = await AVCaptureDevice.requestAccess(for: .audio)
+      _ = permissions()
+      if yes || uptime() - from > 0.6 { return }
+    }
     let pane = ["screen": "Privacy_ScreenCapture", "control": "Privacy_Accessibility", "mic": "Privacy_Microphone"][what] ?? ""
     if what == "screen" { CGRequestScreenCaptureAccess() }
     if what == "control" { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) }

@@ -13,7 +13,8 @@ import { dmg } from './dmg.ts'
  * Then it becomes the newest one, for everybody at the same moment. This takes about a quarter of an hour.
  * npm run release                the next version: 1.0.0, then 1.0.1, 1.0.2 …
  * npm run release 1.1.0          this version
- * npm run release finish         goes on with a version that was interrupted while Windows was being tested
+ * npm run release try            the next version, only to try it: it is built, tested and signed, but nobody gets it as an update. If it is not good, take the next number
+ * npm run release finish         gives a version that was only tried to everybody, or goes on with one that was interrupted while Windows was being tested
  * npm run release finish mac     publishes it for the Mac alone, if the Windows tests fail and it cannot wait. Windows stays on the version before
  */
 const ROOT = join(import.meta.dirname, '..'), FILE = join(ROOT, 'package.json')
@@ -61,7 +62,7 @@ async function tested(repo: string, version: string): Promise<{ sha256: string; 
   throw new Problem('The Windows tests have not ended after 45 minutes. Look at them on GitHub, then:  npm run release finish')
 }
 /** Signs the Windows installer here, because the key never leaves this computer, and then gives the version to everybody at once. */
-async function finish(repo: string, version: string, own: KeyObject, windows: boolean, dir: string) {
+async function finish(repo: string, version: string, own: KeyObject, windows: boolean, dir: string, trial = false) {
   const tag = `v${version}`
   if (windows) {
     console.log(`Version ${version} is prepared for the Mac. Now it is built and tested on a real Windows, which takes about ten minutes. Nobody gets it before that.\nIf you have to stop here, go on later with:  npm run release finish`)
@@ -72,6 +73,8 @@ async function finish(repo: string, version: string, own: KeyObject, windows: bo
     writeFileSync(note, JSON.stringify({ version, size, sha256, signature: sign(null, signedWindows(version, size, sha256), own).toString('base64') }))
     run('gh', 'release', 'upload', tag, note, '--repo', repo, '--clobber')
   }
+  const files = `https://github.com/${repo}/releases/download/${tag}`
+  if (trial) return console.log(`\nVersion ${version} can be tried. Nobody gets it as an update.\n  Mac      ${files}/OpenDive.dmg\n  Windows  ${files}/OpenDive-Setup.exe\nIf it is good, give it to everybody:  npm run release finish\n`)
   run('gh', 'release', 'edit', tag, '--repo', repo, '--prerelease=false', '--latest')
   const link = `https://github.com/${repo}/releases/latest/download`
   // GitHub needs up to two minutes until its links lead to the new version, and each file has its own delay.
@@ -98,12 +101,12 @@ async function main() {
     if (!halfway(v)) throw new Problem(`Version ${v} does not wait for anything.`)
     return finish(repo, v, key().own, process.argv[3] !== 'mac', dir)
   }
-  if (halfway(read().version)) throw new Problem(`Version ${read().version} is prepared, but nobody has got it yet. Go on with it:  npm run release finish`)
+  if (halfway(read().version) && !process.argv.slice(2).some(w => /^\d/.test(w))) throw new Problem(`Version ${read().version} is prepared, but nobody has got it yet. Give it to everybody:  npm run release finish\nOr leave it as it is and make another one, with a higher number:  npm run release 1.2.3`)
   const open = run('git', 'status', '--porcelain')
   if (open) throw new Problem(`Some changes are not committed yet:\n\n${open}\n\nLook through them, because they become public. Then:  git add -A && git commit -m "What is new"`)
 
   /** Also a number whose version was taken back or is kept under another one. Whoever has it already would never get a second version of that number. */
-  const out = (v: string) => works('gh', 'release', 'view', `v${v}`, '--repo', repo) || works('gh', 'api', `repos/${repo}/git/ref/tags/v${v}`), now = read().version, wish = process.argv[2]
+  const out = (v: string) => works('gh', 'release', 'view', `v${v}`, '--repo', repo) || works('gh', 'api', `repos/${repo}/git/ref/tags/v${v}`), now = read().version, trial = process.argv.includes('try'), wish = process.argv.slice(2).find(w => w !== 'try')
   if (wish && !/^\d+\.\d+\.\d+$/.test(wish)) throw new Problem('A version looks like this: 1.2.0')
   let version = wish ?? now
   // The next number that is free. One can be taken by a version that was only kept, like 1.0.3.
@@ -145,5 +148,5 @@ async function main() {
   const get = `curl -fL https://github.com/${repo}/releases/latest/download/opendive.tar.gz | tar xz && cd opendive && npm start`
   show('gh', 'release', 'create', `v${version}`, mac.image, pack, mac.zip, latest, '--repo', repo, '--target', run('git', 'rev-parse', 'HEAD'), '--title', `OpenDive ${version}`, '--prerelease', '--latest=false',
     '--notes', `If you already have OpenDive, it updates itself. On Windows it does so from version 1.0.9 on.\n\n**Mac:** download OpenDive.dmg below, open it and drag OpenDive onto Applications. It needs macOS 26 and a Mac with Apple's own processor (M1 or later). The first time, macOS says that it could not check the app, because it is not registered with Apple. Choose "Done", then open System Settings > Privacy & Security, scroll down and choose "Open Anyway".\n\nIf you would rather build it on your own Mac, with [Node.js 24](https://nodejs.org) and Apple's command line tools (\`xcode-select --install\`), run this in the Terminal:\n\n\`\`\`\n${get}\n\`\`\`\n\n**Windows:** download OpenDive-Setup.exe below and open it. Windows warns because the file is not signed: choose "More info", then "Run anyway".`)
-  await finish(repo, version, own, true, dir)
+  await finish(repo, version, own, true, dir, trial)
 }

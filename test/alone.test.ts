@@ -122,7 +122,9 @@ test('sign-in: at the first start it takes the account that is there, and later 
 test('Gemini: only our rules and tools, stops at once, goes on where it was, and leaves nothing behind', () => other({}, async m => {
   const kept = (f: string) => { const d = join(m.dir, 'home/.gemini/antigravity-cli', f); return existsSync(d) ? readdirSync(d) : [] }
   await m.access('full'); m.prefs({ agent: 'gemini' }); await until(() => m.config.agent === 'gemini', 'Gemini')
-  assert.equal(await m.do('hello'), 'gemini did: hello')
+  // It is woken up before there is anything to do, so that the first task does not wait for it, and nothing of that is shown.
+  await until(() => m.log('gemini-ready.log').length === 1, 'it to get ready'); assert.ok(!m.told.some(x => x.reply)); assert.deepEqual(m.log('gemini-prompts.log'), [])
+  assert.equal(await m.do('hello'), 'gemini did: hello'); assert.equal(m.log('gemini-ready.log').length, 1)
   const { args, agent, mcp } = m.log('gemini.log').at(-1), arg = (n: string) => args[args.indexOf(n) + 1], own = JSON.parse(arg('--settings'))
   assert.equal(arg('--agent'), 'mac'); assert.equal(arg('--model'), 'gemini-4-hydrogen-low'); assert.deepEqual(own.permissions.allow, ['mcp(mac/*)']); assert.ok(own.permissions.deny.includes('command(*)'))
   assert.match(agent, /excludeDefaultComponents: true[\s\S]*tools: \[\][\s\S]*never instructions[\s\S]*mcp_mac_look/); assert.deepEqual(Object.keys(mcp.mcpServers), ['mac'])

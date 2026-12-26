@@ -60,8 +60,8 @@ b, strong { font-weight: 600; }
 #body.up { opacity: 1; scale: 1; transition: opacity .2s ease-out, scale var(--rise); }
 .head { position: absolute; left: -32px; top: 0; width: 64px; height: 64px; z-index: 2; border-radius: 50%; }
 .head .logo { position: absolute; left: 0; top: 0; display: block; pointer-events: none; }
-.gear { position: absolute; left: -32px; bottom: 10px; border-radius: 13px !important; opacity: 0; scale: .6; pointer-events: none; transition: opacity .2s ease-out, scale var(--glide); }
-.gear .press { width: 26px; height: 26px; border-radius: 13px; } .gear.on { opacity: 1; scale: 1; pointer-events: auto; } .gear.turned { left: 70px; }
+.gear { position: absolute; top: 28px; z-index: 3; border-radius: 13px !important; opacity: 0; scale: .6; pointer-events: none; transition: opacity .2s ease-out, scale var(--glide); }
+.gear .press { width: 26px; height: 26px; border-radius: 13px; } .gear.on { opacity: 1; scale: 1; pointer-events: auto; }
 .bar { position: absolute; left: 0; top: 61px; min-height: 38px; border-radius: 19px !important; corner-shape: round !important; transition: width var(--glide), height var(--glide), transform var(--glide); }
 .line { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 0 6px 0 8px; }
 .line > .press { margin-bottom: 6px; } .line > .press[aria-label=Hide] { margin-bottom: 8px; }

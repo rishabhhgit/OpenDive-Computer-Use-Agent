@@ -1,11 +1,12 @@
 import { after, before, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync, statSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { whole } from '../engine/backends/claude.ts'
 import { empty, meaning, placed } from '../engine/computer.ts'
 import { both } from '../engine/session.ts'
 import { isCheer, isHalt, isMedia, isNo, isNoise, isOpen, isStop, isYes } from '../engine/speech.ts'
+import { shown, wantsToKnow } from '../engine/words.ts'
 import { Mac, sleep, until } from './helper.ts'
 
 let mac: Mac
@@ -30,6 +31,19 @@ test('it works in silence: only an answer, a question or a problem is shown', as
   mac.told = []; assert.equal(await mac.do('CHATTY'), ''); assert.doesNotMatch(JSON.stringify(mac.told), /Now I will/)
   assert.equal(await mac.do('SAY ₹1,284.00'), '₹1,284.00')
   mac.say('Thanks!'); await until(() => mac.told.some(m => m.feel === 'loved'), 'the joy'); assert.equal(mac.state.reply, '₹1,284.00')
+})
+test('after something was done there is no text, however much the AI writes. Only who asks gets an answer', async () => {
+  const says = async (text: string, answer: string) => { mac.write_('answer.txt', answer); try { return await mac.do(text) } finally { rmSync(join(mac.dir, 'answer.txt')) } }
+  for (const [text, answer] of [['open youtube', 'Done! YouTube is open.'], ['youtube kholo', 'YouTube khul gaya hai. Aur kuch?'], ['open youtube', 'I opened YouTube.\n\nWould you like me to play something?'], ['can you open youtube?', 'YouTube is open now.'], ['kya aap calculator khol sakte ho?', 'Ho gaya.'], ['scroll down', 'ANSWER: -']]) {
+    mac.told = []; assert.equal(await says(text, answer), '', `${text}: ${answer}`); assert.ok(!mac.told.some(m => m.reply), 'not even for a moment')
+  }
+  assert.equal(await says('what is the weather?', 'ANSWER: 31 degrees and sunny.'), '31 degrees and sunny.'); assert.equal(await says('aaj mausam kaisa hai', '31 degree, dhoop hai.'), '31 degree, dhoop hai.', 'also if it forgets the word')
+  assert.equal(await says('send it to Asha', '**QUESTION:** Which Asha, Rao or Iyer?'), 'Which Asha, Rao or Iyer?'); assert.equal(await says('send it to Asha', 'Which Asha, Rao or Iyer?'), 'Which Asha, Rao or Iyer?')
+  assert.equal(await says('delete the file', 'PROBLEM: The file is in use.'), 'The file is in use.')
+  // An offer that nobody saw is no question, so "ok" is not an answer to it.
+  await says('open youtube', 'Done. Shall I play something?'); const n = mac.prompts.length; mac.told = []; mac.say('ok'); await until(() => mac.told.some(m => m.feel === 'loved'), 'the joy'); assert.equal(mac.prompts.length, n)
+  assert.equal(shown('ANSWER: 42', { did: true, asked: false, done: false }), '42'); assert.equal(shown('I will now open Safari and look for it.', { did: false, asked: false, done: false }), ''); assert.equal(shown('Canberra.', { did: false, asked: false, done: true }), 'Canberra.')
+  assert.deepEqual(['what is open', 'mera email kya hai', 'मौसम कैसा है', 'can you tell me the time', 'open the mail', 'could you close it?', 'gaana bajao'].map(wantsToKnow), [true, true, true, true, false, false, false])
 })
 test('every step says what it is, for the faces of the logo and the pet', async () => {
   await mac.task(); mac.told = []

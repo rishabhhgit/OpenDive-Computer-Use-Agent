@@ -89,7 +89,8 @@ function head(): Kid[] {
   const p = phase(b), turned = toRight < 100, aside = 52 + (species(b.me.pet)?.wide ?? 0), talk = ['setup', 'stuck', 'starting'].includes(p) ? 'OpenDive' : b.mic ? 'Stop listening' : 'Talk'
   return [
     h('button', { key: 'logo', type: 'button', class: 'head solid', title: talk, 'aria-label': talk, onclick: press }, own(logo.canvas)),
-    h('div', { key: 'gear', class: `gear glass${b.over ? ' on solid' : ''}${turned ? ' turned' : ''}` }, icon('gear', 'Settings', () => act('page', 'settings'), 26)),
+    // Beside the logo. At the edge of the screen it moves in front of it, so that it can always be seen.
+    h('div', { key: 'gear', class: `gear glass${b.over ? ' on solid' : ''}`, style: { left: `${turned ? Math.min(38, toRight - 34) : Math.max(-64, 8 - toLeft)}px` } }, icon('gear', 'Settings', () => act('page', 'settings'), 26)),
     // Near the right edge the pet has its place on the other side.
     b.me.pet && own(perch.canvas, { key: 'pet', class: 'perch solid', title: b.me.name || 'Click for a trick', style: { left: `${(turned ? -32 - aside : 32 + aside - 64.4).toFixed(1)}px`, top: `${LOGO - LAP - 73.6}px` } }),
   ]
@@ -228,10 +229,19 @@ let pointer: { x: number; y: number } | null = null, taken = false, held: { x: n
 function check() {
   if (held || dragging) return
   const e = pointer && b.up ? document.elementFromPoint(pointer.x, pointer.y) : pointer ? document.elementFromPoint(pointer.x, pointer.y)?.closest('.wipe') ?? null : null
-  const on = !!e?.closest('.solid'), over = on && !e?.closest('.wipe')
+  const on = !!e?.closest('.solid')
   if (on !== taken) { taken = on; act('solid', on) }
-  if (over !== b.over) { b = { ...b, over }; act('over', over); render() }
+  hover((on && !e?.closest('.wipe')) || (b.over && !!pointer && near(pointer)))
 }
+/** What shows only while the pointer is here, the button for the settings, comes at once. It goes a moment after the pointer: between it and the logo or the bar there is a gap, and it must not vanish while you are on your way to it. */
+let going = 0
+function hover(on: boolean) {
+  if (!on && b.over && b.up) { going ||= setTimeout(() => { going = 0; over(false) }, 400) as unknown as number; return }
+  clearTimeout(going); going = 0; over(on)
+}
+function over(on: boolean) { if (on !== b.over) { b = { ...b, over: on }; act('over', on); render() } }
+/** Around that button. Clicks there still go to the app behind. */
+function near(p: { x: number; y: number }) { const r = body.querySelector('.gear')?.getBoundingClientRect(); return !!r && p.x > r.left - 14 && p.x < r.right + 14 && p.y > r.top - 14 && p.y < r.bottom + 14 }
 function moved(p: { x: number; y: number } | null) {
   pointer = p; perch.pointer = p
   const way = p && { dx: p.x - at.x, dy: p.y - at.y - LOGO / 2 }

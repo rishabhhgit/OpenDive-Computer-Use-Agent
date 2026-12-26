@@ -7,6 +7,7 @@ import * as panel from './panel.ts'
 import { save, settings, type Access } from './settings.ts'
 import { EXPECTED, isCheer, isHalt, isMedia, isNo, isNoise, isStop, isThanks, isYes, NO, NOISE, OPEN, STOP, YES } from './speech.ts'
 import { errText, oneLine, PC, WIN } from './util.ts'
+import { shown, wantsToKnow } from './words.ts'
 
 /** What was asked for before access was given. Null while that question is not open. */
 let held: string | null = null
@@ -29,14 +30,16 @@ const refresh = () => panel.tell('config', config())
 // ---------- settings ----------
 export const SHORTCUTS = WIN ? ['ctrl+space', 'ctrl+alt+space', 'ctrl+shift+space', 'ctrl+shift+k'] : ['ctrl+space', 'ctrl+option+space', 'shift+cmd+space', 'shift+cmd+k']
 function change(d: any) {
-  if (accounts.isAgent(d.agent) && d.agent !== settings.agent) { save({ agent: d.agent }); clear(); void allowed().catch(complain) }
+  const other = accounts.isAgent(d.agent) && d.agent !== settings.agent
+  if (other) { save({ agent: d.agent }); clear(); void allowed().catch(complain) }
   if (d.model === 'fast' || d.model === 'smart') save({ model: d.model })
   if (d.speed === 'deliberate' || d.speed === 'balanced' || d.speed === 'fast') save({ speed: d.speed })
   if (typeof d.instructions === 'string') save({ instructions: d.instructions.slice(0, 4000) })
   if (typeof d.shortcut === 'string') { const k = keys(d.shortcut); if (SHORTCUTS.includes(k)) save({ shortcut: k }) }
   if (d.access === 'none' || d.access === 'screen' || d.access === 'full') setAccess(d.access)
   refresh()
-  renew()
+  // Whoever chooses another AI is about to use it.
+  if (other) warm(); else renew()
 }
 function setAccess(to: Access) {
   const less = to === 'none' || (to === 'screen' && settings.access === 'full')
@@ -121,6 +124,7 @@ export function both(text: string, other: string) {
   return !main(other) || all(other) === all(text) || main(other) === main(text) ? text : `${text}\n(ONE request, said once. A second listener heard this same sentence as: ${other.trim().slice(0, 20_000)})`
 }
 async function start(text: string) {
+  asked = wantsToKnow(text) || (busy() && asked)
   // While it works, new words go straight to it.
   if (busy()) { if (isHalt(text)) computer.pause(); return send(text) }
   const mine = cut, p = await panel.call('status')
@@ -208,21 +212,22 @@ async function event(name: string, d: any): Promise<void> {
 export function run(mcp: { url: string; file: string }) {
   init({
     changed() {
-      if (!busy()) { idleSince = Date.now(); acts = false }
+      if (!busy()) { idleSince = Date.now(); acts = did = false }
       show({ status: agent.status, ...(busy() ? {} : { doing: '', job: '' }), ...(agent.status === 'error' ? { notice: agent.error } : {}) })
       showQuestion()
     },
     // What a step is called comes from the step itself, see engine/computer.ts.
     doing(tool, input) {
-      clearTimeout(push); push = undefined; acts ||= !!tool
+      clearTimeout(push); push = undefined; acts ||= !!tool; did ||= tool === 'do'
       show({ reply: '', ...(input?.description ? { doing: oneLine(String(input.description), 90) } : {}), ...(!tool && input?.job ? { job: input.job } : {}) })
     },
-    ahead(key, steps) { acts = true; computer.ahead(key, steps) },
+    ahead(key, steps) { acts = did = true; computer.ahead(key, steps) },
     says(text, done) {
-      says = text
-      if (done) { clearTimeout(push); push = undefined; return show({ reply: SILENT.test(text) ? '' : text.slice(-4000) }) }
+      says = shown(text, { did, asked, done })
+      if (done) { clearTimeout(push); push = undefined; show({ reply: says.slice(-4000) }) }
       // An answer to a question is shown while it is written. What it writes between steps is nobody's business.
-      if (!acts && text.length > 80) push ??= setTimeout(() => { push = undefined; show({ reply: says.slice(-4000) }) }, 80)
+      else if (!acts && says.length > 80) push ??= setTimeout(() => { push = undefined; show({ reply: says.slice(-4000) }) }, 80)
+      return says
     },
     see: computer.first,
     stopping: computer.stopTask,
@@ -232,7 +237,5 @@ export function run(mcp: { url: string; file: string }) {
   accounts.init({ changed: () => panel.tell('accounts', { accounts: accounts.list() }), signedIn })
   return (name: string, d: any) => void event(name, d).catch(complain)
 }
-/** "-", however it is written. */
-const SILENT = /^[\s\-–—.]*$/
-/** `acts`: it has used the computer for this task. */
-let says = '', acts = false, push: NodeJS.Timeout | undefined
+/** What is shown of its text. `acts`: it has used the computer for this task, if only to look. `did`: it has done something with it. `asked`: the user wants to know something. */
+let says = '', acts = false, did = false, asked = false, push: NodeJS.Timeout | undefined

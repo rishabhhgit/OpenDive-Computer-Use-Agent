@@ -11,6 +11,8 @@ import SwiftUI
   func set(_ p: Part, _ r: CGRect?) { if parts[p] != r { parts[p] = r; changed() } }
   /// `all`: also what shows up only while the pointer is here.
   func holds(_ p: CGPoint, all: Bool) -> Bool { parts.contains { ($0.key != .gear || all) && $0.value.insetBy(dx: -3, dy: -3).contains(p) } }
+  /// On the way to the button for the settings. Between it and the logo or the bar there is a gap.
+  func near(_ p: CGPoint) -> Bool { parts[.gear]?.insetBy(dx: -14, dy: -14).contains(p) ?? false }
 }
 extension View {
   /// `less`: how much of it is only air.
@@ -69,7 +71,10 @@ struct OrbView: View {
       .buttonStyle(Springy(spirit: spirit))
       .help(talk).accessibilityLabel(talk)
       .solid(solid, .logo)
-      .overlay(alignment: turned ? .bottomTrailing : .bottomLeading) { gear.offset(x: turned ? 32 : -32, y: -OrbView.lap - 7) }
+      .overlay(alignment: turned ? .bottomTrailing : .bottomLeading) {
+        // At the edge of the screen it moves in front of the logo, so that it can always be seen.
+        gear.offset(x: turned ? min(32, b.toRight - 40) : max(-32, 40 - b.toLeft), y: -OrbView.lap - 7)
+      }
       .overlay(alignment: turned ? .bottomLeading : .bottomTrailing) {
         if !b.me.pet.isEmpty { Perch(b: b, life: life, m: m).solid(solid, .pet, less: Perch.air(46)).offset(x: turned ? -aside : aside, y: -OrbView.lap).transition(.opacity) }
       }
@@ -81,8 +86,9 @@ struct OrbView: View {
     Button { b.act("page", Board.Desk.settings.rawValue) } label: { Image(systemName: "gearshape.fill").font(.system(size: 12, weight: .medium)).frame(width: 26, height: 26) }
       .buttonStyle(Press(kind: .bare, radius: 13)).background { Glass(shape: Soft(radius: 13)) }
       .help("Settings").accessibilityLabel("Settings")
-      .solid(solid, .gear)
       .scaleEffect(b.over ? 1 : 0.6).opacity(b.over ? 1 : 0).allowsHitTesting(b.over)
+      // Measured from outside, so that it is as large as it will be, also while it still grows.
+      .solid(solid, .gear)
   }
   @ViewBuilder private var menu: some View {
     if ![.setup, .stuck, .starting].contains(b.phase) {

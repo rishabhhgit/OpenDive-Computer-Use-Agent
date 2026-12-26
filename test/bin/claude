@@ -14,6 +14,8 @@ const done = (t, bad) => out({ type: 'result', subtype: 'success', is_error: !!b
 const say = t => { text(t); done(t) }
 async function turn(p) {
   let m
+  // Does something, and then says what the test has written down.
+  if (fs.existsSync('answer.txt')) { out({ type: 'assistant', message: { id: `t${++n}`, model: 'fake', content: [{ type: 'tool_use', id: `u${n}`, name: 'mcp__mac__do', input: { steps: [] } }] } }); const t = fs.readFileSync('answer.txt', 'utf8'); return setTimeout(() => say(t), 30) }
   if (p === 'RAW?') return say(raw)
   if (p === 'RULES?') return say(arg('--system-prompt'))
   if (p === 'SEE?') return say(`screen: ${seen}`)

@@ -11,11 +11,15 @@ const SETTINGS = {
   agentMode: '', toolPermission: 'request-review', trustedWorkspaces: [DIR],
   permissions: { allow: ['mcp(mac/*)'], deny: ['command(*)', 'unsandboxed(*)', 'read_file(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)'] },
 }
+const UNKNOWN = /model selection|not recognized as a known model|model.*not (available|found)/i
 const MORE = `
 
 Your tools here
 - look, do and draw are called mcp_mac_look, mcp_mac_do and mcp_mac_draw. Use no other tool.
 - Here a task comes with the controls of the front window, but without the picture. Call look first whenever you have to see the screen.`
+
+/** Its program connects, signs in and loads its tools only when the first message comes, and that takes most of ten seconds. So it gets one as soon as it is open, and is ready when you say something. */
+const READY = 'The app has just started and there is no task yet. Use no tool and answer only "-".'
 
 /** It keeps every conversation with all its pictures. A process of its own deletes that once the conversation is over, even if this app ends first. */
 function tidy(ids: string[]) {
@@ -34,6 +38,8 @@ export function startGemini(host: Host, o: Options): Backend {
   let child: ChildProcess | null = null, conversation = '', model = o.model, errors = '', gone = false
   /** A turn is going on, and whether it was heard, stopped, or has to be said again. */
   let active = false, heard = false, stopping = false, again = ''
+  /** It is still answering READY. What you say meanwhile comes right after that. */
+  let early = false, afresh = false
   let sent = '', noted = '', unheard = '', last = ''
   const texts = new Map<number, string>()
   /** Resolves when the process that was stopped has ended. */
@@ -51,20 +57,33 @@ export function startGemini(host: Host, o: Options): Backend {
       c.on('error', e => closed(`Gemini could not be started: ${e.message}`))
       c.on('close', code => closed(errors.trim().split('\n').at(-1) || `Gemini ended unexpectedly (${code}).`))
     })
+    early = !conversation && !again
+    if (early) write(READY)
   }
+  const write = (content: string) => { child!.stdin!.write(`${JSON.stringify({ event: 'user', message: { content } })}\n`) }
   /** `note` is only about this message, so it does not come along when the text is told again later. */
-  const say = (text: string, note = '') => { sent = text; noted = note; active = true; heard = false; last = ''; texts.clear(); child!.stdin!.write(`${JSON.stringify({ event: 'user', message: { content: text + note } })}\n`) }
-  function stopped() { active = false; if (!heard) unheard = bare(sent); host.end({ ok: false, text: '', interrupted: true }) }
+  const say = (text: string, note = '') => { sent = text; noted = note; active = true; heard = false; last = ''; texts.clear(); write(text + note) }
+  function stopped() { active = false; again = ''; if (!heard) unheard = bare(sent); host.end({ ok: false, text: '', interrupted: true }) }
   function over(why: string) {
     if (gone) return tidy(conversation ? [conversation] : [])
     if (stopping) { if (active) stopped(); return open() }
-    if (again) { const text = again; again = ''; open(); return say(text, noted) }
+    if (again) { const text = again; open(); again = ''; return say(text, noted) }
+    if (afresh) { afresh = false; return open() }
     gone = true
     tidy(conversation ? [conversation] : [])
     host.exit(why)
   }
   function news(m: any) {
     if (m.event === 'init' && UUID.test(m.conversation_id ?? '')) { conversation = m.conversation_id; writeFileSync(join(OPEN, conversation), '') }
+    if (early) {
+      if (m.event !== 'result') return
+      early = false
+      // What else is wrong shows with the first task.
+      if (model && UNKNOWN.test(m.result?.error ?? '')) { model = ''; if (active) again = sent; else afresh = true; child?.stdin?.end() }
+      return
+    }
+    // Another one takes its place, and what was said goes to that one.
+    if (again || afresh) return
     if (m.event === 'step_update') {
       const s = m.step_update
       if (s.step_type === 'user_input') heard = true
@@ -83,7 +102,7 @@ export function startGemini(host: Host, o: Options): Backend {
       if (stopping) return stopped()
       if (r.status === 'SUCCESS') { active = false; return host.end({ ok: true, text: last || String(r.response ?? '').trim() }) }
       // Not every account has every model. Without a name it takes the usual one of the account.
-      if (model && /model selection|not recognized as a known model|model.*not (available|found)/i.test(r.error ?? '')) { model = ''; again = sent; child?.stdin?.end(); return }
+      if (model && UNKNOWN.test(r.error ?? '')) { model = ''; again = sent; child?.stdin?.end(); return }
       active = false
       host.end({ ok: false, text: '', error: r.error || 'Gemini could not finish this.' })
     }

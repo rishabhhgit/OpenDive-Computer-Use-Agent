@@ -18,8 +18,8 @@ const START = { claude: startClaude, codex: startCodex, gemini: startGemini }
 
 /** Old screenshots only make it slow and expensive. Beyond this many tokens it goes on in a new conversation, with a short summary of this one. */
 const FULL = 90_000
-/** After this long without work its process ends. The next task starts a new one. */
-const IDLE = Number(process.env.OPENDIVE_IDLE_SECONDS ?? 900) * 1000
+/** After this long without work its process ends. The next task starts a new one. Gemini's program takes up to ten seconds for that, so it stays much longer. */
+const IDLE = () => Number(process.env.OPENDIVE_IDLE_SECONDS ?? (settings.agent === 'gemini' ? 4 * 3600 : 900)) * 1000
 
 export type Status = 'idle' | 'running' | 'waiting' | 'error'
 export interface Question { title: string; detail: string; choices: { id: string; title: string; detail?: string }[] }
@@ -34,8 +34,8 @@ interface Hooks {
   doing(tool: string, input: any): void
   /** Steps that are complete while the model still writes the rest of its call. */
   ahead(key: string, steps: unknown[]): void
-  /** The answer so far, or all of it. */
-  says(text: string, done: boolean): void
+  /** The answer so far, or all of it. Returns what the user gets to see of it. */
+  says(text: string, done: boolean): string
   /** The screen that goes to the model together with a task, so its first step is to act instead of to look. */
   see(): Promise<{ note: string; image: string } | null>
   /** Runs before work is interrupted, whichever way that was asked for. */
@@ -89,7 +89,7 @@ function ensure(): Backend {
 }
 function rest() {
   clearTimeout(idle)
-  idle = setTimeout(() => { if (!busy()) drop() }, IDLE)
+  idle = setTimeout(() => { if (!busy()) drop() }, IDLE())
   idle.unref()
 }
 /** Starts its process before there is anything to do, so the first task does not wait for it. */
@@ -133,7 +133,7 @@ function finish(r: Result) {
   if (r.interrupted) talk.push({ who: 'You', text: '(stopped by the user before it was finished)' })
   else if (r.text) talk.push({ who: 'You', text: r.text })
   const failed = !r.ok && !r.interrupted
-  if (r.ok) hooks.says(r.text, true)
+  const told = r.ok ? hooks.says(r.text, true) : ''
   hooks.done()
   if (failed && SIGNED_OUT.test(r.error ?? '')) {
     // The same words go to it again after signing in.
@@ -146,7 +146,7 @@ function finish(r: Result) {
   // An error usually repeats, so what was said meanwhile waits for the next message, and that gets a new process.
   if (failed) return drop()
   // Applause for the answer that was just being written is not a new task, but it can be the answer to a question.
-  if (r.ok && !asks(r.text) && agent.queue.every(isThanks)) agent.queue.length = 0
+  if (r.ok && !asks(told) && agent.queue.every(isThanks)) agent.queue.length = 0
   if (agent.queue.length) return void begin(agent.queue.splice(0).join('\n')).catch(() => {})
   if (used > FULL) drop()
   warm()

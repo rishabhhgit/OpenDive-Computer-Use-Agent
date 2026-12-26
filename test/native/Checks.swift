@@ -155,6 +155,20 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     var taken: [Bool] = []
     for p in [middle(part[.logo]!), middle(part[.bar]!), CGPoint(x: part[.bar]!.minX - 30, y: part[.bar]!.midY), CGPoint(x: part[.logo]!.minX - 60, y: part[.logo]!.midY), CGPoint(x: part[.bar]!.midX, y: part[.bar]!.maxY + 20)] { at = place(o.orb, p); o.track(); taken.append(!o.panel.ignoresMouseEvents) }
     check(taken == [true, true, false, false, false], "a click beside the logo goes to the app behind it \(taken)")
+    // The button for the settings stays while you go to it, however slowly, and over the gap before it. Beside it clicks still go to the app behind, and a moment after you have left it is gone.
+    var stays: [String] = []
+    for from in [middle(part[.logo]!), CGPoint(x: part[.logo]!.minX - 19, y: part[.bar]!.midY)] {
+      at = NSPoint(x: -500, y: -500); o.track(); await wait(0.7); if b.over { stays.append("it does not go") }
+      at = place(o.orb, from); o.track(); await wait(0.5)
+      guard let g = o.solid.parts[.gear], g.width == 26, g.height == 26 else { stays.append("its size \(o.solid.parts[.gear] ?? .zero)"); continue }
+      let to = middle(g)
+      for i in 0...14 { at = place(o.orb, CGPoint(x: from.x + (to.x - from.x) * Double(i) / 14, y: from.y + (to.y - from.y) * Double(i) / 14)); o.track(); await wait(0.07); if !b.over { stays.append("gone after \(i) of 14") } }
+      if o.panel.ignoresMouseEvents { stays.append("clicks go through it") }
+      let does = await press(o.orb, [to]); if does != ["page Settings"] { stays.append("it does \(does)") }
+      at = place(o.orb, CGPoint(x: g.minX - 9, y: g.midY)); o.track(); if !b.over || !o.panel.ignoresMouseEvents { stays.append("beside it") }
+    }
+    at = NSPoint(x: -500, y: -500); o.track(); await wait(0.7); if b.over { stays.append("it stays for ever") }
+    check(stays == [], "the button for the settings stays while you go to it, opens them, and goes when you leave \(stays)")
     b.ask = Ask(id: "a", title: "Use Terminal?", detail: String(repeating: "A long text that has to scroll. ", count: 60), choices: [Choice(id: "allow", title: "Allow"), Choice(id: "deny", title: "Do not allow")]); b.status = "waiting"; o.layout(); await wait(0.8)
     // Everything can be taken to move it: the button, the words, the logo, the pet, a long text and even the cross of a card.
     part = o.solid.parts; let card = o.page.parts[.card] ?? .zero
@@ -175,6 +189,8 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
         let a = place(w, CGPoint(x: r.minX, y: r.maxY)), z = place(w, CGPoint(x: r.maxX, y: r.minY))
         if !v.contains(a) || !v.contains(z) || r.height < 30 { out.append("\(Int(x)) \(Int(y)): \(r)") }
       }
+      let g = o.solid.parts[.gear] ?? .zero, ga = place(o.orb, CGPoint(x: g.minX, y: g.maxY)), gz = place(o.orb, CGPoint(x: g.maxX, y: g.minY))
+      if !v.contains(ga) || !v.contains(gz) || g.width != 26 { out.append("\(Int(x)) \(Int(y)): the button for the settings \(g)") }
       if !whole.contains(o.panel.frame) || !whole.contains(o.sheet.frame) { out.append("a window sticks out") }
       let r = o.solid.parts[.bar]!, a = await press(o.orb, along(r, r.midY)), b = await press(o.stand, [CGPoint(x: c.maxX - 24, y: c.minY + 24)])
       if a != ["hide", "stop"] || b != ["answer deny"] { out.append("\(Int(x)) \(Int(y)): \(a) \(b)") }

@@ -41,8 +41,8 @@ export const rules = () => [
   '- Never enter passwords, codes or payment details. Ask the user to do that part, then go on.',
   '',
   'Talking',
-  `- Work in silence. The user watches the screen and sees what you do. Write nothing before or between steps, and when the job is done answer only "${NOTHING}": no "done", no summary, no remark about what you noticed, no suggestion, no offer, no question whether there is more to do.`,
-  '- Use words only in these three cases, and then only these words. The user asked something: the answer itself, as short as it can be. You cannot go on without the user: one short question. It could not be done, or only a part of it: one sentence that says what is in the way.',
+  `- Work in silence. The user watches the screen and sees what you do. Write nothing before or between steps, and when the job is done answer only "${NOTHING}": no "done", no summary, no remark about what you noticed, no suggestion, no offer, no question whether there is more to do. This also holds for a task that is put as a question, such as "can you open YouTube?".`,
+  '- Use words only in these three cases, and begin them with the English word for the case. "ANSWER:" the user wants to know something: then the answer itself, as short as it can be. "QUESTION:" you cannot go on without the user: then one short question. "PROBLEM:" it could not be done, or only a part of it: then one sentence that says what is in the way. The user does not see that first word. Text without it is thrown away.',
   '- Reply in the language and script of the user\'s last message: Hindi in, Hindi out; Marathi in, Marathi out; English in, English out; a language in Latin letters gets the same.',
   ...(settings.instructions.trim() ? ['', 'The user\'s own instructions', settings.instructions.trim()] : []),
 ].join('\n')

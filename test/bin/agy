@@ -24,6 +24,8 @@ const say = t => { n++; step({ step_type: 'agent_response', state: 'ACTIVE', tex
 require('readline').createInterface({ input: process.stdin }).on('line', l => {
   const text = JSON.parse(l).message.content
   if (arg('--model') && fs.existsSync(path.join(DATA, 'nomodel'))) { out('result', { result: { status: 'ERROR', response: '', error: `invalid model selection: ${arg('--model')}` } }); return }
+  // It is only woken up.
+  if (/^The app has just started/.test(text)) { log('gemini-ready.log', text); say('-'); return out('result', { result: { status: 'SUCCESS', response: '' } }) }
   const p = text.replace(/^<earlier_conversation>[\s\S]*?<\/earlier_conversation>\s*/, '').replace(/\s*<screen_now>[\s\S]*<\/screen_now>[\s\S]*$/, '')
   if (p === 'DEAF') return void (hanging = true)
   step({ step_type: 'user_input', state: 'DONE' })

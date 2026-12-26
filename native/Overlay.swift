@@ -131,6 +131,8 @@ import SwiftUI
 
   /// The windows that let a click of the agent through right now.
   private var aside: [NSWindow] = [], guardian: Timer?
+  /// Since when the pointer is somewhere else.
+  private var left: Double?
   /// Where the pointer is, counted from the upper left corner of the logo's view.
   private var pointer: CGPoint { spot(mouse(), orb) }
   private func spot(_ p: NSPoint, _ v: NSView) -> CGPoint { v.window.map { v.convert($0.convertPoint(fromScreen: p), from: nil) } ?? .zero }
@@ -141,11 +143,13 @@ import SwiftUI
     let p = mouse(), there = pointer
     let onOrb = shown && solid.holds(there, all: board.over), onCard = shown && page.holds(spot(p, stand), all: true)
     for (w, on) in [(panel, onOrb), (sheet, onCard)] { let through = !on || aside.contains(w); if w.ignoresMouseEvents != through { w.ignoresMouseEvents = through } }
-    if board.over != (onOrb || onCard) { board.over = onOrb || onCard }
+    // The button for the settings comes at once and goes a moment after the pointer, so that it does not vanish while you are on your way to it.
+    if onOrb || onCard || shown && board.over && solid.near(there) { left = nil; if !board.over { board.over = true } }
+    else if board.over { let since = left ?? uptime(); left = since; if !shown || uptime() - since > 0.4 { left = nil; board.over = false } }
     let way = CGVector(dx: there.x - OrbView.size.width / 2, dy: there.y - OrbView.top - OrbView.logo / 2)
     spirit.look(shown && hypot(way.dx, way.dy) < 260 ? way : nil)
     // While it takes clicks it looks again by itself, so that it can never keep one that is not for it.
-    if onOrb || onCard { if guardian == nil { guardian = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.track() } } } } else { guardian?.invalidate(); guardian = nil }
+    if onOrb || onCard || board.over { if guardian == nil { guardian = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.track() } } } } else { guardian?.invalidate(); guardian = nil }
   }
   /// Gives the keyboard back to the app in front while the agent acts, and lets its clicks through these windows. `nil` ends it.
   func stepAside(_ at: [CGPoint]?) {

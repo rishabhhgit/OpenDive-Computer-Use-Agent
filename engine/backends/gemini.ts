@@ -1,21 +1,25 @@
 import type { ChildProcess } from 'node:child_process'
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
+import { into, put } from '../pictures.ts'
 import { cleanEnv, DATA, end, launch, onPath, PC, readLines, UserError } from '../util.ts'
 import { bare, withUnheard, type Backend, type Host, type Options } from './types.ts'
 
-const DIR = join(DATA, 'gemini'), OPEN = join(DIR, 'open')
+const DIR = join(DATA, 'gemini'), OPEN = join(DIR, 'open'), SCREEN = join(DIR, 'screen')
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
-/** Only the screen tools may run. Everything else of its own is switched off by the agent file, and refused here as well. */
+/** Only the screen tools may run, and it may open the pictures of the screen, see pictures.ts. Everything else of its own is switched off by the agent file, and refused here as well. Files anywhere else are refused because nobody has allowed them. */
 const SETTINGS = {
   agentMode: '', toolPermission: 'request-review', trustedWorkspaces: [DIR],
-  permissions: { allow: ['mcp(mac/*)'], deny: ['command(*)', 'unsandboxed(*)', 'read_file(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)'] },
+  permissions: { allow: ['mcp(mac/*)', 'read_file(screen/*)'], deny: ['command(*)', 'unsandboxed(*)', 'read_file(.agents/*)', 'read_file(.agents/agents/*)', 'read_file(open/*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)'] },
 }
 const MORE = `
 
 Your tools here
-- look, do and draw are called mcp_mac_look, mcp_mac_do and mcp_mac_draw. Use no other tool.
-- Here a task comes with the controls of the front window, but without the picture. Call look first whenever you have to see the screen.`
+- look, do and draw are called mcp_mac_look, mcp_mac_do and mcp_mac_draw. Besides them there is only read_file, and only for pictures of the screen.
+- A task, and every answer of look and do, tells you in which file the picture of the screen is.
+- Positions are never pixels here. x goes from 0 at the left edge of the screen to 1000 at the right one, and y from 0 at the top to 1000 at the bottom: in the lists, in your steps and in areas.
+- The names of controls and texts come with a task and every answer, and often they are enough: then act at once, without opening the picture.
+- Open the latest picture with read_file whenever the names are not enough: what you need is not among them, something has only a shape or a colour, a step did not do what you expected, or you are about to say what is or is not on the screen. Never say that you cannot see the screen.`
 
 /** It keeps every conversation with all its pictures. A process of its own deletes that once the conversation is over, even if this app ends first. */
 function tidy(ids: string[]) {
@@ -27,9 +31,10 @@ export function startGemini(host: Host, o: Options): Backend {
   if (!onPath('agy')) throw new UserError('Gemini needs Google\'s Antigravity CLI.')
   mkdirSync(join(DIR, '.agents/agents'), { recursive: true, mode: 0o700 }); mkdirSync(OPEN, { recursive: true })
   // An agent made only of our rules and our tools: without its usual instructions and tools for coding.
-  writeFileSync(join(DIR, '.agents/agents/mac.md'), `---\nname: mac\ndescription: Uses this ${PC} for the user.\nexcludeDefaultComponents: true\nmainAgent: true\nsubagent: false\ntools: []\n---\n\n${o.rules}${MORE}\n`, { mode: 0o600 })
+  writeFileSync(join(DIR, '.agents/agents/mac.md'), `---\nname: mac\ndescription: Uses this ${PC} for the user.\nexcludeDefaultComponents: true\nmainAgent: true\nsubagent: false\ntools: [read_file]\n---\n\n${o.rules}${MORE}\n`, { mode: 0o600 })
   writeFileSync(join(DIR, '.agents/mcp_config.json'), JSON.stringify({ mcpServers: { mac: { serverUrl: o.mcp.url, timeoutSeconds: 600, tools: Object.fromEntries(['look', 'do', 'draw'].map(t => [t, { eager: true }])) } } }), { mode: 0o600 })
   tidy(readdirSync(OPEN).filter(f => UUID.test(f)))
+  const forget = into(SCREEN)
 
   let child: ChildProcess | null = null, conversation = '', model = o.model, errors = '', gone = false
   /** A turn is going on, and whether it was heard, stopped, or has to be said again. */
@@ -60,7 +65,7 @@ export function startGemini(host: Host, o: Options): Backend {
     if (stopping) { if (active) stopped(); return open() }
     if (again) { const text = again; again = ''; open(); return say(text, noted) }
     gone = true
-    tidy(conversation ? [conversation] : [])
+    forget(); tidy(conversation ? [conversation] : [])
     host.exit(why)
   }
   function news(m: any) {
@@ -68,7 +73,7 @@ export function startGemini(host: Host, o: Options): Backend {
     if (m.event === 'step_update') {
       const s = m.step_update
       if (s.step_type === 'user_input') heard = true
-      if (s.step_type === 'tool' && s.state === 'ACTIVE' && !stopping) { last = ''; host.doing(String(s.tool_name).replace('mcp_mac_', ''), s.tool_info?.parameters) }
+      if (s.step_type === 'tool' && s.state === 'ACTIVE' && !stopping) { last = ''; host.doing(s.tool_name === 'read_file' ? 'look' : String(s.tool_name).replace('mcp_mac_', ''), s.tool_info?.parameters) }
       if (s.step_type === 'agent_response') {
         const text = (texts.get(s.step_index) ?? '') + (s.text_delta ?? '')
         texts.set(s.step_index, text)
@@ -98,10 +103,10 @@ export function startGemini(host: Host, o: Options): Backend {
       if (!child) open()
       const all = withUnheard(unheard, text)
       unheard = ''
-      say(all, image ? '\n\n(The picture is not included. Call look to see the screen.)' : '')
+      say(all, image ? `\n\n(The picture of it: ${put(image)})` : '')
     },
     // It has no message for "stop", but it ends cleanly on this signal, together with the step it is doing. On Windows it ends at once, and goes on with the same conversation.
     async interrupt() { if (!active || stopping) return; stopping = true; child?.kill('SIGINT') },
-    stop() { if (gone) return; gone = true; if (child) end(child); else tidy(conversation ? [conversation] : []) },
+    stop() { if (gone) return; gone = true; forget(); if (child) end(child); else tidy(conversation ? [conversation] : []) },
   }
 }

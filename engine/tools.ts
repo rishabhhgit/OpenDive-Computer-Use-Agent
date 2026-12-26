@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import * as computer from './computer.ts'
+import { put } from './pictures.ts'
+import { settings } from './settings.ts'
 import * as times from './times.ts'
 import { CMD, errText, PC, UserError, WIN } from './util.ts'
 
@@ -57,7 +59,11 @@ export async function serve(): Promise<string> {
       const ok = (result: unknown) => reply(200, { jsonrpc: '2.0', id: m.id, result })
       if (m.method === 'initialize') return ok({ protocolVersion: m.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'mac', version: '1.0.0' } })
       if (m.method === 'ping') return ok({})
-      if (m.method === 'tools/list') return ok({ tools: Object.entries(TOOLS).map(([name, { run: _, ...t }]) => ({ name, ...t })) })
+      if (m.method === 'tools/list') {
+        const all = JSON.stringify(Object.entries(TOOLS).map(([name, { run: _, ...t }]) => ({ name, ...t })))
+        // See view() in computer.ts.
+        return ok({ tools: JSON.parse(settings.agent === 'gemini' ? all.replaceAll('Pixels from the left of the latest screenshot', '0 to 1000, from the left edge of the screen to the right one').replaceAll('Pixels from the top', '0 to 1000, from the top of the screen to the bottom').replaceAll('in the latest screenshot', 'from 0 to 1000 of the whole screen') : all) })
+      }
       if (m.method !== 'tools/call') return reply(200, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Method not found' } })
       // An agent that was interrupted or gave up closes the request. Its steps must not go on unseen.
       const gone = new AbortController()
@@ -66,7 +72,8 @@ export async function serve(): Promise<string> {
         const t = Object.hasOwn(TOOLS, m.params?.name) ? TOOLS[m.params.name] : undefined
         if (!t) throw new UserError(`There is no tool called ${m.params?.name}.`)
         const s = await t.run(m.params.arguments ?? {}, gone.signal).finally(() => times.now('thought'))
-        ok({ content: [...(s.said ? [{ type: 'text', text: s.said }] : []), { type: 'text', text: s.note }, ...(s.image ? [{ type: 'image', data: s.image, mimeType: 'image/jpeg' }] : [])] })
+        const file = put(s.image ?? '')
+        ok({ content: [...(s.said ? [{ type: 'text', text: s.said }] : []), { type: 'text', text: file ? `${s.note}\nThe picture of it: ${file}` : s.note }, ...(s.image && !file ? [{ type: 'image', data: s.image, mimeType: 'image/jpeg' }] : [])] })
       } catch (e) { ok({ content: [{ type: 'text', text: errText(e) }], isError: true }) }
     })
   })

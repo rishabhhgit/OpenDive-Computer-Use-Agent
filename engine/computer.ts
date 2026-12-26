@@ -105,13 +105,14 @@ async function view(c: Call, note = '', least = 0, most = 0.05, change = 0, had:
   hold(c)
   const r = had ?? await panel.call('look', { least, most, change })
   hold(c)
-  const front: Target = r.front, k = r.width / r.screenWidth
+  // Gemini gives every position in thousandths of the picture, also when it is asked for pixels. So everything it reads is counted like that as well.
+  const front: Target = r.front, [width, height] = settings.agent === 'gemini' ? [1000, 1000] : [r.width, r.height], kx = width / r.screenWidth, ky = height / r.screenHeight
   // The app already leaves these out, like it does in the picture. Their contents must never reach a provider.
   if (secrets.test(front.bundle)) { front.title = ''; r.controls = r.texts = [] }
-  seen = { image: { width: r.width, height: r.height, screenWidth: r.screenWidth, screenHeight: r.screenHeight }, controls: placed(r.controls ?? [], r.texts ?? [], r.scale) }
+  seen = { image: { width, height, screenWidth: r.screenWidth, screenHeight: r.screenHeight }, controls: placed(r.controls ?? [], r.texts ?? [], r.scale) }
   c.seen = seen
-  const list = seen.controls.map((x, i) => `${i + 1} ${x.kind} "${safe(x.name)}"${x.beside ? ` (${safe(x.beside)})` : ''} ${Math.round(x.x * k)},${Math.round(x.y * k)}`).join('\n')
-  return { image: r.image, note: `${note ? `${note}\n` : ''}Screen ${r.width}x${r.height}. In front: ${safe(front.app)}${front.title ? ` (${safe(front.title)})` : ''}.${list ? `\nControls in this window (number, kind, name, what is next to it if the name is not enough, position):\n${list}` : ''}` }
+  const list = seen.controls.map((x, i) => `${i + 1} ${x.kind} "${safe(x.name)}"${x.beside ? ` (${safe(x.beside)})` : ''} ${Math.round(x.x * kx)},${Math.round(x.y * ky)}`).join('\n')
+  return { image: r.image, note: `${note ? `${note}\n` : ''}Screen ${width}x${height}. In front: ${safe(front.app)}${front.title ? ` (${safe(front.title)})` : ''}.${list ? `\nControls in this window (number, kind, name, what is next to it if the name is not enough, position):\n${list}` : ''}` }
 }
 /** The screen as it was a moment ago, when you seemed to be done speaking. Looking takes up to a third of a second, and this way nobody waits for it. */
 let glanced: { at: number; look: Promise<any> } | null = null

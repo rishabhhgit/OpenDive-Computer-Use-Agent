@@ -1,5 +1,5 @@
 import * as accounts from './accounts.ts'
-import { agent, asks, busy, clear, direct, forget, init, interrupt, kill, renew, respond, send, shutdown, warm, withdraw } from './agent.ts'
+import { agent, aside, asks, busy, clear, direct, forget, init, interrupt, kill, renew, respond, send, shutdown, warm, withdraw } from './agent.ts'
 import * as computer from './computer.ts'
 import * as ears from './ears.ts'
 import { keys, SECRETS } from './limits.ts'
@@ -95,6 +95,7 @@ let heard = { words: '', at: 0 }
 async function instruct(text: string, spoken: boolean, other = ''): Promise<void> {
   text = text.trim().slice(0, 20_000)
   if (!text || (spoken && isNoise(text))) return
+  spoke = spoken
   if (isStop(text)) return stopWord(text)
   // A whole sentence twice within seconds is the same request. A short one can be meant: "next", "scroll down".
   if (spoken) {
@@ -129,27 +130,41 @@ async function simple(readings: string[]): Promise<Plan | null> {
 }
 /** You may be done speaking, but the pause is still short. So it looks at the screen already, and what is simple does not wait for the rest of the pause. */
 async function maybe(readings: string[]) {
-  if (busy() || agent.question || held != null || settings.access === 'none') return
-  computer.glance()
+  if (busy() && moves || agent.question || held != null || settings.access === 'none') return
+  if (!busy()) computer.glance()
   const mine = cut
-  if (!asks(says) && await simple(readings) && mine === cut && !busy()) panel.tell('take', { text: readings[0] })
+  if (await simple(readings) && mine === cut && !(busy() && moves)) panel.tell('take', { text: readings[0] })
+}
+/** A simple command while the AI has something to do. As long as it only thinks or looks, perhaps because of words that were not meant for it at all, nobody waits for that. In the middle of its steps only the volume can be changed without getting in its way. */
+async function beside(said: string[]): Promise<boolean> {
+  // Another simple command is going on. This one comes right after it.
+  if (agent.status !== 'running' || agent.alone) return false
+  const { run } = agent, now = await simple(said)
+  if (!now || run !== agent.run || moves && !now.volume) return false
+  return computer.quickly(now, said[0]).then(() => { aside(said[0]); unmeant = 0; return true }, () => false)
 }
 /** `said`: the words alone, as each listener has read them. */
 async function start(text: string, said: string[] = [text]) {
+  const mine = cut
   // While it works, new words go straight to it.
-  if (busy()) { if (isHalt(text)) computer.pause(); return send(text) }
-  const mine = cut, p = await panel.call('status')
+  if (busy()) {
+    if (isHalt(text)) computer.pause()
+    if (await beside(said) || mine !== cut) return
+    if (busy()) return send(text)
+  }
+  const p = await panel.call('status')
   if (mine !== cut) return
   // Without eyes and hands the agent could only make excuses, so the task waits until they are allowed and then starts by itself.
   if (!p.screen || !p.control) return wait(text, 'I start as soon as you have allowed this.')
-  // After a question of the AI, these words are the answer to it.
-  const now = asks(says) ? null : await simple(said)
+  const now = await simple(said)
   if (mine !== cut) return
   if (now && !busy()) {
-    show({ reply: '', notice: '' })
-    const more = await direct(said[0], () => computer.quickly(now))
+    show({ reply: '', notice: '' }); unmeant = 0
+    // Shortly after a question of the AI, a name can also be the answer to it. So it is told, but nobody waits for that.
+    const answer = !!now.named && asks(says) && Date.now() - idleSince < 60_000, more = await direct(said[0], () => computer.quickly(now))
+    if (more && answer && mine === cut) more.unshift(`${text}\n(This was done at once, without you. If it is also the answer to your question, go on with that. Otherwise there is nothing left to do.)`)
     // What you said meanwhile can be just as simple.
-    if (more) { for (const t of more) await start(t); return }
+    if (more) { for (const t of more) await start(t, t === more[0] && answer ? [] : [t]); return }
     if (mine !== cut) return
   }
   if (accounts.blocked(settings.agent)) {
@@ -235,18 +250,22 @@ async function event(name: string, d: any): Promise<void> {
 export function run(mcp: { url: string; file: string }) {
   init({
     changed() {
-      if (!busy()) { idleSince = Date.now(); acts = false }
+      if (!busy()) { idleSince = Date.now(); acts = moves = false }
       show({ status: agent.status, ...(busy() ? {} : { doing: '', job: '' }), ...(agent.status === 'error' ? { notice: agent.error } : {}) })
+      // Otherwise nobody knows why it thinks all the time and does nothing.
+      if (!busy() && unmeant === 4) { unmeant++; show({ notice: 'I hear talk that does not seem to be for me.' }) }
       showQuestion()
     },
     // What a step is called comes from the step itself, see engine/computer.ts.
     doing(tool, input) {
-      clearTimeout(push); push = undefined; acts ||= !!tool
+      clearTimeout(push); push = undefined; acts ||= !!tool; moves ||= !!tool && tool !== 'look'
       show({ reply: '', ...(input?.description ? { doing: oneLine(String(input.description), 90) } : {}), ...(!tool && input?.job ? { job: input.job } : {}) })
     },
-    ahead(key, steps) { acts = true; computer.ahead(key, steps) },
+    ahead(key, steps) { acts = moves = true; computer.ahead(key, steps) },
     says(text, done) {
       says = text
+      // It heard something and found nothing to do.
+      if (done) unmeant = spoke && !acts && SILENT.test(text) ? unmeant + 1 : 0
       if (done) { clearTimeout(push); push = undefined; return show({ reply: SILENT.test(text) ? '' : text.slice(-4000) }) }
       // An answer to a question is shown while it is written. What it writes between steps is nobody's business.
       if (!acts && text.length > 80) push ??= setTimeout(() => { push = undefined; show({ reply: says.slice(-4000) }) }, 80)
@@ -261,5 +280,7 @@ export function run(mcp: { url: string; file: string }) {
 }
 /** "-", however it is written. */
 const SILENT = /^[\s\-–—.]*$/
-/** `acts`: it has used the computer for this task. */
-let says = '', acts = false, push: NodeJS.Timeout | undefined
+/** `acts`: it has used the computer for this task. `moves`: and not only looked at it. */
+let says = '', acts = false, moves = false, push: NodeJS.Timeout | undefined
+/** Whether the last words were spoken, and how often in a row they were not meant for it. */
+let spoke = false, unmeant = 0

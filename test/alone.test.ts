@@ -114,7 +114,7 @@ test('sign-in: signing out ends the work, and an expired sign-in keeps the task'
 test('sign-in: at the first start it takes the account that is there, and later it stays with your choice', async () => {
   const m = new Mac(); m.write_('out.claude', ''); m.write_('out.gemini', ''); await m.start()
   try {
-    await until(() => m.config.agent === 'codex', 'ChatGPT'); assert.match(m.ask.detail, /go to ChatGPT/)
+    await until(() => m.config.agent === 'codex' && /go to ChatGPT/.test(m.ask?.detail ?? ''), 'ChatGPT')
     await m.access('full'); m.write_('out.codex', ''); rmSync(join(m.dir, 'out.claude')); await m.restart(); await until(() => m.account('codex').state === 'out' && m.account('claude').state === 'in', 'the check'); await sleep(100); assert.equal(m.config.agent, 'codex')
     m.type('kaam'); await until(() => /signed in/.test(m.state.notice), 'the notice'); m.prefs({ agent: 'claude' }); await until(() => m.prompts.includes('kaam'), 'the task with the other account')
   } finally { await m.close() }

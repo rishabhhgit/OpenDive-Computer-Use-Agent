@@ -126,7 +126,8 @@ async function app(n: string): Promise<Target | null> {
   return want.every(w => has.includes(w)) && rest.every(w => MAKER.test(w)) || plain(t.app).join(' ') === want.join(' ') ? t : null
 }
 /** What to do for it, as the steps the AI would send. Null if this is not so simple after all. */
-export interface Plan { steps?: object[]; volume?: { by?: number; to?: number; mute?: boolean } }
+/** `named`: an app or a page by its name. After a question of the AI that can also be the answer to it. */
+export interface Plan { steps?: object[]; volume?: { by?: number; to?: number; mute?: boolean }; named?: true }
 export async function plan(said: string): Promise<Plan | null> {
   const w = wish(said)
   if (!w) return null
@@ -139,14 +140,14 @@ export async function plan(said: string): Promise<Plan | null> {
   if ('close' in w) {
     if (PLAYING.test(w.close)) return null
     const t = await app(w.close)
-    return t && !/^(com\.apple\.finder|explorer)$/i.test(t.bundle) ? { steps: [{ do: 'close', app: t.app }] } : null
+    return t && !/^(com\.apple\.finder|explorer)$/i.test(t.bundle) ? { steps: [{ do: 'close', app: t.app }], named: true } : null
   }
   if (w.media && PLAYING.test(w.open)) return null
   const site = Object.hasOwn(SITES, w.open) ? `https://${SITES[w.open]}` : ''
   if (w.within) {
     const b = await app(w.within)
-    return b && site && BROWSERS.test(b.bundle) ? { steps: [{ do: 'open', url: site, app: b.app }] } : null
+    return b && site && BROWSERS.test(b.bundle) ? { steps: [{ do: 'open', url: site, app: b.app }], named: true } : null
   }
   const t = await app(w.open)
-  return t ? { steps: [{ do: 'open', app: t.app }] } : site ? { steps: [{ do: 'open', url: site }] } : null
+  return t ? { steps: [{ do: 'open', app: t.app }], named: true } : site ? { steps: [{ do: 'open', url: site }], named: true } : null
 }

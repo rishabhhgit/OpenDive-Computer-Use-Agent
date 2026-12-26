@@ -26,7 +26,7 @@ export type Status = 'idle' | 'running' | 'waiting' | 'error'
 export interface Question { title: string; detail: string; choices: { id: string; title: string; detail?: string }[] }
 
 /** The agent as others see it. `run` changes whenever work starts or ends, so nothing left over from one task can act in the next. */
-export const agent = { status: 'idle' as Status, error: '', run: 0, queue: [] as string[], question: null as Question | null }
+export const agent = { status: 'idle' as Status, error: '', run: 0, queue: [] as string[], question: null as Question | null, /** What is going on is a simple command, without the model. */ alone: false }
 export const busy = () => agent.status === 'running' || agent.status === 'waiting'
 
 interface Hooks {
@@ -113,14 +113,16 @@ export async function send(text: string): Promise<void> {
   // What an error or a stop left behind goes first. Later on it would look like something new.
   await begin([...agent.queue.splice(0), text].join('\n'))
 }
+/** Something simple was done while the model was thinking about something else. */
+export function aside(text: string) { talk.push({ who: 'User', text }); did.push(text) }
 /** Does something simple without the model. Returns what you said meanwhile, or null if it did not work. Then the model gets it, as if nothing had happened. */
 export async function direct(text: string, act: () => Promise<void>): Promise<string[] | null> {
   clearTimeout(idle)
   agent.run++; reply = { key: '', text: '' }; starting = 'yes'; trouble = false
-  set('running'); times.now('did')
+  agent.alone = true; set('running'); times.now('did')
   const { run } = agent
   let done = true
-  try { await act() } catch { done = false }
+  try { await act() } catch { done = false } finally { agent.alone = false }
   if (run !== agent.run) return []
   const cancelled = (starting as string) === 'cancelled'
   starting = 'no'

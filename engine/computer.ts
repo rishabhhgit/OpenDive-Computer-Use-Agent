@@ -130,6 +130,8 @@ export async function look(i: any, gone?: AbortSignal): Promise<Shot> {
   hold(c); at('think')
   return { said: said(), image: r.image, note: 'That part of the screen, enlarged. Positions for steps still belong to the full screenshot.' }
 }
+/** Now and then Gemini writes a line break as a backslash and an n. In code and in paths of Windows these are meant as they are. */
+function lines(text: string) { return forGemini() && text.includes('\\n') && !/[\n\r"'`]|\\(?!n)|\b[a-z]:\\/i.test(text) ? text.replaceAll('\\n', '\n') : text }
 type Point = { x: number; y: number }
 function spot(c: Call, x: unknown, y: unknown): Point {
   const i = c.seen.image
@@ -359,7 +361,7 @@ async function step(c: Call, i: any): Promise<Rest> {
       return [0.1, 0.6]
     }
     case 'type': {
-      const text = String(i.text ?? '')
+      const text = lines(String(i.text ?? ''))
       if (!text || text.length > 5000) throw new UserError('Type between 1 and 5000 characters at a time.')
       const before = (await panel.call<Target>('target', {})).title, t = await act('type', { text }, [null], `type "${oneLine(text, 200)}"`, t => (!/[\n\r]/.test(text) ? '' : TERMINALS.test(t.bundle) ? `Run "${oneLine(text, 120)}" in ${t.app}?` : isChat(t) ? `Send this in ${t.app}?` : ''))
       if (BROWSERS.test(t.bundle)) {

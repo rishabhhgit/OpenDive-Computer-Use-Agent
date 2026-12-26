@@ -157,6 +157,11 @@ test('Gemini: it gets every picture as a file, because its program drops larger 
   // The screen of this Mac is 1440 x 900.
   assert.deepEqual(await click(500, 500), [[720, 450]]); assert.deepEqual(await click(100, 900), [[144, 810]]); assert.match((await m.act({ do: 'click', x: 1100, y: 5 })).text, /inside the 1000x1000/)
   assert.doesNotMatch(JSON.stringify(await m.rpc('tools/list')), /pixels|latest screenshot/i)
+  // A line break that it has written as two characters. In code and in a path of Windows they stay.
+  const typed = async (text: string) => { m.actions = []; await m.act({ do: 'type', text }); return m.actions.map(a => a.text).join('') }, two = '\\n'
+  assert.equal(await typed(`List${two}Milk${two}Eggs`), 'List\nMilk\nEggs'); for (const t of [`print("a${two}")`, `C:${two}otes`, `C:\\my${two}otes`, `one\nand ${two}`]) assert.equal(await typed(t), t)
+  // It counts as Return where a Return sends or runs something.
+  m.screen = { app: 'WhatsApp', bundle: 'net.whatsapp.WhatsApp' }; m.actions = []; await m.act({ do: 'type', text: `hello${two}` }); assert.deepEqual(m.actions.map(a => a.op), ['review', 'type']); m.screen = { controls: [{ kind: 'button', name: 'Send', x: 720, y: 90 }] }
   for (let i = 0; i < 4; i++) await m.use('look')
   assert.equal(readdirSync(folder).length, 3, 'only the last ones are kept')
   // Another one is chosen while it still works: it goes on counting as it did.

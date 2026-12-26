@@ -1,6 +1,5 @@
-import type { Again } from '../../engine/ears/again.ts'
-import type { Ear, Live } from '../../engine/ears/open.ts'
-import type { Reading } from '../../engine/ears/which.ts'
+import { type Ear, type Live } from '../../engine/ears/open.ts'
+import { astray } from '../../engine/ears/which.ts'
 
 // Decides when someone is speaking and turns each stretch of speech into text. Works on sound alone, 16,000 numbers a second, so it can be tested without a microphone.
 // The same rules about pauses, noise and "stop" as in native/Voice.swift on the Mac.
@@ -10,8 +9,8 @@ export type Said = { level: number } | { hearing: boolean } | { final: string; o
 
 /** One stretch of speech. `text`: what the quick listener has understood so far, `at`: when that last changed, and `reached`: how far it has listened.
  * `ended`: when its last sound was, and `silence`: for how long it was quiet after it before somebody went on.
- * `early`: what the others make of it, begun as soon as you may be done, up to which sound, and how they are told what the quick listener has understood. */
-interface Piece { early: { upTo: number; read: ReturnType<Again>; tell: (quick: Reading | null) => void } | null; reading: boolean; sound: Float32Array[]; began: number; ended: number; silence: number; era: number; text: string; at: number; reached: number; over: boolean; todo: Float32Array[]; live: Promise<Live | null>; busy: Promise<void> }
+ * `early`: what the slower listener makes of it, begun as soon as you may be done, and up to which sound. */
+interface Piece { early: { upTo: number; read: Promise<string | null> } | null; reading: boolean; sound: Float32Array[]; began: number; ended: number; silence: number; era: number; text: string; at: number; reached: number; over: boolean; todo: Float32Array[]; live: Promise<Live | null>; busy: Promise<void> }
 const some = (t: string) => /[\p{L}\p{N}]/u.test(t), size = (l: Float32Array[]) => l.reduce((n, s) => n + s.length, 0)
 export function join(l: Float32Array[]) { const all = new Float32Array(size(l)); let at = 0; for (const s of l) { all.set(s, at); at += s.length } return all }
 
@@ -24,11 +23,9 @@ export class Listener {
   pause = 0.65; longPause = 1.7
   /** What is on the screen, so that names are written right. */
   names: string[] = []
-  /** The first one follows you while you speak. `again`: reads a stretch once more with everything else this PC has, and decides which reading counts. */
+  /** `quick` follows you while you speak. If the PC can keep up with a second, slower one, its reading counts. */
   private tell: (s: Said) => void; private first: Ear
-  again: Again | null
-  /** Three times in a row that took too long. */
-  slow: () => void = () => {}
+  second: Ear | null
   /** Seconds of sound since the start. */
   private t = 0
   private floor = 0.002; private steady = 0; private same = 0; private shown = 0; private recent: Float32Array[] = []
@@ -36,7 +33,7 @@ export class Listener {
   /** What was said and has not been passed on yet, as each of the two has read it. */
   private said: { a: string; b: string } = { a: '', b: '' }; private shownUnsent = false; private ended = false
 
-  constructor(tell: (s: Said) => void, first: Ear, again: Again | null = null) { this.tell = tell; this.first = first; this.again = again }
+  constructor(tell: (s: Said) => void, first: Ear, second: Ear | null = null) { this.tell = tell; this.first = first; this.second = second }
 
   /** Someone may be speaking, even if no word has been recognised yet. */
   get talking() { return !!this.open || this.closing > 0 }
@@ -103,10 +100,8 @@ export class Listener {
       // In a noisy room there is never silence, so words that stopped changing also count.
       const stuck = (gone || !!p.text) && p.reached - p.at > (gone ? 2 : this.urgent(p.text) ? 0.5 : 2.5)
       // If you go on after all, that was for nothing, and it reads again at the end. In a long speech it waits for the end.
-      if (this.again && quiet > 0.2 && !gone && p.early?.upTo !== this.loudAt && this.t - p.began < 15 && !this.urgent(p.text)) {
-        // What it has begun to read was only a part of it.
-        p.early?.tell(null); p.early = null
-        if (!p.reading) { p.reading = true; p.early = this.read(p, () => { p.reading = false }) }
+      if (this.second && this.late < 3 && quiet > 0.2 && !p.reading && !gone && p.early?.upTo !== this.loudAt && this.t - p.began < 15 && !this.urgent(p.text)) {
+        p.reading = true; p.early = { upTo: this.loudAt, read: this.second.read(join(p.sound), this.names).catch(() => null).finally(() => { p.reading = false }) }
       }
       if (quiet > (short ? 0.28 : 0.5) || stuck || this.t - p.began > 40) this.close(p)
     }
@@ -115,26 +110,18 @@ export class Listener {
     if (this.open) { if (this.first.live && !this.open.text && this.open.reached - this.open.began > (this.unfinished(this.said.a) ? 3.5 : 2.4)) this.send() }
     else if (quiet > this.rest || this.urgent(this.said.a)) this.send()
   }
-  private read(p: Piece, done = () => {}): NonNullable<Piece['early']> {
-    let tell!: (quick: Reading | null) => void
-    const quick = new Promise<Reading | null>(ok => { tell = ok })
-    return { upTo: this.loudAt, tell, read: this.again!(join(p.sound), this.names, quick).catch(() => null).finally(done) }
-  }
   private close(p: Piece) {
     p.over = true; p.ended = this.loudAt; this.open = null; this.closed = p; this.closing++
     const sound = join(p.sound), before = this.last, seconds = sound.length / RATE
-    // What it has understood while you spoke is as good as reading everything again, and it is there sooner.
-    const a = p.busy.then(() => p.live).then(async l => l ? l.end() : { text: p.era === this.era ? await this.first.read(sound) : '', mark: '' }).catch(() => ({ text: p.text, mark: '' }))
-    let more = p.early?.upTo === p.ended ? p.early : null
-    if (!more) { p.early?.tell(null); if (this.again && p.era === this.era) more = this.read(p) }
-    if (more) { const { tell } = more; void a.then(r => tell(p.era === this.era ? r : null)) }
-    // The others may take their time, but you should not have to wait for them.
-    const b = more ? Promise.race([more.read, a.then(() => new Promise<null>(ok => setTimeout(ok, 900 + seconds * 300, null)))]) : Promise.resolve(null)
+    // What it has understood while you spoke is as good as reading everything again, and it is there sooner. Only if it went astray it is read once more.
+    const a = p.busy.then(() => p.live).then(l => l?.end() ?? '').catch(() => '').then(async t => (p.era !== this.era || !astray({ text: t, mark: '' }) ? t : some(t) ? (await this.first.read(sound, [], 'en')) || t : this.first.read(sound))).catch(() => p.text)
+    // The second one may take its time, but you should not have to wait for it.
+    const b = this.second && p.era === this.era && this.late < 3 ? Promise.race([p.early?.upTo === p.ended ? p.early.read : this.second.read(sound, this.names).catch(() => null), new Promise<null>(ok => setTimeout(ok, 1200 + seconds * 300, null))]) : Promise.resolve(null)
     this.last = Promise.all([a, b, before]).then(([a, b]) => {
       this.closing--
       if (this.ended || p.era !== this.era) return
-      if (more && b) this.late = 0; else if (more && ++this.late > 2) { this.late = 0; this.slow() }
-      const quick = (some(a.text) ? a.text : p.text).trim(), slow = b?.text.trim() ?? '', t = some(slow) ? slow : quick, o = some(slow) ? b!.other.trim() || t : quick
+      if (this.second) this.late = b === null ? this.late + 1 : 0
+      const quick = (some(a) ? a : p.text).trim(), slow = b?.trim() ?? '', t = some(slow) ? slow : quick, o = some(quick) ? quick : t
       // One short word is easily misheard, and missing "stop" matters most, so every guess counts.
       const stop = [t, ...(t.split(/\s+/).length < 3 ? [p.text, o] : [])].find(x => x && this.urgent(x))
       if (stop) { this.said = { a: stop, b: stop }; return this.send() }

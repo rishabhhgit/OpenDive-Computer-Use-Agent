@@ -3,7 +3,7 @@ import { closeSync, existsSync, openSync, rmSync, statSync, writeFileSync, write
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { fetchFile, FINDER, have, NEMOTRON, path, QWEN, SRAVAANI } from '../../engine/ears/fetch.ts'
+import { fetchFile, have, NEMOTRON, path, QWEN } from '../../engine/ears/fetch.ts'
 import type { Board } from '../ui/board.ts'
 import type { FromApp } from '../ui/bridge.ts'
 import type { FromEars, ToEars } from './hear.ts'
@@ -18,11 +18,9 @@ export class Ears {
   private child: UtilityProcess | null = null; private on = false; private ready = false; private plain: boolean; private mark: string; private never: string; private loading: Promise<void> | null = null; private words: ToEars | null = null; private fails = 0; private rest: NodeJS.Timeout | undefined
   /** What is being said and has not been passed on. */
   private now = { talking: false, unsent: '' }
-  /** The languages of India are likely spoken here. */
-  private india: boolean
-  constructor(data: string, twice: boolean, india: boolean, tell: (m: FromApp) => void, heard: (h: Heard) => void, state: (s: Partial<Board['speech']>) => void, limited: () => Promise<boolean>) { this.limited = limited; this.want = twice; this.dir = join(data, 'models'); this.india = india || existsSync(`${path(this.dir, SRAVAANI)}.part`); this.mark = join(data, 'models', 'without-graphics-card.txt'); this.never = join(data, 'models', 'without-second-listener.txt'); this.slow = existsSync(this.never); this.plain = existsSync(this.mark); this.log = join(data, 'ears.log'); this.tell = tell; this.heard = heard; this.state = state }
+  constructor(data: string, twice: boolean, tell: (m: FromApp) => void, heard: (h: Heard) => void, state: (s: Partial<Board['speech']>) => void, limited: () => Promise<boolean>) { this.limited = limited; this.want = twice; this.dir = join(data, 'models'); this.mark = join(data, 'models', 'without-graphics-card.txt'); this.never = join(data, 'models', 'without-second-listener.txt'); this.slow = existsSync(this.never); this.plain = existsSync(this.mark); this.log = join(data, 'ears.log'); this.tell = tell; this.heard = heard; this.state = state }
   /** At the start: whether everything is there. Then it gets ready at once, so that your first word is not lost. */
-  begin() { this.show(); if (have(this.dir, NEMOTRON)) this.wake() }
+  begin() { const there = have(this.dir, NEMOTRON); this.state({ ready: there, loading: null, problem: '' }); if (there) this.wake() }
 
   private send(m: ToEars) { this.child?.postMessage(m) }
   private wake() {
@@ -41,17 +39,11 @@ export class Ears {
       // Once more. If it cannot run here at all, that would only heat the PC.
       if (this.on && ++this.fails < 3) { this.wake(); this.send({ on: true }) } else if (this.on) { this.stop(); this.heard({ failed: 'Listening stopped, because the speech model does not run on this PC. Details are in ears.log. You can type instead.' }) }
     })
-    this.ready = false; this.given.clear()
+    this.ready = false
     if (this.words) this.send(this.words)
-    this.give()
   }
-  /** The other models it has got so far, each once. */
-  private given = new Set<string>()
-  private give() { for (const [m, as] of [[FINDER, 'which'], [SRAVAANI, 'india']] as const) if (this.child && !this.given.has(as) && have(this.dir, m)) { this.given.add(as); this.send(as === 'which' ? { which: path(this.dir, m) } : { india: path(this.dir, m) }) } }
   private received(m: FromEars) {
-    if ('ready' in m) { this.ready = true; this.fails = 0; this.pace = m.pace; void this.more(); if (!this.on) this.later() }
-    // Somebody speaks one of them here after all.
-    if ('spoken' in m) { this.india = true; void this.more(false, new Intl.DisplayNames(['en'], { type: 'language' }).of(m.spoken)); return }
+    if ('ready' in m) { this.ready = true; this.fails = 0; this.pace = m.pace; void this.again(); if (!this.on) this.later() }
     if ('failed' in m) { this.ready = true; this.fails = 9; this.child?.kill(); if (this.on) { this.stop(); this.heard({ failed: `The speech model could not be started: ${m.failed}` }) } return }
     if ('second' in m) { if (!m.second) this.tooSlow(); return this.show() }
     if ('unsent' in m) this.now = m
@@ -60,25 +52,6 @@ export class Ears {
     if (!this.on) return
     if ('level' in m || 'hearing' in m || 'final' in m) this.heard(m)
   }
-  /** What it needs besides the first model, one after the other. The connection of a phone is not for that, unless you ask for it. `spoken`: a language that somebody has just spoken and that is still missing. */
-  private async more(asked = false, spoken = ''): Promise<void> {
-    const missing = () => !have(this.dir, FINDER) || (this.india && !have(this.dir, SRAVAANI))
-    if (missing() && !this.getting) {
-      const wait = !asked && await this.limited()
-      if (spoken) this.heard({ state: wait ? `That sounds like ${spoken}. For that I have to load 660 MB once, see Languages in the settings.` : `That sounds like ${spoken}. I load my ears for it now: 660 MB, only once.` })
-      if (!wait && !this.getting) {
-        const { signal } = this.getting = new AbortController()
-        try {
-          await fetchFile(this.dir, FINDER, () => {}, fetch, signal); this.give()
-          if (this.india && !have(this.dir, SRAVAANI)) { this.part = 0; this.show(); await fetchFile(this.dir, SRAVAANI, p => { this.part = p; this.show() }, fetch, signal); this.give(); this.heard({ state: 'I understand Marathi, Tamil and 10 more languages of India now.' }) }
-        } catch (e) { console.error(e); if (asked || spoken) this.heard({ state: e instanceof Error ? e.message : String(e) }) } finally { this.getting = null; this.part = null }
-      }
-    }
-    this.show(); await this.again()
-  }
-  private getting: AbortController | null = null; private part: number | null = null
-  /** You want the languages of India. */
-  addIndia() { this.india = true; void this.more(true) }
   /** A second, slower model that seldom mishears a name. It comes by itself, but only on a PC that is quick and has room for it: its download is twice as large. */
   private pace = 9; private slow: boolean; private want: boolean; private second: AbortController | null = null
   private get able() { return !this.slow && this.pace < 0.46 && totalmem() > 11e9 }
@@ -97,7 +70,7 @@ export class Ears {
   }
   /** Whether you want the second one. */
   twice(on: boolean) { this.want = on; if (on) return void this.again(true); this.second?.abort(); this.second = null; this.send({ second: null }); this.show() }
-  private show(part?: number) { this.state({ ready: have(this.dir, NEMOTRON), loading: null, problem: '', india: have(this.dir, SRAVAANI) ? 'on' : this.part !== null ? 'loading' : this.india ? 'waiting' : 'off', indiaPart: this.part ?? 0, twice: !this.want ? 'off' : part !== undefined || this.second ? 'loading' : have(this.dir, QWEN) && !this.slow ? 'on' : this.pace < 9 && !this.able ? 'slow' : 'waiting', part: part ?? 0 }) }
+  private show(part?: number) { this.state({ ready: have(this.dir, NEMOTRON), loading: null, problem: '', twice: !this.want ? 'off' : part !== undefined || this.second ? 'loading' : have(this.dir, QWEN) && !this.slow ? 'on' : this.pace < 9 && !this.able ? 'slow' : 'waiting', part: part ?? 0 }) }
   names(names: string[]) { this.send({ names }) }
   /** After a while without listening it gives its memory back. It is ready again within one or two seconds, and what you say meanwhile is kept. */
   private later() { clearTimeout(this.rest); this.rest = setTimeout(() => { const c = this.child; this.child = null; c?.kill() }, 3 * 60_000) }
@@ -110,7 +83,7 @@ export class Ears {
     }, e => { this.state({ ready: false, loading: null, problem: e instanceof Error ? e.message : String(e) }) }).finally(() => { this.loading = null })
   }
   start() {
-    if (!have(this.dir, NEMOTRON)) { void this.load(); return this.heard({ failed: 'My ears are being loaded: 750 MB, only once. You can type meanwhile.' }) }
+    if (!have(this.dir, NEMOTRON)) { void this.load(); return this.heard({ failed: 'My ears for Hindi and English are being loaded: 750 MB, only once. You can type meanwhile.' }) }
     this.on = true; this.fails = 0; this.now = { talking: false, unsent: '' }
     this.wake(); this.send({ on: true }); this.tell({ ears: 'start' })
   }
@@ -123,5 +96,5 @@ export class Ears {
   review(on: boolean) { this.send({ review: on }) }
   /** From the page: sound, or why there is none. */
   from(m: unknown) { if (!this.on) return; if (m instanceof Float32Array) this.send({ sound: m }); else if (typeof m === 'string') { this.stop(); this.heard({ failed: m }) } }
-  close() { clearTimeout(this.rest); this.second?.abort(); this.getting?.abort(); const c = this.child; this.child = null; c?.kill() }
+  close() { clearTimeout(this.rest); this.second?.abort(); const c = this.child; this.child = null; c?.kill() }
 }

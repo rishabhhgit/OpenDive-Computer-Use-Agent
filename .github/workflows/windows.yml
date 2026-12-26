@@ -71,15 +71,15 @@ jobs:
       - name: The hands and eyes, on the screen
         if: always()
         run: node --test --test-timeout=60000 test/windows.screen.ts
-      - name: Keep the speech models
+      - name: Keep the speech model
         if: always()
         uses: actions/cache@v4
-        with: { path: speech, key: nemotron-3.5-sravaani-1.0 }
-      - name: The speech models, and voices in other languages
+        with: { path: speech, key: nemotron-3.5-q8 }
+      - name: The speech model
         if: always()
         env: { OPENDIVE_MODELS: '${{ github.workspace }}/speech' }
         run: |
-          node -e "import('./engine/ears/fetch.ts').then(async m => { for (const f of [m.NEMOTRON, m.FINDER, m.SRAVAANI]) await m.fetchFile('speech', f, () => {}); process.exit(0) })"
+          node -e "import('./engine/ears/fetch.ts').then(m => m.fetchFile('speech', m.NEMOTRON, () => {})).then(() => process.exit(0))"
           node test/windows.ears.ts
       - name: The second speech model, for quick PCs
         if: github.event_name == 'workflow_dispatch'

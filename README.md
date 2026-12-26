@@ -32,7 +32,7 @@ You do this once. macOS may close the app when you allow something. It then come
 1. Download [OpenDive-Setup.exe](https://github.com/rishabhhgit/OpenDive-Computer-Use-Agent/releases/latest/download/OpenDive-Setup.exe) and open it. It installs for you alone and needs no administrator.
 2. Windows warns about it, because this project has no certificate for signing Windows apps. If you trust it, click **More info**, then **Run anyway**. Otherwise [build it yourself](#commands).
    If it says that **Smart App Control** has blocked it, there is no such button. On such a PC no app runs that is neither signed nor well known, and you can only switch that off for the whole PC (Windows Security > App & browser control). Do that only if you are fine with losing this protection.
-3. The first page of the window shows what is still missing: your AI account, how much it may do, the microphone, and its ears, which are loaded once (750 MB, in India 1.4 GB).
+3. The first page of the window shows what is still missing: your AI account, how much it may do, the microphone, and its ears for Hindi and English, which are loaded once (750 MB).
 
 You need Windows 11, or Windows 10 from version 2004 on, and a PC with an x64 processor.
 
@@ -77,7 +77,7 @@ The agent works in whatever app is in front, so the window moves out of the way 
 It finds out by itself which language you speak, sentence by sentence, and answers in the same one.
 
 * **On a Mac, 41:** Hindi, English, Marathi, Malayalam, Tamil, Telugu, Kannada, Bengali, Gujarati, Punjabi, Odia, Nepali, Urdu, Spanish, Portuguese, French, Italian, German, Dutch, Swedish, Danish, Norwegian, Finnish, Estonian, Polish, Czech, Slovak, Croatian, Romanian, Hungarian, Bulgarian, Greek, Russian, Ukrainian, Turkish, Arabic, Hebrew, Vietnamese, Chinese, Japanese and Korean. The last 28 need the second listener, which loads by itself when you first talk.
-* **On Windows, 42:** the same, and Assamese. Marathi, Malayalam, Tamil, Telugu, Kannada, Bengali, Gujarati, Punjabi, Odia, Assamese, Nepali and Urdu need one more model (660 MB). It loads by itself on a PC that is set to India or a country next to it, and otherwise once somebody has spoken one of them there, or with the button in the settings.
+* **On Windows:** Hindi and English for now, and both mixed.
 
 It is best at Hindi, English and both mixed. In the others it mishears more, and the AI works out what you meant. You can also type in any language your AI knows.
 
@@ -128,7 +128,7 @@ A computer agent can make mistakes, and text on a web page or in a message can t
 
 ## What leaves your computer
 
-Speech is turned into text on your own computer. On a Mac two recognizers do that: Apple's, and a second one that is loaded once when you first talk (780 MB, not over a phone's hotspot, and you can switch it off). Two of them seldom mishear the same word, so where they differ the AI gets both readings and works out what you said. A small third model only names the language. On Windows it is the same second model, with one for the languages of India where they are spoken (660 MB) and a more exact one on quick PCs (1.5 GB). None of them loads over a connection with a limit. The sound itself never leaves your computer. The text of your instructions goes to the AI you chose, through its company's program. While it works, so do pictures of the main screen, the name of the app in front, the title of its window, and the names of its buttons and fields.
+Speech is turned into text on your own computer. On a Mac two recognizers do that: Apple's, and a second one that is loaded once when you first talk (780 MB, not over a phone's hotspot, and you can switch it off). Two of them seldom mishear the same word, so where they differ the AI gets both readings and works out what you said. A small third model only names the language. On Windows it is the same second model, and a more exact one joins it on quick PCs. The sound itself never leaves your computer. The text of your instructions goes to the AI you chose, through its company's program. While it works, so do pictures of the main screen, the name of the app in front, the title of its window, and the names of its buttons and fields.
 To look for updates, the app asks GitHub for the newest version. It sends nothing about you or your computer with that, but GitHub sees your internet address, as with any page.
 Nothing goes anywhere else. There are no analytics and no accounts with OpenDive.
 
@@ -169,4 +169,4 @@ The code is meant to stay small: no packages at run time, no build system beyond
 
 [MIT](LICENSE)
 
-The speech models are not part of this repository. The app loads them from Hugging Face when you use speech, in the form that the authors of transcribe.cpp have made of them: [Nemotron 3.5 ASR](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) by NVIDIA (OpenMDW 1.1), [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) by Alibaba (Apache 2.0) and [VoxLingua107 ECAPA-TDNN](https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa) by SpeechBrain (Apache 2.0), and on Windows [SraVaani 1.0](https://huggingface.co/ARTPARK-IISc/SraVaani-1.0) by ARTPARK at the Indian Institute of Science (MIT), in the form that [Henil1](https://huggingface.co/Henil1/Sravaani-1.0-GGUF) has made of it (MIT). All of them are run by [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT).
+The speech models are not part of this repository. The app loads them from Hugging Face when you use speech, in the form that the authors of transcribe.cpp have made of them: [Nemotron 3.5 ASR](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) by NVIDIA (OpenMDW 1.1), [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) by Alibaba (Apache 2.0) and [VoxLingua107 ECAPA-TDNN](https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa) by SpeechBrain (Apache 2.0), all run by [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT).

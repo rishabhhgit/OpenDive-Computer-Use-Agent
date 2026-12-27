@@ -50,7 +50,7 @@ namespace OpenDive {
 
     // MARK: How fast
     public static string Speed = "balanced";
-    static double Glide => Speed == "deliberate" ? 0.45 : Speed == "fast" ? 0.05 : 0.16;
+    static double Glide => Speed == "deliberate" ? 0.45 : Speed == "fast" ? 0.04 : 0.1;
     static int Chunk => Speed == "deliberate" ? 1 : Speed == "fast" ? 16 : 6;
     static double Gap => Speed == "deliberate" ? 0.03 : 0.012;
     static double Pen => (Speed == "deliberate" ? 700 : Speed == "fast" ? 2600 : 1600) * Win.Scale;
@@ -69,7 +69,15 @@ namespace OpenDive {
       if (to is Spot p) { var s = Win.Screen; i.With.Mouse.X = (int)((p.X + 0.5) * 65536 / s.Width); i.With.Mouse.Y = (int)((p.Y + 0.5) * 65536 / s.Height); i.With.Mouse.Flags |= 0x8001; }
       return i;
     }
-    static void Move(Spot p) => Send(Mouse(0, 0, p));
+    static void Move(Spot p) { left = p; Send(Mouse(0, 0, p)); }
+    /// Where your pointer was before the agent needed it, and where the agent has left it.
+    static Spot? home, left;
+    public static void Fresh() { home = null; left = null; }
+    /// Your pointer goes back to where it was, unless you have moved it yourself meanwhile.
+    public static void Back() {
+      if (home is Spot to && left is Spot was && Win.GetCursorPos(out var now) && Math.Abs(now.X - was.X) < 4 && Math.Abs(now.Y - was.Y) < 4) Move(to);
+      Fresh();
+    }
     /// Somebody who has swapped the buttons means the button that clicks, not the one on the left.
     static void Button(bool right, bool down) { var swap = Win.GetSystemMetrics(23) != 0; Send(Mouse(right != swap ? (down ? 8u : 16u) : (down ? 2u : 4u))); }
     static readonly HashSet<ushort> far = new HashSet<ushort> { 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x5D };
@@ -111,6 +119,7 @@ namespace OpenDive {
     const double Beat = 1.0 / 90;
     static void GlideTo(Spot to, double since, double? over = null, Spot? start = null) {
       Spot from; if (start is Spot s) from = s; else Win.GetCursorPos(out from);
+      if (home == null && Win.GetCursorPos(out var mine)) home = mine;
       var n = Math.Max(2, (int)((over ?? Glide) * 90));
       for (var i = 1; i <= n; i++) {
         Going(since);

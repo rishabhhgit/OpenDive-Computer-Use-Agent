@@ -8,6 +8,36 @@ extension Color {
   static func named(_ n: String) -> Color { ["red": .red, "orange": .orange, "yellow": .yellow, "green": .green, "blue": .blue, "purple": .purple, "pink": .pink, "white": .white, "cyan": .cyan][n.lowercased()] ?? .red }
 }
 
+/// The agent's own cursor. You see where it moves, clicks and types, and never take it for yours.
+@MainActor final class Hand: ObservableObject {
+  /// Nil: it is not at work with the mouse or keyboard.
+  @Published var at: CGPoint?
+  /// It is writing.
+  @Published var writes = false
+}
+private struct HandView: View {
+  @ObservedObject var h: Hand
+  let theme: Theme
+  @Kept private var blink = false
+  var body: some View {
+    if let p = h.at {
+      ZStack(alignment: .topLeading) {
+        Pointer().fill(theme.accent).overlay { Pointer().stroke(.white, style: StrokeStyle(lineWidth: 2, lineJoin: .round)) }.frame(width: 20, height: 28).shadow(color: .black.opacity(0.35), radius: 3, y: 1.5)
+        if h.writes {
+          HStack(spacing: 4) { Text("Typing").font(.system(size: 12, weight: .semibold)); RoundedRectangle(cornerRadius: 1).frame(width: 2, height: 13).opacity(blink ? 0.15 : 1) }
+            .foregroundStyle(.white).padding(.horizontal, 9).padding(.vertical, 5).background(Capsule().fill(theme.accent)).overlay(Capsule().strokeBorder(.white.opacity(0.9), lineWidth: 1.5)).fixedSize().offset(x: 18, y: 22)
+            .onAppear { withAnimation(.easeInOut(duration: 0.45).repeatForever()) { blink = true } }.onDisappear { blink = false }
+        }
+      }
+      // Its tip is exactly where the click goes.
+      .offset(x: p.x, y: p.y).transition(.opacity)
+    }
+  }
+}
+private struct Pointer: SwiftUI.Shape {
+  func path(in r: CGRect) -> Path { Path { p in p.move(to: .zero); for (x, y) in [(0.0, 22.0), (5.4, 17.2), (9.2, 25.6), (13.4, 23.8), (9.7, 15.6), (16.8, 15.6)] { p.addLine(to: CGPoint(x: x, y: y)) }; p.closeSubpath() } }
+}
+
 @MainActor final class Drawings: ObservableObject {
   @Published var shapes: [Shape] = []
   /// Where the agent is about to click, and a number that changes with every click.
@@ -23,7 +53,7 @@ extension Color {
 }
 struct DrawingsView: View {
   @ObservedObject var d: Drawings
-  let life: Life, swimmer: Swimmer
+  let life: Life, swimmer: Swimmer, hand: Hand
   var body: some View {
     let theme = Theme.named(d.me.theme)
     ZStack(alignment: .topLeading) {
@@ -32,6 +62,7 @@ struct DrawingsView: View {
       ForEach(d.shapes) { s in Drawn(s: s).transition(.opacity) }
       if let p = d.spot { Ripple().offset(x: p.x - 30, y: p.y - 30).id(d.press) }
       if d.diving { Diver(me: d.me, life: life, swimmer: swimmer).transition(.opacity) }
+      HandView(h: hand, theme: theme)
     }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).allowsHitTesting(false)
   }
 }

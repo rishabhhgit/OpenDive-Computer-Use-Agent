@@ -165,7 +165,7 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     // A quick click counts, although the pointer has only just come, and one beside it still goes to the app behind.
     let goal = middle(part[.bar]!); var quick: [Bool] = []
     func go(_ all: [CGPoint]) async { at = NSPoint(x: -500, y: -500); o.track(); await wait(0.6); for p in all { at = place(o.orb, p); o.track(ahead: true); await wait(0.012) } }
-    await go([CGPoint(x: goal.x, y: goal.y + 90), CGPoint(x: goal.x, y: goal.y + 60)]); quick.append(!o.panel.ignoresMouseEvents)
+    await go([CGPoint(x: goal.x, y: goal.y + 115), CGPoint(x: goal.x, y: goal.y + 60)]); quick.append(!o.panel.ignoresMouseEvents)
     // It has stopped there.
     await wait(0.25); quick.append(o.panel.ignoresMouseEvents && !b.over)
     await go([CGPoint(x: goal.x, y: goal.y + 40), CGPoint(x: goal.x, y: goal.y + 60)]); quick.append(o.panel.ignoresMouseEvents)
@@ -215,6 +215,10 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     check(out == [], "in every corner of the screen all of it can be seen and pressed, and it comes back there \(out)")
     o.home(); await wait(0.1); let back = o.at
     check(!b.moved && abs(back.x - whole.midX) < 1, "it goes back to the top when you ask")
+    // The agent has a cursor of its own while it works, and it is gone afterwards.
+    o.layer.level = low; b.ask = nil; b.status = "running"; o.follow(); o.hand(at: CGPoint(x: 300, y: 200)); let first = o.hand.at
+    o.hand(at: nil, writes: true); let writing = o.hand.at == first && o.hand.writes && o.layer.isVisible; b.status = "idle"; o.follow()
+    check(first == CGPoint(x: 300, y: 200) && writing && o.hand.at == nil && !o.hand.writes, "the agent has a cursor of its own while it works and types")
     // A newer version never shows up at the logo, only in the settings.
     b.ask = nil; b.status = "idle"; b.update = Update(state: "ready", version: "1.1.0"); let calm = b.card == nil
     // The window: every tab, the cross, every page scrolls, and it can be taken anywhere but where you write.

@@ -10,6 +10,8 @@ export async function until<T>(f: () => T | Promise<T>, what: string, ms = 6000)
   throw new Error(`Waited too long for ${what}`)
 }
 const START = { app: 'Notes', bundle: 'com.apple.Notes', title: 'My note', controls: [] as object[], texts: [] as object[], /** What is there after so many scrolls. */ pages: [] as { texts: object[]; controls: object[] }[], /** What is really at a place. */ under: null as null | ((x: number, y: number) => string), sees: true, control: true, label: '', kind: 'button', image: '' }
+/** What is installed there. Names in small letters come from what was said, and most of them are no apps. */
+const APPS = ['Safari', 'Google Chrome', 'Notes', 'Photo Booth', 'Photos', 'Music', 'Terminal', 'WhatsApp']
 type Screen = typeof START & {
   /** The mouse was used since the agent last looked; `touch`: it will be used while the screen settles. */
   used: boolean; touch: boolean
@@ -69,7 +71,10 @@ export class Mac {
       case 'yours': { const used = !!s.used; if (used) this.s = { ...this.s, used: false }; return { used } }
       case 'look': return { image: s.image ? readFileSync(s.image).toString('base64') : Buffer.from(m.area ? 'part' : 'jpg').toString('base64'), width: 1280, height: 800, screenWidth: 1440, screenHeight: 900, front: { app: s.app, bundle: s.bundle, title: s.title }, controls: s.controls, texts: s.texts, ...s.pages?.[Math.min(this.scrolled, s.pages.length - 1)], area: m.area }
       case 'target': return { app: s.app, bundle: s.bundle, title: s.title, label: m.x != null && s.under ? s.under(m.x, m.y) : s.label, kind: s.kind }
-      case 'find': return m.app === 'Nothing' ? { error: 'There is no app called "Nothing".' } : { app: m.app, bundle: `test.${m.app.toLowerCase()}` }
+      case 'find': {
+        const small = m.app === m.app.toLowerCase(), has = small ? APPS.find(a => a.toLowerCase() === m.app) ?? APPS.find(a => ` ${a.toLowerCase()} `.includes(` ${m.app} `)) : m.app
+        return !has || m.app === 'Nothing' ? { error: `There is no app called "${m.app}".` } : { app: has, bundle: /^(Safari|Google Chrome)$/.test(has) && small ? `com.${has === 'Safari' ? 'apple.Safari' : 'google.Chrome'}` : `test.${has.toLowerCase()}` }
+      }
       case 'browser': return { app: 'Safari', bundle: 'com.apple.Safari' }
       case 'quit': if (this.halted) return { error: 'STOPPED' }; this.actions.push(m); return { done: !s.stays }
     }

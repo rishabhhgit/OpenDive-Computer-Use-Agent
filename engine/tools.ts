@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
+import { agent, ending, enough } from './agent.ts'
 import * as computer from './computer.ts'
 import { CMD, errText, PC, UserError, WIN } from './util.ts'
 
@@ -26,7 +27,7 @@ const TOOLS: Record<string, { description: string; inputSchema: object; run(i: a
       path: { type: 'array', items: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }, description: 'For drawing by hand: the points [x, y] of one stroke, 2 to 200, drawn as a smooth curve without lifting the pen' },
       seconds: num('wait: 0.1 to 10. key: how long to hold it, up to 5, for games'),
       review: str('Only for steps that are hard to undo or visible to others. A short question such as "Send this email to Asha?". The user can cancel for a few seconds before the step happens'),
-    }, ['do']) } }, ['steps']),
+    }, ['do']) }, last: { type: 'boolean', description: 'true if the task is surely finished after these steps, and there is nothing to read, check or say. It ends then, and the user does not wait for you' } }, ['steps']),
     run: computer.act,
   },
   draw: {
@@ -64,8 +65,11 @@ export async function serve(): Promise<string> {
       try {
         const t = Object.hasOwn(TOOLS, m.params?.name) ? TOOLS[m.params.name] : undefined
         if (!t) throw new UserError(`There is no tool called ${m.params?.name}.`)
+        if (ending()) throw new UserError('The task is over. Answer only "-".')
+        const { run } = agent
         const s = await t.run(m.params.arguments ?? {}, gone.signal)
         ok({ content: [...(s.said ? [{ type: 'text', text: s.said }] : []), { type: 'text', text: s.note }, ...(s.image ? [{ type: 'image', data: s.image, mimeType: 'image/jpeg' }] : [])] })
+        if (s.over) enough(run)
       } catch (e) { ok({ content: [{ type: 'text', text: errText(e) }], isError: true }) }
     })
   })

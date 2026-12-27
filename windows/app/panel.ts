@@ -233,11 +233,11 @@ export class Panel {
     this.set(c)
     if (typeof o.notice === 'string') this.say(o.notice)
     this.stir()
-    if (working(this.b) && !was) { this.set({ notice: '' }); this.calledOff = this.acted = false; this.w.pages({ play: 'job', text: 'think' }) }
+    if (working(this.b) && !was) { this.set({ notice: '' }); this.calledOff = this.acted = false; this.w.hands.send({ op: 'fresh' }); this.w.pages({ play: 'job', text: 'think' }) }
     // What it is doing right now shows on the faces of the logo and the pet.
     if (o.job) this.w.pages({ play: 'job', text: String(o.job) })
     if (o.feel === 'loved') this.w.pages({ play: 'loved' })
-    if (was && !working(this.b)) { this.doneAt = uptime(); if (!this.b.up && (this.b.reply || this.b.notice)) this.show(); this.finished() }
+    if (was && !working(this.b)) { this.doneAt = uptime(); if (!this.b.up && (this.b.reply || this.b.notice)) this.show(); this.finished(); this.w.hands.send({ op: 'back' }) }
     return {}
   }
   /** You come first: wait until you let go of the mouse and keyboard. */
@@ -261,8 +261,10 @@ export class Panel {
     if (this.drafting) throw new Failure('The user is typing to you, so nothing was done. Look again in a moment.')
     const mouse = MOUSE.has(op), path = Array.isArray(o.path) ? o.path as [number, number][] : [], end = path.at(-1) ?? (op === 'drag' ? [o.x2, o.y2] : [o.x, o.y]), { id: _, op: __, ...rest } = o
     this.acted = true
+    // Its own cursor shows where it works.
+    const [x, y] = path[0] ?? [o.x, o.y]; this.w.pages(mouse ? { play: 'hand', ...this.w.page(x, y) } : { play: 'write' })
     if (mouse) { this.w.bar.through(true); if (op === 'click') this.w.pages({ play: 'point', ...this.w.page(o.x, o.y) }); this.w.pages({ play: 'swim', ...this.w.page(end[0], end[1]) }) }
-    try { return await this.w.hands.call(op, rest, 60_000) } finally { if (mouse) this.w.bar.through(false) }
+    try { return await this.w.hands.call(op, rest, 60_000) } finally { if (mouse) this.w.bar.through(false); if (op === 'drag') this.w.pages({ play: 'hand', ...this.w.page(end[0], end[1]) }) }
   }
 
   // ---------- your voice ----------

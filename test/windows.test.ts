@@ -160,7 +160,12 @@ test('you come first: a step waits until you let go of the mouse', async () => {
 test('the agent’s clicks go through the logo, and the pet comes along', async () => {
   t.hands.length = 0; t.pages.length = 0
   await t.panel.received({ op: 'click', id: 3, x: 300, y: 150, bundle: 'notepad' })
-  assert.deepEqual(t.hands, ['through', 'solid']); assert.deepEqual(t.pages.filter(p => p.play), [{ play: 'point', x: 200, y: 100 }, { play: 'swim', x: 200, y: 100 }]); assert.deepEqual(t.done.at(-1), { op: 'click', x: 300, y: 150, bundle: 'notepad' })
+  assert.deepEqual(t.hands, ['through', 'solid']); assert.deepEqual(t.pages.filter(p => p.play), [{ play: 'hand', x: 200, y: 100 }, { play: 'point', x: 200, y: 100 }, { play: 'swim', x: 200, y: 100 }]); assert.deepEqual(t.done.at(-1), { op: 'click', x: 300, y: 150, bundle: 'notepad' })
+})
+test('the agent has a cursor of its own, also while it types, and gives yours back at the end', async () => {
+  t.pages.length = 0; await t.panel.received({ op: 'type', id: 4, text: 'hello', bundle: 'notepad' }); assert.deepEqual(t.pages.filter(p => p.play), [{ play: 'write' }])
+  t.pages.length = 0; await t.panel.received({ op: 'drag', id: 5, x: 30, y: 60, x2: 300, y2: 150, bundle: 'notepad' }); assert.deepEqual(t.pages.filter(p => p.play === 'hand'), [{ play: 'hand', x: 20, y: 40 }, { play: 'hand', x: 200, y: 100 }])
+  t.hands.length = 0; t.panel.pressed('typed', 'SAY hello'); await until(() => t.b.reply, 'the answer'); await idle(t); await sleep(20); assert.deepEqual(t.hands.filter(o => o === 'fresh' || o === 'back'), ['fresh', 'back']); t.panel.pressed('dismiss')
 })
 test('before something hard to undo it waits, and any other word than yes calls it off', async () => {
   const ask = async (f: () => void) => { t.panel.pressed('typed', 'HANG'); await until(() => t.b.status === 'running' && t.b.doing, 'the task'); let ok: any; const before = t.done.length; void t.panel.received({ op: 'review', id: 9, text: 'Send this?', seconds: 0.3 }).then(() => { ok = true }); await until(() => t.b.review, 'the card'); assert.equal(card(t.b), 'review'); f(); await until(() => ok, 'the end'); assert.equal(t.b.review, null); assert.equal(t.done.length, before); t.panel.pressed('stop'); await idle(t) }

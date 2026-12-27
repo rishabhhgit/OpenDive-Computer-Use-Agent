@@ -4,6 +4,7 @@ import { readFileSync, statSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { whole } from '../engine/backends/claude.ts'
 import { empty, meaning, placed } from '../engine/computer.ts'
+import { refuses, wish } from '../engine/quick.ts'
 import { both } from '../engine/session.ts'
 import { isCheer, isHalt, isMedia, isNo, isNoise, isOpen, isStop, isYes } from '../engine/speech.ts'
 import { shown, wantsToKnow } from '../engine/words.ts'
@@ -34,17 +35,79 @@ test('it works in silence: only an answer, a question or a problem is shown', as
 })
 test('after something was done there is no text, however much the AI writes. Only who asks gets an answer', async () => {
   const says = async (text: string, answer: string) => { mac.write_('answer.txt', answer); try { return await mac.do(text) } finally { rmSync(join(mac.dir, 'answer.txt')) } }
-  for (const [text, answer] of [['open youtube', 'Done! YouTube is open.'], ['youtube kholo', 'YouTube khul gaya hai. Aur kuch?'], ['open youtube', 'I opened YouTube.\n\nWould you like me to play something?'], ['can you open youtube?', 'YouTube is open now.'], ['kya aap calculator khol sakte ho?', 'Ho gaya.'], ['scroll down', 'ANSWER: -']]) {
+  for (const [text, answer] of [['put on some music', 'Done! A song is playing.'], ['youtube par gaana chalao', 'Gaana chal raha hai. Aur kuch?'], ['find a cooking video', 'I found one.\n\nWould you like me to play it?'], ['can you play a song?', 'It is playing now.'], ['kya aap gaana chala sakte ho?', 'Ho gaya.'], ['write milk into my list', 'ANSWER: -']]) {
     mac.told = []; assert.equal(await says(text, answer), '', `${text}: ${answer}`); assert.ok(!mac.told.some(m => m.reply), 'not even for a moment')
   }
   assert.equal(await says('what is the weather?', 'ANSWER: 31 degrees and sunny.'), '31 degrees and sunny.'); assert.equal(await says('aaj mausam kaisa hai', '31 degree, dhoop hai.'), '31 degree, dhoop hai.', 'also if it forgets the word')
   assert.equal(await says('send it to Asha', '**QUESTION:** Which Asha, Rao or Iyer?'), 'Which Asha, Rao or Iyer?'); assert.equal(await says('send it to Asha', 'Which Asha, Rao or Iyer?'), 'Which Asha, Rao or Iyer?')
   assert.equal(await says('delete the file', 'PROBLEM: The file is in use.'), 'The file is in use.')
   // An offer that nobody saw is no question, so "ok" is not an answer to it.
-  await says('open youtube', 'Done. Shall I play something?'); const n = mac.prompts.length; mac.told = []; mac.say('ok'); await until(() => mac.told.some(m => m.feel === 'loved'), 'the joy'); assert.equal(mac.prompts.length, n)
+  await says('put on some music', 'Done. Shall I play another one?'); const n = mac.prompts.length; mac.told = []; mac.say('ok'); await until(() => mac.told.some(m => m.feel === 'loved'), 'the joy'); assert.equal(mac.prompts.length, n)
   assert.equal(shown('ANSWER: 42', { did: true, asked: false, done: false }), '42'); assert.equal(shown('I will now open Safari and look for it.', { did: false, asked: false, done: false }), ''); assert.equal(shown('Canberra.', { did: false, asked: false, done: true }), 'Canberra.')
   assert.deepEqual(['what is open', 'mera email kya hai', 'मौसम कैसा है', 'can you tell me the time', 'open the mail', 'could you close it?', 'gaana bajao'].map(wantsToKnow), [true, true, true, true, false, false, false])
 })
+test('simple commands are understood in many languages, and only as a whole sentence', () => {
+  const opens = (what: string, ...all: string[]) => { for (const t of all) assert.deepEqual(wish(t), { open: what }, t) }
+  opens('youtube', 'open youtube', 'Open YouTube.', 'please open the YouTube app', 'YouTube kholo', 'YouTube colo', 'Bhai youtube kholo na', 'यूट्यूब खोलो', 'youtube ughad', 'youtube open pannu', 'youtube thurakku', 'öffne youtube', 'abre youtube', '打开youtube', 'youtubeを開いて', 'open youtube.com')
+  opens('whatsapp', "open what's app", 'व्हाट्सएप खोल दो', 'whats app khol do'); opens('chrome', 'open google chrome', 'क्रोम ओपन करो', 'chrome open karo')
+  for (const t of ['open youtube in chrome', 'chrome mein youtube kholo']) assert.deepEqual(wish(t), { open: 'youtube', within: 'chrome' }, t)
+  for (const t of ['close notes', 'Notes band karo', 'नोट्स बंद करो']) assert.deepEqual(wish(t), { close: 'notes' }, t)
+  const steps = (t: string) => (wish(t) as any)?.steps?.[0]
+  for (const t of ['scroll down', 'neeche jao', 'niche scroll karo', 'थोड़ा नीचे जाओ', 'scroll down a bit']) assert.equal(steps(t)?.direction, 'down', t)
+  for (const t of ['new tab', 'open a new tab', 'naya tab kholo', 'नया टैब खोलो']) assert.equal(steps(t)?.key, 'cmd+t', t)
+  for (const t of ['go back', 'peeche jao', 'पीछे जाओ']) assert.equal(steps(t)?.key, 'cmd+[', t)
+  // Everything that asks for more is for the AI.
+  for (const t of ['open notes and write a shopping list', 'youtube kholo aur gaana chalao', 'youtube par gaana chalao', 'play music', 'scroll down until you see the price', 'copy this text into notes', 'go back to the first picture', 'undo the last three changes', 'how do I open youtube', 'delete this', 'send', 'stop', 'open', 'what is the weather', 'end', 'the end', 'start', 'beginning', '']) assert.equal(wish(t) && !('open' in wish(t)!) ? wish(t) : null, null, t)
+  for (const [t, key] of [['top', 'cmd+up'], ['go to the start', 'cmd+up'], ['scroll to the end of the page', 'cmd+down'], ['bottom', 'cmd+down']]) assert.equal(steps(t)?.key, key, t)
+  for (const t of ['youtube mat kholo', 'don\'t open youtube', 'यूट्यूब मत खोलो', 'youtube na kholo', 'youtube nako']) assert.ok(refuses(t), t)
+  for (const t of ['youtube kholo na', 'open notes', 'kholo youtube']) assert.ok(!refuses(t), t)
+  const from = performance.now(); wish('open '.repeat(9000)); wish(`${'please '.repeat(8)}x`); assert.ok(performance.now() - from < 200)
+})
+test('simple commands are done at once, without the AI', async () => {
+  const did = async (t: string, o: object = {}) => { await mac.reset(); mac.screen = o; const n = mac.prompts.length; mac.say(t); await until(() => mac.told.some(m => m.status === 'running'), t); await mac.idle(); assert.equal(mac.prompts.length, n, t); assert.equal(mac.state.reply, ''); return mac.actions.map(a => [a.op, a.url ?? a.bundle ?? a.key, a.key ?? a.dy].filter(x => x != null)) }
+  const web = { app: 'Safari', bundle: 'com.apple.Safari', title: 'News' }; await mac.do('SAY hello')
+  assert.deepEqual(await did('YouTube kholo'), [['launch', 'https://www.youtube.com']]); assert.deepEqual(await did('open notes please'), [['launch', 'test.notes']])
+  assert.deepEqual(await did('chrome mein gmail kholo'), [['launch', 'https://mail.google.com']]); assert.match(mac.actions[0].bundle, /chrome/)
+  // Said twice within seconds, it is still one page.
+  assert.deepEqual(await did('open youtube'), []); assert.deepEqual(await did('Safari band karo'), [['quit', 'test.safari']])
+  assert.deepEqual(await did('new tab', web), [['key', 'com.apple.Safari', 'cmd+t']]); assert.deepEqual((await did('neeche jao', web)).map(a => a[0]), ['scroll'])
+  // One after the other, faster than it can do them.
+  await mac.reset(); mac.screen = { ...web, slow: 150 }; const n = mac.prompts.length; mac.say('new tab'); await until(() => mac.state.status === 'running', 'the first'); mac.say('neeche jao'); await until(() => mac.actions.length > 1, 'both'); await mac.idle(); assert.deepEqual(mac.actions.map(a => a.op), ['key', 'scroll']); assert.equal(mac.prompts.length, n)
+  // The AI is told, once, so that it knows what the next words are about.
+  assert.match(await mac.do('RAW?'), /already done for the user: .*"neeche jao"/); assert.doesNotMatch(await mac.do('RAW?'), /already done/)
+  // After a question of the AI a name can be the answer to it, so the AI gets it.
+  await mac.do('SAY Which browser shall I use?'); mac.say('open safari'); await until(() => mac.prompts.at(-1) === 'open safari', 'the AI'); await mac.idle(); await mac.do('SAY ok')
+  // A page that takes long to come holds up nobody.
+  await mac.reset(); mac.screen = { app: 'Safari', bundle: 'com.apple.Safari', title: '' }; const from = Date.now(); mac.say('open instagram'); await until(() => mac.actions.length, 'the page'); await mac.idle(); assert.ok(Date.now() - from < 700)
+})
+test('what is not so simple after all goes to the AI, and so does what did not work', async () => {
+  const asked = async (t: string, o: object = {}) => { await mac.reset(); mac.screen = o; const n = mac.prompts.length; mac.say(t); await until(() => mac.prompts.length > n, t); await mac.idle(); return mac.prompts.at(-1)!.replace(/^\(Since[^\n]*\n\n/, '') }
+  // No such app or page, another app in front, only a part of a name, and a word that can also mean music.
+  for (const t of ['open the pod bay doors', 'new tab', 'open photo', 'music chalu karo', 'open settings', 'open the menu', 'music band karo', 'close the music']) assert.equal(await asked(t), t)
+  // Without the hands nothing is done, and the AI finds another way or says why.
+  assert.equal(await asked('scroll down', { control: true, title: 'x', slow: 0, bundle: '' }), 'scroll down')
+  // Two listeners who disagree.
+  for (const [text, other] of [['open notes', 'open notes and write milk'], ['youtube kholo', 'youtube mat kholo'], ['youtube mat kholo', 'youtube kholo']]) { await mac.reset(); const n = mac.prompts.length; mac.event({ event: 'said', text, other }); await until(() => mac.prompts.length > n, 'the AI'); await mac.idle(); assert.ok(mac.prompts.at(-1)!.includes(other)); assert.deepEqual(mac.actions, []) }
+  // A stop counts here as well.
+  await mac.reset(); mac.screen = { slow: 400, bundle: 'com.apple.Safari' }; const n = mac.prompts.length; mac.say('new tab'); await until(() => mac.state.status === 'running', 'the start'); mac.stop(); await mac.idle(); await sleep(100); assert.equal(mac.prompts.length, n)
+})
+test('when the last steps are done the task is over, and nobody waits for the AI to say so', async () => {
+  const last = (...steps: object[]) => mac.use('do', { steps, last: true })
+  await mac.task('HANG BRIEFLY'); mac.told = []; const n = mac.log('started.log').length, r = await last({ do: 'open', url: 'https://example.com' }); assert.match(r.text, /The task is over/); assert.ok(!r.image)
+  await until(() => mac.state.status === 'idle', 'the end', 150); assert.match((await mac.act(click)).text, /The task is over/, 'it does nothing more')
+  // The next task begins as soon as the AI has ended its turn, in the same conversation, and what it says at the end is never seen.
+  assert.equal(await mac.do('SAY hello'), 'hello'); assert.equal(mac.log('started.log').length, n); assert.ok(!mac.told.some(m => /Shall I/.test(m.reply ?? ''))); assert.deepEqual(ops(), ['launch'])
+  // A step that did not work, or something new that you have said, is not the end.
+  await mac.reset(); await mac.task(); assert.match((await last({ do: 'open', app: 'Nothing' })).text, /no app called/); assert.equal(mac.state.status, 'running')
+  mac.say('and then scroll down'); await sleep(50); assert.match((await last(click)).text, /NEW MESSAGE FROM THE USER.*and then scroll down/); assert.equal(mac.state.status, 'running')
+  assert.match((await mac.act(click)).text, /1 of 1 step done/); assert.equal(mac.state.status, 'running')
+})
+test('an AI that never ends its turn holds up the next task only for a moment', () => other({ OPENDIVE_TAIL_SECONDS: '0.3' }, async m => {
+  await m.access('full'); await m.task(); await m.use('do', { steps: [click], last: true }); await until(() => m.state.status === 'idle', 'the end', 200)
+  assert.match(await m.do('PAST?'), /User: HANG/, 'the new one knows what was said'); assert.equal(m.log('started.log').length, 2)
+  // A stop counts also while it waits.
+  await m.task(); await m.use('do', { steps: [click], last: true }); await until(() => m.state.status === 'idle', 'the end', 200); const n = m.prompts.length; m.type('SAY late'); await until(() => m.state.status === 'running', 'the wait'); m.stop(); await m.idle(); await sleep(500); assert.equal(m.prompts.length, n)
+}))
 test('every step says what it is, for the faces of the logo and the pet', async () => {
   await mac.task(); mac.told = []
   await mac.act({ do: 'open', app: 'Safari' }, { do: 'type', text: 'a' }, { do: 'drag', path: [[1, 1], [9, 9]] })

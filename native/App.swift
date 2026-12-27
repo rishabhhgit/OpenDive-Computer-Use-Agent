@@ -62,6 +62,8 @@ import SwiftUI
   private var stirred = 0.0
   /// When the last step began, so that what it changes on the screen is noticed also if that happens at once.
   private var actedAt = 0.0
+  /// Where your pointer was before the agent needed it, and where the agent has left it.
+  private var home: CGPoint?, leftAt: CGPoint?
   /// The window was opened at the start, if something was missing.
   private var greeted = false
   /// You asked macOS for the screen, and a fresh copy of the app is looking whether it may see it now.
@@ -88,6 +90,7 @@ import SwiftUI
     // The card opens and closes with what there is to show.
     b.objectWillChange.debounce(for: .milliseconds(12), scheduler: RunLoop.main).sink { [weak self] _ in self?.changed() }.store(in: &bag)
     watcher.ended = { [weak self] in Task { @MainActor in self?.stopNow() } }
+    hands.moved = { p in DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { guard let s = self, s.b.working else { return }; s.leftAt = p; s.ui.hand(at: p) } } }
     let note = NotificationCenter.default
     for (n, on) in [(NSWindow.didBecomeKeyNotification, true), (NSWindow.didResignKeyNotification, false)] { note.addObserver(forName: n, object: ui.panel, queue: .main) { [weak self] _ in Task { @MainActor in self?.keys(on) } } }
     // With another main screen, positions from the last picture are wrong, so the agent has to look again.
@@ -254,10 +257,10 @@ import SwiftUI
       if let r = o["reply"] as? String { b.reply = r }
       if let n = o["notice"] as? String { say(n) }
       stir()
-      if b.working && !was { b.notice = ""; calledOff = false; acted = false; both { $0.at(.think); $1.at(.think) } }
+      if b.working && !was { b.notice = ""; calledOff = false; acted = false; home = nil; leftAt = nil; both { $0.at(.think); $1.at(.think) } }
       if let j = (o["job"] as? String).flatMap(Job.init) { both { $0.at(j); $1.at(j) } }
       if o["feel"] as? String == "loved" { both { $0.love(); $1.love() } }
-      if was && !b.working { doneAt = uptime(); if !quiet, !ui.shown, !b.reply.isEmpty || !b.notice.isEmpty { ui.show() }; finished() }
+      if was && !b.working { doneAt = uptime(); if !quiet, !ui.shown, !b.reply.isEmpty || !b.notice.isEmpty { ui.show() }; finished(); putBack() }
       return [:]
     case "ask":
       if let id = o["ask"] as? String { b.ask = Ask(id: id, title: o["title"] as? String ?? "", detail: o["detail"] as? String ?? "", choices: choices(o["choices"])); if !quiet, b.question != nil { ui.show() } } else { b.ask = nil }
@@ -340,6 +343,7 @@ import SwiftUI
     ui.stepAside(!mouse ? [] : !path.isEmpty ? smooth(path) : [try spot(o)] + (op == "drag" ? [try spot(o, "x2", "y2")] : [])); defer { ui.stepAside(nil) }
     if !ui.panel.isKeyWindow { hands.panelHasKeys = false }
     if op == "click" { ui.point(try spot(o)) }
+    if mouse { if home == nil { home = CGEvent(source: nil)?.location } } else { ui.hand(at: nil, writes: true) }
     actedAt = uptime(); watcher.mark()
     if mouse { ui.swim(to: try path.last ?? (op == "drag" ? spot(o, "x2", "y2") : spot(o))) }
     acted = true
@@ -524,6 +528,13 @@ import SwiftUI
   }
 
   /// The pet takes part in how it went.
+  /// Your pointer goes back to where it was, unless you have moved it yourself meanwhile.
+  private func putBack() {
+    guard let to = home, let was = leftAt, let now = CGEvent(source: nil)?.location else { return }
+    home = nil; leftAt = nil
+    if hypot(now.x - was.x, now.y - was.y) > 3 || userAt > actedAt { return }
+    CGWarpMouseCursorPosition(to); CGAssociateMouseAndMouseCursorPosition(1)
+  }
   private func finished() {
     if quiet || calledOff { return }
     if b.status == "error" { ui.spirit.shake(); return ui.life.play(.no) }

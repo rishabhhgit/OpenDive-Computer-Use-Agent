@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The logo with its bar, the card that opens at it, and the layer that is drawn on. The logo stays where you put it, whatever opens.
 @MainActor final class Overlay {
-  let board = Board(), meter = Meter(), drawings = Drawings(), life = Life(), swimmer = Swimmer(), spirit = Spirit()
+  let board = Board(), meter = Meter(), drawings = Drawings(), life = Life(), swimmer = Swimmer(), spirit = Spirit(), hand = Hand()
   let panel = Panel("OpenDive"), sheet = Panel("OpenDive answer"), layer: NSPanel
   let solid = Solid(), page = Solid()
   let orb: Host<OrbView>, stand: Host<CardStand>
@@ -26,7 +26,7 @@ import SwiftUI
     orb.sizingOptions = []; stand.sizingOptions = []
     layer.isOpaque = false; layer.backgroundColor = .clear; layer.hidesOnDeactivate = false; layer.isReleasedWhenClosed = false; layer.canHide = false; layer.collectionBehavior = panel.collectionBehavior
     layer.level = .init(NSWindow.Level.statusBar.rawValue + 1); layer.ignoresMouseEvents = true; layer.hasShadow = false
-    layer.contentView = NSHostingView(rootView: DrawingsView(d: drawings, life: life, swimmer: swimmer))
+    layer.contentView = NSHostingView(rootView: DrawingsView(d: drawings, life: life, swimmer: swimmer, hand: hand))
     dress()
     for s in [solid, page] { s.changed = { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.track() } } } }
     life.pointer = { [weak self] in self?.pointer }
@@ -176,6 +176,12 @@ import SwiftUI
     drawings.spot = p; drawings.press += 1; tidy()
     fade?.cancel(); fade = Task { try? await Task.sleep(for: .seconds(1.1)); if !Task.isCancelled { self.drawings.spot = nil; self.tidy() } }
   }
+  /// The agent's cursor is here now. Without a place it stays where it was, or begins at the pointer.
+  func hand(at p: CGPoint?, writes: Bool = false) {
+    let m = mouse(), to = p ?? hand.at ?? CGPoint(x: m.x, y: height - m.y), new = hand.at == nil
+    if hand.at != to { hand.at = to }; if hand.writes != writes { hand.writes = writes }
+    if new { tidy() }
+  }
   func glow(_ on: Bool) { if drawings.glow != on { drawings.glow = on; tidy() } }
 
   // MARK: The pet on the open screen
@@ -222,6 +228,7 @@ import SwiftUI
   /// Called after every change of the board.
   func follow() {
     if drawings.me != board.me { drawings.me = board.me; dress() }
+    if !board.working || board.ask != nil, hand.at != nil { withAnimation(.easeOut(duration: 0.2)) { hand.at = nil }; hand.writes = false; tidy() }
     if board.away, !board.working || board.ask != nil || board.review != nil || !board.me.swims || board.me.species == nil { surface() }
   }
   /// Bubbles for a job that is done.
@@ -256,7 +263,7 @@ import SwiftUI
   /// The layer is there only while something is on it.
   private func tidy() {
     leaving?.cancel(); leaving = nil
-    if !drawings.shapes.isEmpty || drawings.spot != nil || drawings.glow || drawings.diving || drawings.party != nil { layer.orderFrontRegardless(); return }
+    if !drawings.shapes.isEmpty || drawings.spot != nil || drawings.glow || drawings.diving || drawings.party != nil || hand.at != nil { layer.orderFrontRegardless(); return }
     leaving = Task { try? await Task.sleep(for: .seconds(0.6)); if !Task.isCancelled { self.layer.orderOut(nil) } }
   }
 }

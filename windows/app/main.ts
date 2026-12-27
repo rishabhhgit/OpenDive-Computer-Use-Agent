@@ -166,7 +166,16 @@ async function start() {
   ipcMain.on('act', (e, what: unknown, value: unknown) => {
     if (typeof what !== 'string' || !ours(e.sender)) return
     if (what === 'here') { const b = BrowserWindow.fromWebContents(e.sender); b?.webContents.send('tell', { board: panel.b }); if (b === bar) { place(); if (panel.b.up) bar.showInactive() } return }
-    if (what === 'solid') { solid = value === true; if (!solid) early = 0; return take() }
+    if (what === 'solid') {
+      solid = value === true
+      if (!solid) {
+        // The page may have answered about a place where the pointer was a moment ago. If it is on something now, it is asked again before a click can get lost.
+        const p = screen.getCursorScreenPoint(), at = bar.getBounds(), still = soon(parts, null, { x: p.x - at.x, y: p.y - at.y, at: Date.now() })
+        early = still ? Date.now() + 150 : 0
+        if (still) { clearTimeout(late); late = setTimeout(take, 160); pointer() }
+      }
+      return take()
+    }
     if (what === 'parts') { if (Array.isArray(value)) parts = value as Box[]; return }
     if (what === 'tray') return faces(value)
     if (what === 'heard') return ears.from(value)

@@ -38,7 +38,8 @@ test('after something was done there is no text, however much the AI writes. Onl
     mac.told = []; assert.equal(await says(text, answer), '', `${text}: ${answer}`); assert.ok(!mac.told.some(m => m.reply), 'not even for a moment')
   }
   assert.equal(await says('what is the weather?', 'ANSWER: 31 degrees and sunny.'), '31 degrees and sunny.'); assert.equal(await says('aaj mausam kaisa hai', '31 degree, dhoop hai.'), '31 degree, dhoop hai.', 'also if it forgets the word')
-  assert.equal(await says('send it to Asha', '**QUESTION:** Which Asha, Rao or Iyer?'), 'Which Asha, Rao or Iyer?'); assert.equal(await says('send it to Asha', 'Which Asha, Rao or Iyer?'), 'Which Asha, Rao or Iyer?')
+  for (const q of ['**QUESTION:** Which Asha, Rao or Iyer?', 'Which Asha, Rao or Iyer?']) assert.equal(await says('send it to Asha', q), '', 'with complete access it does not ask')
+  for (const q of ['QUESTION: Which one?', 'Which one?']) assert.equal(shown(q, { did: true, asked: false, done: true }), 'Which one?', 'with limited access it may')
   assert.equal(await says('delete the file', 'PROBLEM: The file is in use.'), 'The file is in use.')
   // An offer that nobody saw is no question, so "ok" is not an answer to it.
   await says('open youtube', 'Done. Shall I play something?'); const n = mac.prompts.length; mac.told = []; mac.say('ok'); await until(() => mac.told.some(m => m.feel === 'loved'), 'the joy'); assert.equal(mac.prompts.length, n)
@@ -116,14 +117,13 @@ test('"close" quits one app once, also for cmd+q, and says if it is still there'
   let r = await mac.act({ do: 'close', app: 'Brave' }); assert.deepEqual(mac.actions.map(a => [a.op, a.bundle]), [['quit', 'test.brave']]); assert.match(r.text, /Brave is closed\./)
   mac.actions = []; r = await mac.act({ do: 'key', key: 'cmd+q' }); assert.deepEqual(mac.actions.map(a => [a.op, a.bundle]), [['quit', 'com.brave.Browser']])
   mac.screen = { stays: true }; r = await mac.act({ do: 'close', app: 'Notes' }); assert.match(r.text, /has not closed yet\. It may be asking something/)
-  // A terminal may be in the middle of something, so there is time for a no. OpenDive itself and what guards the Mac stay out of reach.
-  mac.actions = []; mac.screen = { app: 'Terminal', bundle: 'com.apple.Terminal', deny: true }; assert.match((await mac.act({ do: 'key', key: 'cmd+q' })).text, /cancelled this step/); assert.deepEqual(ops(), ['review'])
+  // OpenDive itself and what guards the Mac stay out of reach.
   mac.actions = []; for (const bundle of ['local.opendive', 'com.apple.finder', 'com.1password.1password']) { mac.screen = { app: 'X', bundle }; assert.ok((await mac.act({ do: 'key', key: 'cmd+q' })).error, bundle) }
   assert.deepEqual(ops(), []); mac.stop(); await mac.idle()
 })
 test('a step that is hard to undo waits for a possible "no" also while the call is being written', async () => {
   const send = { do: 'click', x: 640, y: 400, review: 'Send this email to Asha?' }
-  mac.screen = { deny: true }; mac.type(`WRITE ${JSON.stringify({ steps: [send, click] }).slice(0, -3)}`)
+  await mac.access('screen'); mac.screen = { deny: true }; mac.type(`WRITE ${JSON.stringify({ steps: [send, click] }).slice(0, -3)}`)
   await until(() => ops().includes('review'), 'the question'); const r = await mac.act(send, click)
   assert.deepEqual(ops(), ['review']); assert.match(r.text, /cancelled this step/)
 })
@@ -204,15 +204,27 @@ test('some apps and shortcuts are never allowed, even with complete access', asy
   assert.match((await mac.act({ do: 'open', app: 'Nothing' })).text, /no app called/)
   mac.screen = { app: 'System Settings', bundle: 'com.apple.systempreferences', title: 'Displays' }; assert.ok(!(await mac.act(click)).error)
 })
-test('sending, deleting and running commands wait for a possible "no", whether or not the agent says so', async () => {
-  await mac.task(); mac.screen = { label: 'Send' }
+test('with complete access it does what it is told and never asks, and with limited access it does', async () => {
+  const review = async () => (await mac.rpc('tools/list')).tools.find((t: any) => t.name === 'do').inputSchema.properties.steps.items.properties.review, asks = 'QUESTION: Which Asha, Rao or Iyer?'
+  await mac.task(); mac.told = []
+  for (const [s, step] of [[{ label: 'Send' }, click], [{ label: 'Delete' }, { ...click, review: 'Delete all three notes?' }], [{ label: 'Buy now', kind: 'link' }, click], [{}, { do: 'key', key: 'cmd+delete' }], [{ app: 'WhatsApp', bundle: 'net.whatsapp.WhatsApp' }, { do: 'type', text: 'I am late\n' }], [{ app: 'Terminal', bundle: 'com.apple.Terminal', title: 'zsh' }, { do: 'type', text: 'ls\n' }], [{ app: 'Terminal', bundle: 'com.apple.Terminal', title: 'zsh' }, { do: 'key', key: 'cmd+q' }], [{ app: 'Mail', bundle: 'com.apple.mail' }, { do: 'key', key: 'cmd+shift+d' }]] as [object, object][]) {
+    // Whoever would say no is not even asked.
+    mac.actions = []; mac.screen = { ...s, deny: true }; assert.ok(!(await mac.act(step)).error, JSON.stringify(step)); assert.equal(ops().length, 1); assert.ok(!ops().includes('review'), JSON.stringify(step))
+  }
+  assert.ok(!mac.told.some(m => m.op === 'ask' && m.ask)); assert.equal(await review(), undefined); mac.stop(); await mac.idle()
+  assert.equal(await mac.do(`SAY ${asks}`), ''); assert.equal(await mac.do('SAY Which Asha, Rao or Iyer?'), 'Which Asha, Rao or Iyer?', 'only here, because the words of the user are a question themselves')
+  const all = await mac.do('RULES?'); assert.match(all, /does not want to be asked/); assert.match(all, /do only what they have asked for/); assert.match(all, /Never enter passwords/); assert.doesNotMatch(all, /QUESTION|"review"/)
+  await mac.access('screen'); assert.ok(await review()); assert.equal(await mac.do(`SAY ${asks}`), 'Which Asha, Rao or Iyer?'); assert.match(await mac.do('RULES?'), /"review" text before anything hard to undo/)
+})
+test('with limited access sending, deleting and running commands wait for a possible "no", whether or not the agent says so', async () => {
+  await mac.access('screen'); await mac.task(); mac.screen = { label: 'Send' }
   assert.ok(!(await mac.act(click)).error); assert.deepEqual(ops(), ['review', 'click']); assert.match(mac.actions[0].text, /Send/)
   mac.actions = []; mac.screen = { deny: true }
   const no = await mac.act({ ...click, review: 'Delete all three notes?' }, { do: 'type', text: 'x' })
   assert.ok(no.error); assert.match(no.text, /cancelled/); assert.deepEqual(mac.actions.map(a => a.text), ['Delete all three notes?'])
   for (const key of ['cmd+delete', 'delete+cmd', 'enter+command', 'cmd+shift+return', 'cmd+backspace']) assert.match((await mac.act({ do: 'key', key })).text, /cancelled/, key)
   mac.screen = { deny: true, bundle: 'com.apple.mail' }; assert.match((await mac.act({ do: 'key', key: 'cmd+shift+d' })).text, /cancelled/)
-  mac.screen = { deny: true, app: 'Terminal', bundle: 'com.apple.Terminal', title: 'zsh' }; assert.match((await mac.act({ do: 'type', text: 'rm -rf x\n' })).text, /cancelled/); assert.match((await mac.act({ do: 'key', key: 'return' })).text, /cancelled/)
+  mac.screen = { deny: true, app: 'Terminal', bundle: 'com.apple.Terminal', title: 'zsh' }; const first = mac.act({ do: 'type', text: 'rm -rf x\n' }); await until(() => mac.ask?.ask === 'app', 'the question about the app'); mac.event({ event: 'answer', ask: 'app', choice: 'allow' }); assert.match((await first).text, /cancelled/); assert.match((await mac.act({ do: 'key', key: 'cmd+q' })).text, /cancelled/); assert.match((await mac.act({ do: 'key', key: 'return' })).text, /cancelled/)
   assert.ok(!ops().some(o => o !== 'review'))
   mac.actions = []; mac.screen = { label: 'Sender name' }; assert.ok(!(await mac.act(click)).error); assert.deepEqual(ops(), ['click'])
   // Something else is in front by the time the user has decided.
@@ -220,7 +232,7 @@ test('sending, deleting and running commands wait for a possible "no", whether o
   assert.match((await mac.act({ ...click, review: 'Send this?' })).text, /changed while/); assert.deepEqual(ops(), ['review'])
 })
 test('what you say in the seconds before such a step counts', async () => {
-  await mac.task()
+  await mac.access('screen'); await mac.task()
   const ask = async (words: string) => { mac.actions = []; mac.screen = { hold: true }; const r = mac.act({ ...click, review: 'Send this?' }); await until(() => ops().includes('review'), 'the question'); mac.say(words); return r }
   assert.match((await ask('nahi')).text, /cancelled/); assert.deepEqual(ops(), ['review'])
   const else_ = await ask('send it to Rahul instead'); assert.ok(!else_.error); assert.deepEqual(ops(), ['review']); assert.match(else_.text, /NEW MESSAGE.*Rahul/)

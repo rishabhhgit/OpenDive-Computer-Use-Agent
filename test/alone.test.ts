@@ -159,7 +159,7 @@ test('an answer to its question counts, applause does not, and a lost connection
   await m.access('none'); m.say('Notes kholo'); await sleep(50); m.event({ event: 'opened' }); m.say('aur weather dekho'); await sleep(50); m.event({ event: 'answer', ask: 'access', choice: 'full' }); await until(() => m.prompts.includes('Notes kholo\naur weather dekho'), 'both')
 }))
 test('Return in a chat app waits for a possible "no", titles do not, and "always" survives a restart', () => other({}, async m => {
-  await m.access('full'); await m.task(); const ops = () => m.actions.map(a => a.op)
+  await m.access('screen'); await m.task(); const ops = () => m.actions.map(a => a.op)
   m.screen = { app: 'WhatsApp', bundle: 'net.whatsapp.WhatsApp', deny: true }
   assert.match((await m.act({ do: 'type', text: 'I quit\n' })).text, /cancelled/); assert.match((await m.act({ do: 'key', key: 'return' })).text, /cancelled/); assert.deepEqual(ops(), ['review', 'review'])
   m.actions = []; assert.ok(!(await m.act({ do: 'type', text: 'I quit' }, { do: 'key', key: 'shift+return' })).error); assert.deepEqual(ops(), ['type', 'key'])

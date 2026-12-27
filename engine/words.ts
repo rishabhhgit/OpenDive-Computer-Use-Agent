@@ -13,9 +13,10 @@ const POLITE = /^\s*((please|hey|ok|okay)[\s,]+)*(can|could|would|will) (you|u)\
 /** Whether the user wants to know something. It only counts when the AI has not said itself what kind of text it is. */
 export const wantsToKnow = (text: string) => WANTS.test(text) && (!POLITE.test(text) || TELL.test(text))
 
-/** What is shown of a text. `did`: it has used the mouse or keyboard for this task. `asked`: the user wants to know something. `done`: this is all of it. */
-export function shown(text: string, o: { did: boolean; asked: boolean; done: boolean }): string {
+/** What is shown of a text. `did`: it has used the mouse or keyboard for this task. `asked`: the user wants to know something. `done`: this is all of it. `free`: the user has given complete access and does not want to be asked anything. */
+export function shown(text: string, o: { did: boolean; asked: boolean; done: boolean; free?: boolean }): string {
   const kind = KIND.exec(text), rest = kind ? text.slice(kind[0].length) : text
   if (SILENT.test(rest)) return ''
+  if (o.free && (kind ? /^question$/i.test(kind[1]) : !o.asked && ALONE.test(rest))) return ''
   return kind || o.asked || (o.done && (!o.did || ALONE.test(rest))) ? rest : ''
 }

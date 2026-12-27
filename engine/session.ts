@@ -223,7 +223,7 @@ export function run(mcp: { url: string; file: string }) {
     },
     ahead(key, steps) { acts = did = true; computer.ahead(key, steps) },
     says(text, done) {
-      says = shown(text, { did, asked, done })
+      says = shown(text, { did, asked, done, free: settings.access === 'full' })
       if (done) { clearTimeout(push); push = undefined; show({ reply: says.slice(-4000) }) }
       // An answer to a question is shown while it is written. What it writes between steps is nobody's business.
       else if (!acts && says.length > 80) push ??= setTimeout(() => { push = undefined; show({ reply: says.slice(-4000) }) }, 80)

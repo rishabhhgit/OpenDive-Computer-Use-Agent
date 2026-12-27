@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import * as computer from './computer.ts'
+import { settings } from './settings.ts'
 import { CMD, errText, PC, UserError, WIN } from './util.ts'
 
 const str = (description: string) => ({ type: 'string', description }), num = (description: string) => ({ type: 'number', description })
@@ -38,6 +39,9 @@ const TOOLS: Record<string, { description: string; inputSchema: object; run(i: a
   },
 }
 
+/** With complete access nothing is shown to the user before it happens, so there is nothing to write for that. */
+function unasked<T extends object>(t: T): T { const all = structuredClone(t) as any; delete all.inputSchema?.properties?.steps?.items?.properties?.review; return all }
+
 /** Offers the tools to the model's own program, as a small MCP server that only this computer can reach. The address contains a secret that only that program is told. */
 export async function serve(): Promise<string> {
   const path = `/${randomBytes(24).toString('hex')}`
@@ -56,7 +60,7 @@ export async function serve(): Promise<string> {
       const ok = (result: unknown) => reply(200, { jsonrpc: '2.0', id: m.id, result })
       if (m.method === 'initialize') return ok({ protocolVersion: m.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'mac', version: '1.0.0' } })
       if (m.method === 'ping') return ok({})
-      if (m.method === 'tools/list') return ok({ tools: Object.entries(TOOLS).map(([name, { run: _, ...t }]) => ({ name, ...t })) })
+      if (m.method === 'tools/list') return ok({ tools: Object.entries(TOOLS).map(([name, { run: _, ...t }]) => ({ name, ...(settings.access === 'full' ? unasked(t) : t) })) })
       if (m.method !== 'tools/call') return reply(200, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Method not found' } })
       // An agent that was interrupted or gave up closes the request. Its steps must not go on unseen.
       const gone = new AbortController()

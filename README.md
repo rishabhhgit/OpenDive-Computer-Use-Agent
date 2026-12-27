@@ -67,7 +67,7 @@ The key that signs updates is in `~/.config/opendive/release-key.pem`, and the c
 
 What you say is never shown, neither while you speak nor afterwards. While it listens you see a wave, and "Got it" once it has understood.
 
-Before it sends, deletes, buys or runs something, a countdown of a few seconds gives you time to say no. Without a no it goes ahead.
+With **complete** access it does what you say at once and never asks, also when it sends, deletes or buys something. Say "stop" or move the mouse to interrupt it. With **limited** access a countdown of a few seconds gives you time to say no before such a step.
 
 The window has a line to type or speak, your accounts, your pet and the settings. OpenDive keeps no list of what you asked for.
 The agent works in whatever app is in front, so the window moves out of the way when a task starts, and the bar shows how it is going.
@@ -116,8 +116,8 @@ OpenDive is an independent project. It is not made, endorsed or supported by Ant
 
 ## Access and safety
 
-* **Complete**: does what you say in every app without asking.
-* **Limited**: asks before Terminal, System Settings and code apps.
+* **Complete**: does what you say in every app without asking, also sending, deleting and buying.
+* **Limited**: asks before Terminal, System Settings and code apps, and waits a few seconds for a no before it sends, deletes or buys something.
 * **Off**: does nothing.
 
 Password managers and Keychain Access are never opened, and they are cut out of every picture of the screen.

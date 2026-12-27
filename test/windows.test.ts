@@ -82,7 +82,8 @@ test('with the Windows engine a task runs, and its keys and questions are right'
     await m.access('full'); await m.reset(); m.screen = { app: 'Mail', bundle: 'olk' }; await m.task()
     assert.match((await m.act({ do: 'key', key: 'cmd+s' })).text, /1 of 1 step done/); assert.equal(m.actions.at(-1).key, 'ctrl+s')
     assert.match((await m.act({ do: 'key', key: 'win+r' })).text, /leaves the current app/)
-    m.actions = []; await m.act({ do: 'key', key: 'ctrl+enter' }); assert.deepEqual(m.actions.map(a => a.op), ['review', 'key'])
+    m.actions = []; await m.act({ do: 'key', key: 'ctrl+enter' }); assert.deepEqual(m.actions.map(a => a.op), ['key'])
+    m.stop(); await m.idle(); await m.access('screen'); await m.task(); m.actions = []; await m.act({ do: 'key', key: 'ctrl+enter' }); assert.deepEqual(m.actions.map(a => a.op), ['review', 'key'])
     m.screen = { app: 'OpenDive', bundle: 'opendive' }; assert.match((await m.act({ do: 'click', x: 10, y: 10 })).text, /may not control OpenDive/)
   } finally { await m.close() }
 })

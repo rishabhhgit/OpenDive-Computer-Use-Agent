@@ -237,8 +237,10 @@ const opened = (c: Call, what: string) => { lately.push({ what, run: c.run, at: 
 // ---------- acting ----------
 /** What the user says or types during a review is the answer to it. */
 export let reviewing = false
+/** With complete access nobody is asked: whoever has chosen that wants it done. */
 async function confirm(c: Call, text: string) {
   hold(c)
+  if (settings.access === 'full') return
   reviewing = true
   let ok = false
   try { ok = (await panel.call('review', { text: oneLine(text, 200), seconds: REVIEW }, REVIEW * 1000 + 30_000)).ok } finally { reviewing = false }

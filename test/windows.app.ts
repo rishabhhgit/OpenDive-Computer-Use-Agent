@@ -107,10 +107,12 @@ test('the button for the settings can be seen, stays while the mouse goes to it,
 })
 test('a click counts, however quickly it comes after the mouse, and from wherever', only, async () => {
   const lost: string[] = []; let all = 0
-  for (const wait of [80, 30, 0]) for (const [from, x, y] of [['below', 0, 500], ['far away', -9999, 650]] as const) for (let i = 0; i < 3; i++) {
-    const words = await bar.spot('.words'); go(PAD, 'to', String(Math.max(10, words.x + x)), String(words.y + y)); await sleep(550); all++
+  // What happens on the page, in case one gets lost.
+  await bar.run(() => { const w = window as any, note = (what: string) => { w.seen.push(`${Math.round(performance.now() - w.since)} ${what}`) }; w.seen = []; w.since = 0; for (const e of ['pointerdown', 'pointerup', 'click', 'pointercancel']) document.addEventListener(e, x => note(`${e} on ${(x.target as Element).className || (x.target as Element).tagName}`), true); document.addEventListener('pointerleave', () => note('leave')); addEventListener('focus', () => note('focus')); addEventListener('blur', () => note('blur')); new MutationObserver(l => { for (const m of l) { for (const n of m.addedNodes) if ((n as Element).tagName === 'TEXTAREA') note('field'); for (const n of m.removedNodes) if ((n as Element).tagName === 'TEXTAREA') note('no field') } }).observe(document.body, { childList: true, subtree: true }) })
+  for (const [wait, times] of [[80, 2], [30, 4], [0, 6]]) for (const [from, x, y] of [['below', 0, 500], ['far away', -9999, 650]] as const) for (let i = 0; i < times; i++) {
+    const words = await bar.spot('.words'); go(PAD, 'to', String(Math.max(10, words.x + x)), String(words.y + y)); await sleep(550); all++; await bar.run(() => { const w = window as any; w.seen = []; w.since = performance.now() })
     go(PAD, 'at', String(words.x), String(words.y), String(wait))
-    try { await until(() => bar.run(() => !!document.querySelector('textarea')), 'the field', 600) } catch { lost.push(`${from}, ${wait} ms`) }
+    try { await until(() => bar.run(() => !!document.querySelector('textarea')), 'the field', 600) } catch { lost.push(`${from}, ${wait} ms: ${await bar.run(() => (window as any).seen.join(', ') || 'nothing arrived')}`) }
     await bar.run(() => (window as any).opendive.send('escape', 'writing')); await until(() => bar.run(() => !document.querySelector('textarea')), 'it to close', 3000); await sleep(450)
   }
   console.log(`quick clicks: ${lost.length} of ${all} lost ${JSON.stringify(lost)}`); assert.deepEqual(lost, [])

@@ -83,7 +83,12 @@ let solid = false, through = false, front = 0
 /** What can be pressed on the page, as it has told last. `early`: until then clicks are taken already, because the pointer is about to be there. The page then says whether it really is. */
 let parts: Box[] = [], early = 0, way: Way | null = null
 /** Clicks count only where something is drawn. Everywhere else, and while the agent clicks, they go to the app behind. */
-const take = () => bar.setIgnoreMouseEvents(!((solid || Date.now() < early) && !through && panel.b.up) && !(solid && panel.b.shapes.length > 0 && !through))
+const take = () => {
+  const free = !((solid || Date.now() < early) && !through && panel.b.up) && !(solid && panel.b.shapes.length > 0 && !through)
+  // Only if it changes. Windows sets up the window anew each time, and in the middle of a click or while the text field gets the keyboard that undoes it.
+  if (free !== passes) { passes = free; bar.setIgnoreMouseEvents(free) }
+}
+let passes = true
 let late: NodeJS.Timeout | undefined
 function pointer() {
   if (!bar.isVisible()) return

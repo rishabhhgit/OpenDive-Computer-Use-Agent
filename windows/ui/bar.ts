@@ -285,7 +285,7 @@ function release(e: PointerEvent) {
 /** The end of a move is not a press. */
 const stop = (e: Event) => { e.stopPropagation(); e.preventDefault() }
 addEventListener('pointerup', release); addEventListener('pointercancel', release)
-document.addEventListener('pointerleave', () => { if (!held) moved(null) })
+// There is no 'pointerleave' here on purpose. Windows reports one by mistake just when this page begins to take clicks, and then the click would go to the app behind. The app tells where the pointer really is.
 addEventListener('contextmenu', e => { e.preventDefault(); if ((e.target as Element).closest('#orb')) act('menu', (e.target as Element).closest('.perch') ? 'pet' : 'bar') })
 addEventListener('click', e => { const a = (e.target as Element).closest('a'); if (a) { e.preventDefault(); act('link', a.href) } })
 addEventListener('keydown', e => {

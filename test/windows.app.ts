@@ -94,6 +94,17 @@ test('the logo comes out at the top of the screen', only, async () => {
   console.log('the screen:', await bar.run(() => `${Math.round(screen.width * devicePixelRatio)} by ${Math.round(screen.height * devicePixelRatio)}, everything at ${Math.round(devicePixelRatio * 100)} %`))
   assert.deepEqual(bar.errors, []); assert.deepEqual(desk.errors, [])
 })
+test('the button for the settings can be seen, stays while the mouse goes to it, and opens them', only, async () => {
+  const gear = () => bar.run(() => { const e = document.querySelector('.gear')!, r = e.getBoundingClientRect(); return { on: e.classList.contains('on'), whole: r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight, beside: r.right <= document.querySelector('.head')!.getBoundingClientRect().left + 1 } })
+  const to = await bar.spot('.gear')
+  for (const css of ['.head', '.words']) {
+    const from = await bar.spot(css); go(PAD, 'to', String(from.x), String(from.y)); await until(async () => (await gear()).on, 'the button'); await sleep(400); assert.deepEqual(await gear(), { on: true, whole: true, beside: true })
+    for (let i = 1; i <= 8; i++) { go(PAD, 'to', String(Math.round(from.x + (to.x - from.x) * i / 8)), String(Math.round(from.y + (to.y - from.y) * i / 8))); assert.ok((await gear()).on, `it is gone after ${i} of 8 steps from ${css}`) }
+    await sleep(900); assert.ok((await gear()).on, 'it stays as long as the mouse is on it')
+  }
+  await shot('app-1-settings-button'); await click(await bar.spot('.gear')); await until(async () => /How carefully it thinks/.test(await desk.text()), 'the settings'); await sleep(700); await click(await desk.spot('button[title="Close the window"]')); await sleep(400)
+  go(PAD, 'to', String(to.x), String(to.y + 400)); await until(async () => !(await gear()).on, 'it to go')
+})
 test('clicks beside it go to the app behind, and clicks on it do not', only, async () => {
   // With the pointer on the logo or its bar, the sheet has to take clicks. So it goes somewhere else first.
   const words = await bar.spot('.words'); go(PAD, 'to', String(words.x), String(words.y + 500)); await sleep(400); const under = await hands.call<any>('target', { x: words.x, y: words.y + 400 }); assert.notEqual(under.bundle, 'opendive', 'the sheet of glass lets clicks through')

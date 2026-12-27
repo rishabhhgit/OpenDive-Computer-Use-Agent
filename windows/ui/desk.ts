@@ -77,12 +77,12 @@ function home(): Kid {
   const says = p === 'starting' ? 'Starting…' : p === 'stuck' ? b.notice : p === 'setup' ? (n === 1 ? 'One step is left before it can start.' : `${n} steps are left before it can start.`) : p === 'idle' ? 'I’m OpenDive. What should I do on your PC?' : headline(b)
   const hint = busy ? 'Change direction…' : 'Type it, or click the microphone and say it', talk = () => act('desk-talk', b.mic ? 'off' : 'on')
   return h('main', { key: 'home', class: 'page scroll melt', leave: 120 }, h('div', { class: 'sheet home middle' },
-    h('button', { key: 'logo', type: 'button', class: 'big', title: b.mic ? 'Mute the microphone' : 'Unmute the microphone', 'aria-label': b.mic ? 'Mute the microphone' : 'Unmute the microphone', onclick: () => { spirit.hop(); talk() }, onpointerdown: () => spirit.hold(true) }, own(logo(120).canvas)),
+    h('button', { key: 'logo', type: 'button', class: 'big', title: b.mic ? 'Stop listening' : 'Talk', 'aria-label': b.mic ? 'Stop listening' : 'Talk', onclick: () => { spirit.hop(); talk() }, onpointerdown: () => spirit.hold(true) }, own(logo(120).canvas)),
     h('h1', { key: 'hello', style: { 'font-size': '28px', 'margin-top': '10px' } }, b.me.who ? `${part}, ${b.me.who}` : part), h('p', { key: 'says', class: 'soft', style: { 'font-size': '15px', 'margin-top': '5px', 'overflow-wrap': 'anywhere' } }, says),
     p === 'setup' && pill('Finish the setup', () => act('page', 'setup'), 'strong', false, { key: 'finish', style: { 'margin-top': '16px' } }), p === 'stuck' && pill('Try again', () => act('again'), 'strong', false, { key: 'again', style: { 'margin-top': '16px' } }),
     h('div', { key: 'field', class: 'field well' }, b.me.pet && own(perch.canvas, { key: 'pet', class: 'perch', title: b.me.name || 'Click for a trick' }),
       h('textarea', { key: 'text', rows: 1, placeholder: hint, 'aria-label': hint, spellcheck: 'false', made: (e: HTMLTextAreaElement) => { field = e; e.value = text; requestAnimationFrame(() => e.focus()) }, oninput: () => write(field!.value), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send() } } }),
-      !empty ? main('up', 'Send', send, 32) : busy ? main('stop', 'Stop', () => act('stop'), 32) : main(b.mic ? 'stop' : 'mic', b.mic ? 'Mute the microphone' : 'Unmute the microphone and say it. Hindi, English or both mixed', talk, 32))))
+      !empty ? main('up', 'Send', send, 32) : busy ? main('stop', 'Stop', () => act('stop'), 32) : main(b.mic ? 'stop' : 'mic', b.mic ? 'Stop listening' : 'Say it. Hindi, English or both mixed', talk, 32))))
 }
 
 // ---------- accounts ----------

@@ -154,7 +154,7 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     check(bar == ["hide", "typing", "mic on"] && logo == ["mic on"] && pet == [], "the logo, the bar, its cross and its button each do what they say, wherever you press them \(bar) \(logo)")
     b.mic = true; await wait(0.6); var spot = o.solid.parts[.bar]!; let mute = await press(o.orb, [CGPoint(x: spot.maxX - 18, y: spot.midY)])
     b.status = "running"; await wait(0.6); spot = o.solid.parts[.bar]!; let busy = await press(o.orb, [CGPoint(x: spot.maxX - 50, y: spot.midY)]); b.mic = false; let again = await press(o.orb, [CGPoint(x: spot.maxX - 50, y: spot.midY)]); b.status = "idle"; await wait(0.6); part = o.solid.parts
-    check(mute == ["mic off"] && busy == ["mic off"] && again == ["mic on"], "the microphone is muted and unmuted with one press, also while it works \(mute) \(busy) \(again)")
+    check(mute == ["mic off"] && busy == ["mic off"] && again == ["mic on"], "the microphone goes on and off with one press, also while it works \(mute) \(busy) \(again)")
     // Over the logo and the bar clicks are taken, beside them they go to the app behind.
     var taken: [Bool] = []
     for p in [middle(part[.logo]!), middle(part[.bar]!), CGPoint(x: part[.bar]!.minX - 30, y: part[.bar]!.midY), CGPoint(x: part[.logo]!.minX - 60, y: part[.logo]!.midY), CGPoint(x: part[.bar]!.midX, y: part[.bar]!.maxY + 20)] { at = place(o.orb, p); o.track(); taken.append(!o.panel.ignoresMouseEvents) }

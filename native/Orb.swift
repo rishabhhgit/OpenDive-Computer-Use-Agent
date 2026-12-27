@@ -80,7 +80,7 @@ struct OrbView: View {
       }
       .contextMenu { menu }
   }
-  private var talk: String { b.phase == .setup || b.phase == .stuck || b.phase == .starting ? "OpenDive" : b.mic ? "Mute the microphone" : "Unmute the microphone" }
+  private var talk: String { b.phase == .setup || b.phase == .stuck || b.phase == .starting ? "OpenDive" : b.mic ? "Stop listening" : "Talk" }
   /// Only while the pointer is here, so that at rest nothing is in the way.
   private var gear: some View {
     Button { b.act("page", Board.Desk.settings.rawValue) } label: { Image(systemName: "gearshape.fill").font(.system(size: 12, weight: .medium)).frame(width: 26, height: 26) }
@@ -92,7 +92,7 @@ struct OrbView: View {
   }
   @ViewBuilder private var menu: some View {
     if ![.setup, .stuck, .starting].contains(b.phase) {
-      Button(b.mic ? "Mute Microphone" : "Unmute Microphone") { b.act("mic", b.mic ? "off" : "on") }
+      Button(b.mic ? "Stop Listening" : "Talk") { b.act("mic", b.mic ? "off" : "on") }
       Button("Type") { b.act("typing", "") }
       if b.working { Button("Stop the Task") { b.act("stop", "") } }
       Divider()
@@ -136,7 +136,7 @@ struct OrbView: View {
         .padding(.leading, 10).padding(.trailing, 10)
         .contentShape(Rectangle()).gesture(TapGesture().onEnded(open), including: field ? .subviews : .all)
         .help(field ? "" : b.phase == .idle || b.phase == .working ? "Click to type" : b.headline)
-        if ears { IconButton(b.mic ? "mic.fill" : "mic.slash.fill", b.mic ? "Mute the microphone" : "Unmute the microphone", side: 26) { b.act("mic", b.mic ? "off" : "on") }.foregroundStyle(b.mic ? Tone.mint : Tone.soft).padding(.trailing, 4).padding(.bottom, 6).transition(.opacity) }
+        if ears { IconButton(b.mic ? "mic.fill" : "mic.slash.fill", b.mic ? "Stop listening" : "Talk", side: 26) { b.act("mic", b.mic ? "off" : "on") }.foregroundStyle(b.mic ? Tone.mint : Tone.soft).padding(.trailing, 4).padding(.bottom, 6).transition(.opacity) }
         action.frame(width: 26, height: 26).padding(.bottom, 6)
       }
       .padding(.leading, 8).padding(.trailing, 6)
@@ -155,8 +155,8 @@ struct OrbView: View {
     case .starting: Ring(tint: Tone.soft, turning: true).frame(width: 16, height: 16)
     case .stuck: Round("arrow.clockwise", "Try again") { b.act("again", "") }
     case .setup: Round("arrow.right", "Finish the setup") { b.act("page", Board.Desk.setup.rawValue) }
-    case .idle where !composing: Round("mic.fill", "Unmute the microphone") { b.act("mic", "on") }
-    case .listening: Round("stop.fill", "Mute the microphone") { b.act("mic", "off") }
+    case .idle where !composing: Round("mic.fill", "Talk") { b.act("mic", "on") }
+    case .listening: Round("stop.fill", "Stop listening") { b.act("mic", "off") }
     default: if composing { Round("arrow.up", "Send", action: send) } else { Round("stop.fill", "Stop") { b.act("stop", "") } }
     }
   }

@@ -233,8 +233,8 @@ function menu(which: string): Menu {
   const others = screen.getAllDisplays().filter(d => d.id !== home().id), can = !['setup', 'stuck', 'starting'].includes(phase(b))
   if (which === 'pet') return Menu.buildFromTemplate([{ label: 'Do a Trick', click: () => tell({ play: 'trick' }) }, { label: `Give ${b.me.name || 'It'} a Treat`, click: () => tell({ play: 'treat' }) }, { label: 'Swim Along while Working', type: 'checkbox', checked: b.me.swims, click: () => panel.pressed('me', { swims: !b.me.swims }) }, gap, go('Change…', 'page', 'look'), go('Remove', 'me', { pet: '' })])
   const list: MenuItemConstructorOptions[] = which === 'tray'
-    ? [{ label: b.mic ? 'Mute Microphone' : 'Unmute Microphone', click: () => { panel.show(); panel.pressed('mic', b.mic ? 'off' : 'on') } }, { label: 'Type…', click: () => { panel.show(); panel.pressed(can ? 'typing' : 'page') } }, { label: 'Show or Hide', click: () => panel.toggle() }, { ...go('Stop the Task', 'stop'), enabled: working(b) }]
-    : can ? [go(b.mic ? 'Mute Microphone' : 'Unmute Microphone', 'mic', b.mic ? 'off' : 'on'), go('Type', 'typing'), ...(working(b) ? [go('Stop the Task', 'stop')] : [])] : []
+    ? [{ label: 'Talk', click: () => { panel.show(); panel.pressed('mic', 'on') } }, { label: 'Type…', click: () => { panel.show(); panel.pressed(can ? 'typing' : 'page') } }, { label: 'Show or Hide', click: () => panel.toggle() }, { ...go('Stop the Task', 'stop'), enabled: working(b) }]
+    : can ? [go(b.mic ? 'Stop Listening' : 'Talk', 'mic', b.mic ? 'off' : 'on'), go('Type', 'typing'), ...(working(b) ? [go('Stop the Task', 'stop')] : [])] : []
   if (list.length) list.push(gap)
   list.push(go('Open the Window', 'page'), go('Settings…', 'page', 'settings'), go('Pet and Look…', 'page', 'look'))
   if (which === 'bar') {

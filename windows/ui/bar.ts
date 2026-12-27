@@ -67,8 +67,8 @@ function action(): Kid {
   if (p === 'stuck') return main('again', 'Try again', () => act('again'))
   if (p === 'setup') return main('right', 'Finish the setup', () => act('page', 'setup'))
   if (composing()) return main('up', 'Send', send)
-  if (p === 'idle') return main('mic', 'Unmute the microphone', () => act('mic', 'on'))
-  if (p === 'listening') return main('stop', 'Mute the microphone', () => act('mic', 'off'))
+  if (p === 'idle') return main('mic', 'Talk', () => act('mic', 'on'))
+  if (p === 'listening') return main('stop', 'Stop listening', () => act('mic', 'off'))
   return main('stop', 'Stop', () => act('stop'))
 }
 function bar(): Kid {
@@ -82,11 +82,11 @@ function bar(): Kid {
         writes ? h('textarea', { key: 'field', class: 'melt', leave: 120, rows: 1, style: { width: free }, placeholder: hint(b), 'aria-label': hint(b), spellcheck: 'false', made: (e: HTMLTextAreaElement) => { field = e; e.value = draft; requestAnimationFrame(() => e.focus()) },
           oninput: () => write(field!.value), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send() } } })
           : h('span', { key: text, class: `tick${p === 'idle' ? ' quiet' : ''}`, leave: 130, style: { 'max-width': free } }, text)),
-      ears && icon(b.mic ? 'mic' : 'mute', b.mic ? 'Mute the microphone' : 'Unmute the microphone', () => act('mic', b.mic ? 'off' : 'on'), 26, { key: 'ears', class: `ears${b.mic ? ' on' : ''}` }),
+      ears && icon(b.mic ? 'mic' : 'mute', b.mic ? 'Stop listening' : 'Talk', () => act('mic', b.mic ? 'off' : 'on'), 26, { key: 'ears', class: `ears${b.mic ? ' on' : ''}` }),
       action()))
 }
 function head(): Kid[] {
-  const p = phase(b), turned = toRight < 100, aside = 52 + (species(b.me.pet)?.wide ?? 0), talk = ['setup', 'stuck', 'starting'].includes(p) ? 'OpenDive' : b.mic ? 'Mute the microphone' : 'Unmute the microphone'
+  const p = phase(b), turned = toRight < 100, aside = 52 + (species(b.me.pet)?.wide ?? 0), talk = ['setup', 'stuck', 'starting'].includes(p) ? 'OpenDive' : b.mic ? 'Stop listening' : 'Talk'
   return [
     h('button', { key: 'logo', type: 'button', class: 'head solid', title: talk, 'aria-label': talk, onclick: press }, own(logo.canvas)),
     // Beside the logo. At the edge of the screen it moves in front of it, so that it can always be seen.

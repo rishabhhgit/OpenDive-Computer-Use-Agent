@@ -38,6 +38,7 @@ namespace OpenDive {
         }
     }
     static string Str(Dictionary<string, object> o, string k) => o.TryGetValue(k, out var v) ? v as string ?? "" : "";
+    static bool Yes(Dictionary<string, object> o, string k) => o.TryGetValue(k, out var v) && v is bool b && b;
     static bool Has(Dictionary<string, object> o, string k) => o.TryGetValue(k, out var v) && v != null;
     static double Num(object v) => v is string || v is bool || v == null ? 0 : Convert.ToDouble(v);
     static double Num(Dictionary<string, object> o, string k) => o.TryGetValue(k, out var v) ? Num(v) : 0;
@@ -108,7 +109,8 @@ namespace OpenDive {
         case "type": Hands.Type(Str(o, "text"), bundle); return null;
         case "key": Hands.Key(Str(o, "key"), bundle, Num(o, "seconds")); return null;
         case "find": return Apps.Find(Str(o, "app"));
-        case "launch": Eyes.Remember(); Eyes.Remembered(); Apps.Launch(bundle, Has(o, "url") ? Str(o, "url") : null); return null;
+        case "opener": return Apps.Opener(Str(o, "file"));
+        case "launch": Eyes.Remember(); Eyes.Remembered(); if (Has(o, "file")) Apps.OpenFile(Str(o, "file"), bundle, Yes(o, "show"), Yes(o, "usual")); else Apps.Launch(bundle, Has(o, "url") ? Str(o, "url") : null); return null;
         case "quit": return new Dictionary<string, object> { ["done"] = Apps.Quit(bundle) };
         case "browser": return Apps.Browser();
         case "names": return new Dictionary<string, object> { ["names"] = Apps.Names() };

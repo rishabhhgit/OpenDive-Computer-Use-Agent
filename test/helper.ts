@@ -39,7 +39,7 @@ export class Mac {
   /** What is on it from now on. */
   set screen(s: Partial<Screen>) { this.s = s }
   async start() {
-    const child = this.child = spawn(process.execPath, [join(this.engine, 'main.ts')], { env: { ...process.env, PATH: [join(import.meta.dirname, 'bin'), process.env.PATH].join(delimiter), OPENDIVE_DATA: this.dir, OPENDIVE_ONLY_PATH: '1', OPENDIVE_WATCH_SECONDS: '0.3', HOME: join(this.dir, 'home'), OPENDIVE_REVIEW_SECONDS: '0.2', OPENDIVE_WAIT_SECONDS: '1', ...this.env } })
+    const child = this.child = spawn(process.execPath, [join(this.engine, 'main.ts')], { env: { ...process.env, PATH: [join(import.meta.dirname, 'bin'), process.env.PATH].join(delimiter), OPENDIVE_DATA: this.dir, OPENDIVE_ONLY_PATH: '1', OPENDIVE_WATCH_SECONDS: '0.3', HOME: join(this.dir, 'home'), OPENDIVE_REVIEW_SECONDS: '0.2', OPENDIVE_FILES: join(this.dir, 'home'), OPENDIVE_WAIT_SECONDS: '1', ...this.env } })
     child.stderr!.on('data', d => { this.errors += d })
     mkdirSync(join(this.dir, 'home'), { recursive: true })
     this.config = {}
@@ -71,6 +71,7 @@ export class Mac {
       case 'target': return { app: s.app, bundle: s.bundle, title: s.title, label: m.x != null && s.under ? s.under(m.x, m.y) : s.label, kind: s.kind }
       case 'find': return m.app === 'Nothing' ? { error: 'There is no app called "Nothing".' } : { app: m.app, bundle: `test.${m.app.toLowerCase()}` }
       case 'browser': return { app: 'Safari', bundle: 'com.apple.Safari' }
+      case 'opener': return /\.pdf$/.test(m.file) ? { app: 'Preview', bundle: 'com.apple.Preview' } : /\.\w+$/.test(m.file) ? { app: 'TextEdit', bundle: 'com.apple.TextEdit' } : { app: 'Finder', bundle: 'com.apple.finder' }
       case 'quit': if (this.halted) return { error: 'STOPPED' }; this.actions.push(m); return { done: !s.stays }
     }
     if (this.halted || this.haltedAt > begun) return { error: 'STOPPED' }

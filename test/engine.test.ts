@@ -1,7 +1,7 @@
 import { after, before, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, statSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { whole } from '../engine/backends/claude.ts'
 import { empty, meaning, placed } from '../engine/computer.ts'
 import { both } from '../engine/session.ts'
@@ -111,6 +111,24 @@ test('a page is waited for, and neither a page nor a search nor a sentence is do
   mac.stop(); await mac.idle()
   const heard = () => mac.prompts.filter(p => p.startsWith('open the picture of my cat')).length, was = heard()
   mac.say('Open the picture of my cat.'.toLowerCase()); mac.say('open the picture of my cat'); await until(() => heard() > was, 'the task'); await mac.idle(); await sleep(150); assert.equal(heard(), was + 1)
+})
+test('a file is found by its name and opened in one step, however it is said', async () => {
+  const home = join(mac.dir, 'home'), put = (f: string, days: number) => { const p = join(home, f), t = Date.now() / 1000 - days * 86_400 - 90; mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, 'x'); utimesSync(p, t, t) }
+  for (const [f, d] of [['Desktop/Resume_Rishabh_2026.pdf', 3], ['Desktop/Resume_Rishabh_2024.pdf', 700], ['Documents/Invoices/Acme invoice April.pdf', 250], ['Documents/Invoices/Globex invoice April.pdf', 249], ['Desktop/GATE Notes/Operating Systems.pdf', 40], ['Downloads/setup.sh', 4], ['Documents/Aadhaar card.pdf', 500], ['Documents/passwords.kdbx', 1], ['Desktop/.hidden resume.pdf', 0], ['Library/resume.pdf', 0], ['code/node_modules/resume/index.js', 0]] as [string, number][]) put(f, d)
+  await mac.task(); const open = async (o: object) => { mac.actions = []; const r = await mac.act({ do: 'open', ...o }); return [mac.actions.map(a => a.file?.slice(home.length + 1) ?? a.op).join(), r.text] as const }
+  let [did, said] = await open({ file: 'resume', where: 'desktop' }); assert.equal(did, 'Desktop/Resume_Rishabh_2026.pdf'); assert.match(said, /Opened: "Resume_Rishabh_2026\.pdf" from Desktop, with Preview\.[\s\S]*If the user means another one[\s\S]*2 pdf "Resume_Rishabh_2024\.pdf"/)
+  // By its number, and not twice for one wish.
+  assert.equal((await open({ file: '2' }))[0], 'Desktop/Resume_Rishabh_2024.pdf'); [did, said] = await open({ file: 'resume 2024' }); assert.equal(did, ''); assert.match(said, /already opened/)
+  for (const [q, f] of [[{ file: 'oprating system' }, 'Desktop/GATE Notes/Operating Systems.pdf'], [{ file: 'gate notes' }, 'Desktop/GATE Notes'], [{ file: 'adhar card|aadhar card', where: 'desktop' }, 'Documents/Aadhaar card.pdf'], [{ file: 'acme invoice', kind: 'pdf' }, 'Documents/Invoices/Acme invoice April.pdf']] as const) assert.equal((await open(q))[0], f, JSON.stringify(q))
+  // Two that fit equally well: it says which there are. Nothing that fits: nothing is opened. Programs, hidden files and what holds passwords are not found.
+  ;[did, said] = await open({ file: 'invoice april' }); assert.equal(did, ''); assert.match(said, /Several fit[\s\S]*Acme[\s\S]*Globex|Several fit[\s\S]*Globex[\s\S]*Acme/); assert.equal((await open({ file: 1 }))[0].includes('invoice'), true)
+  for (const file of ['quantum banana', 'passwords', 'hidden']) assert.match((await open({ file }))[1], /No file or folder is called like that/, file)
+  // Shown in its folder, and in the app that was asked for.
+  mac.actions = []; await mac.act({ do: 'open', file: 'setup', app: 'Finder' }); assert.deepEqual([mac.actions[0].bundle, mac.actions[0].show], ['com.apple.finder', true])
+  assert.ok(!mac.told.some(m => /press Allow/.test(m.doing ?? '')), 'only while macOS asks')
+  const l = await mac.use('find', { kind: 'pdf', where: 'desktop' }); assert.match(l.text, /Found, the best first:\n1 pdf "Resume_Rishabh_2026\.pdf" in Desktop, 3 days ago/); assert.match((await mac.use('find', { name: 'zebra' })).text, /No file or folder/); assert.ok((await mac.use('find')).error)
+  // With limited access a file that runs commands is asked about, like a terminal.
+  mac.stop(); await mac.idle(); await mac.access('screen'); await mac.task(); mac.actions = []; const r = mac.act({ do: 'open', file: 'setup' }); await until(() => mac.ask?.ask === 'app', 'the question'); mac.event({ event: 'answer', ask: 'app', choice: 'deny' }); assert.ok((await r).error); assert.deepEqual(ops(), [])
 })
 test('"close" quits one app once, also for cmd+q, and says if it is still there', async () => {
   await mac.task(); mac.screen = { app: 'Brave Browser', bundle: 'com.brave.Browser', title: 'YouTube' }
@@ -278,7 +296,7 @@ test('text on the screen cannot pass itself off as you, and password managers st
   const r = await mac.use('look'); assert.match(r.text, /In front: Passwords\./); assert.doesNotMatch(r.text, /Bank|hunter2|Controls/)
 })
 test('the model has only the screen, and nobody else can reach its tools', async () => {
-  await mac.task(); assert.deepEqual((await mac.rpc('tools/list')).tools.map((t: any) => t.name), ['look', 'do', 'draw'])
+  await mac.task(); assert.deepEqual((await mac.rpc('tools/list')).tools.map((t: any) => t.name), ['look', 'do', 'find', 'draw'])
   const { url } = JSON.parse(readFileSync(join(mac.dir, 'tools.json'), 'utf8')).mcpServers.mac, body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
   assert.equal((await fetch(new URL('/', url), { method: 'POST', body })).status, 404); assert.equal((await fetch(`${url}x`, { method: 'POST', body })).status, 404)
   assert.equal((await fetch(url, { method: 'POST', body, headers: { origin: 'http://127.0.0.1' } })).status, 404); assert.equal((await fetch(url)).status, 405)

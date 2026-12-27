@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -113,6 +114,14 @@ test('it finds the apps of this PC, opens them and brings them to the front', on
   const note = await hands.call<any>('find', { app: 'Notepad' }); await hands.call('launch', { bundle: note.bundle }, 20_000); const front = await until(async () => { const f = await hands.call<any>('target'); return f.bundle === note.bundle && f }, 'Notepad', 8000); console.log(JSON.stringify(front))
   await sleep(500); await step('type', { text: 'Written by OpenDive, हिंदी में भी', bundle: note.bundle }); writeFileSync(join(SHOTS, 'notepad.jpg'), Buffer.from((await hands.call<any>('look', { least: 0.2, most: 1 })).image, 'base64'))
   await hands.call('launch', { bundle: b }, 20_000); assert.equal((await hands.call<any>('target')).bundle, b)
+})
+test('it opens a file in its own app and shows it in its folder', only, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'opendive files हिंदी ')), file = join(dir, 'My résumé, final (2).txt'); writeFileSync(file, 'It has been opened.')
+  try {
+    const t = await hands.call<any>('opener', { file }), f = await hands.call<any>('opener', { file: dir }); console.log('opens in', JSON.stringify(t)); assert.ok(t.bundle && t.app); assert.equal(f.bundle, 'explorer'); assert.match(await fails('opener', { file: join(dir, 'nothing.txt') }), /not there any more/)
+    await hands.call('launch', { bundle: t.bundle, file, usual: true }, 20_000); const front = await until(async () => { const w = await hands.call<any>('target'); return /résumé, final/.test(w.title) && w }, 'the file', 10_000); console.log(JSON.stringify(front)); await hands.call('quit', { bundle: front.bundle }, 20_000)
+    await hands.call('launch', { bundle: 'explorer', file, show: true }, 20_000); await until(async () => (await hands.call<any>('target')).bundle === 'explorer', 'its folder', 10_000); await sleep(600); writeFileSync(join(SHOTS, 'file.jpg'), Buffer.from((await hands.call<any>('look', { least: 0.2, most: 1 })).image, 'base64')); await hands.call('quit', { bundle: 'explorer' }, 20_000)
+  } finally { await hands.call('launch', { bundle: b }, 20_000); await sleep(300); rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) }
 })
 test('the browser tells when a page is there, and closing it closes all of its windows', only, async () => {
   const s = createServer((q, r) => { r.setHeader('content-type', 'text/html'); setTimeout(() => r.end(`<title>Shop ${q.url!.slice(1)}</title><h1>Shop</h1>`), 400) }).listen(0, '127.0.0.1'); await new Promise(r => s.once('listening', r))

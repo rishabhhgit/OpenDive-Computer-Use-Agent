@@ -15,7 +15,7 @@ const UNKNOWN = /model selection|not recognized as a known model|model.*not (ava
 const MORE = `
 
 Your tools here
-- look, do and draw are called mcp_mac_look, mcp_mac_do and mcp_mac_draw. Use no other tool.
+- look, do, find and draw are called mcp_mac_look, mcp_mac_do, mcp_mac_find and mcp_mac_draw. Use no other tool.
 - Here a task comes with the controls of the front window, but without the picture. Call look first whenever you have to see the screen.`
 
 /** Its program connects, signs in and loads its tools only when the first message comes, and that takes most of ten seconds. So it gets one as soon as it is open, and is ready when you say something. */
@@ -32,7 +32,7 @@ export function startGemini(host: Host, o: Options): Backend {
   mkdirSync(join(DIR, '.agents/agents'), { recursive: true, mode: 0o700 }); mkdirSync(OPEN, { recursive: true })
   // An agent made only of our rules and our tools: without its usual instructions and tools for coding.
   writeFileSync(join(DIR, '.agents/agents/mac.md'), `---\nname: mac\ndescription: Uses this ${PC} for the user.\nexcludeDefaultComponents: true\nmainAgent: true\nsubagent: false\ntools: []\n---\n\n${o.rules}${MORE}\n`, { mode: 0o600 })
-  writeFileSync(join(DIR, '.agents/mcp_config.json'), JSON.stringify({ mcpServers: { mac: { serverUrl: o.mcp.url, timeoutSeconds: 600, tools: Object.fromEntries(['look', 'do', 'draw'].map(t => [t, { eager: true }])) } } }), { mode: 0o600 })
+  writeFileSync(join(DIR, '.agents/mcp_config.json'), JSON.stringify({ mcpServers: { mac: { serverUrl: o.mcp.url, timeoutSeconds: 600, tools: Object.fromEntries(['look', 'do', 'find', 'draw'].map(t => [t, { eager: true }])) } } }), { mode: 0o600 })
   tidy(readdirSync(OPEN).filter(f => UUID.test(f)))
 
   let child: ChildProcess | null = null, conversation = '', model = o.model, errors = '', gone = false

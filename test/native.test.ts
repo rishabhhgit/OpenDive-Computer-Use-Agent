@@ -75,7 +75,7 @@ test('an instruction ends with a short pause, but not in the middle of a sentenc
 
 test('the app starts its engine, answers it, starts it again after a crash, and ends it when it quits', how, async () => {
   const data = join(dir, 'data'), log = join(data, 'log'), engine = join(data, 'engine.mjs')
-  mkdirSync(data)
+  mkdirSync(data); writeFileSync(join(data, 'a note.txt'), 'x')
   // A small stand-in for the engine. The first one crashes.
   writeFileSync(engine, `
     import { appendFileSync, existsSync, writeFileSync } from 'node:fs'
@@ -84,7 +84,7 @@ test('the app starts its engine, answers it, starts it again after a crash, and 
     note({ env: [process.env.OPENDIVE_DATA, process.env.EXTRA] })
     createInterface({ input: process.stdin }).on('line', l => {
       const m = JSON.parse(l); note(m)
-      if (m.event === 'hello') { send({ id: 1, op: 'config', agents: [{ id: 'claude', title: 'Claude' }], agent: 'claude', access: 'none', stop: '^stop$' }); console.log('not json'); send({ id: 2, op: 'nonsense' }); send({ id: 3, op: 'click', x: 1, y: 1, count: 1 }); send({ id: 4, op: 'review', text: 'x', seconds: 1 }) }
+      if (m.event === 'hello') { send({ id: 1, op: 'config', agents: [{ id: 'claude', title: 'Claude' }], agent: 'claude', access: 'none', stop: '^stop$' }); console.log('not json'); send({ id: 2, op: 'nonsense' }); send({ id: 3, op: 'click', x: 1, y: 1, count: 1 }); send({ id: 5, op: 'opener', file: ${JSON.stringify(join(data, 'a note.txt'))} }); send({ id: 6, op: 'opener', file: ${JSON.stringify(data)} }); send({ id: 7, op: 'opener', file: '/nothing/here.txt' }); send({ id: 8, op: 'launch', bundle: 'com.apple.finder', file: ${JSON.stringify(data)} }); send({ id: 4, op: 'review', text: 'x', seconds: 1 }) }
       if (m.id === 4 && !again) { writeFileSync(${JSON.stringify(join(data, 'crashed'))}, ''); process.exit(1) }
     }).on('close', () => { note({ closed: true }); process.exit(0) })`)
   writeFileSync(join(data, 'app.json'), JSON.stringify({ engine, env: { PATH: process.env.PATH, EXTRA: 'yes' } }))
@@ -98,6 +98,8 @@ test('the app starts its engine, answers it, starts it again after a crash, and 
     assert.equal(typeof is(1).screen, 'boolean'); assert.equal(typeof is(1).control, 'boolean'); assert.match(is(2).error, /Unknown command/)
     // Without an approved app, and before the engine allowed anything, nothing happens on the screen.
     assert.match(is(3).error, /NO_ACCESS|No app was approved/); assert.equal(is(4).ok, false)
+    // It knows in which app a file opens, and opens nothing before the engine allows it.
+    assert.match(is(5).bundle, /^[\w.-]+$/); assert.equal(is(6).bundle, 'com.apple.finder'); assert.match(is(7).error, /not there any more/); assert.match(is(8).error, /STOPPED/)
     app.kill('SIGTERM')
     await until(() => lines().some(l => l.closed), 'the engine to end')
   } finally { app.kill('SIGKILL'); await sleep(50) }

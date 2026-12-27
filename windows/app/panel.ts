@@ -205,9 +205,9 @@ export class Panel {
         if (!o.area) this.w.ears.names([...new Set<string>((r.controls ?? []).map((c: Json) => String(c.name)).filter((n: string) => n.length > 2 && n.length < 32 && /\p{L}/u.test(n)))].slice(0, 40))
         return r
       }
-      case 'settle': case 'find': case 'browser': return hands.call(op, o, 60_000)
+      case 'settle': case 'find': case 'browser': case 'opener': return hands.call(op, o, 60_000)
       case 'target': return hands.call('target', o.x == null ? {} : { x: o.x, y: o.y })
-      case 'launch': if (this.halted) throw new Failure('STOPPED'); this.acted = true; return hands.call('launch', { bundle: o.bundle, url: o.url }, 20_000)
+      case 'launch': if (this.halted) throw new Failure('STOPPED'); this.acted = true; return hands.call('launch', { bundle: o.bundle, url: o.url, ...(o.file ? { file: o.file, show: o.show === true, usual: o.usual === true } : {}) }, 20_000)
       case 'quit':
         if (this.halted) throw new Failure('STOPPED')
         if (this.drafting) throw new Failure('The user is typing to you, so nothing was done. Look again in a moment.')

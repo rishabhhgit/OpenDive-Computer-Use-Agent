@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import * as computer from './computer.ts'
+import { KINDS } from './files.ts'
 import { settings } from './settings.ts'
 import { CMD, errText, PC, UserError, WIN } from './util.ts'
 
@@ -19,8 +20,8 @@ const TOOLS: Record<string, { description: string; inputSchema: object; run(i: a
   do: {
     description: `Do one or more steps on the user's ${PC}, in order, then see the result. Send everything you are sure of in one call.`,
     inputSchema: only({ steps: { type: 'array', minItems: 1, maxItems: 20, items: only({
-      do: { type: 'string', enum: ['open', 'close', 'click', 'type', 'key', 'scroll', 'drag', 'hover', 'wait'], description: 'open: app or url. A url opens in a tab of its own. close: quit the app of that name, with all its windows. click: control, x,y or name. type: text into the focused field. key: a key or shortcut. scroll: at control or x,y, by an amount or until a text can be seen. drag: from control or x,y to to_x,to_y, or along a path. hover: point at control or x,y without clicking. wait: seconds, only for something slow such as a download. Every other step already waits until the screen is still' },
-      app: str(`App to open, for example "${WIN ? 'Edge' : 'Safari'}"`), url: str('Web address to open, in the usual browser unless app is given'), ...at, ...named,
+      do: { type: 'string', enum: ['open', 'close', 'click', 'type', 'key', 'scroll', 'drag', 'hover', 'wait'], description: 'open: app, url or file. A url opens in a tab of its own. A file or folder is found by its name, wherever it is, and opened at once. close: quit the app of that name, with all its windows. click: control, x,y or name. type: text into the focused field. key: a key or shortcut. scroll: at control or x,y, by an amount or until a text can be seen. drag: from control or x,y to to_x,to_y, or along a path. hover: point at control or x,y without clicking. wait: seconds, only for something slow such as a download. Every other step already waits until the screen is still' },
+      app: str(`App to open, for example "${WIN ? 'Edge' : 'Safari'}"`), url: str('Web address to open, in the usual browser unless app is given'), file: str(`open: a file or folder on this ${PC}, by words of its name as the user says it, or by its number from find. Correct obvious mishearings, and give several spellings with | between them if you are not sure, for example "resume|cv". With app it opens in that app, and with "${WIN ? 'File Explorer' : 'Finder'}" it is shown in its folder`), kind: { type: 'string', enum: [...KINDS], description: 'With file, if the user says what it is' }, where: str('With file, if the user says where it is: desktop, documents, downloads, pictures, videos, music, or the name of a folder'), ...at, ...named,
       button: { type: 'string', enum: ['left', 'right'] }, count: num('2 for a double click'), hold: str(`Keys held during a click, for example "${CMD}" or "shift"`),
       text: str('Text to type. \\n presses Return. Never passwords'), key: str(`For example "return", "${CMD}+s", "shift+tab"`),
       direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] }, amount: num('Lines to scroll, 1 to 60'), until: str('scroll: go on until this text can be seen, for example a name in a long list. Much quicker than scrolling and looking'), to_x: num('Where to release'), to_y: num('Where to release'),
@@ -29,6 +30,11 @@ const TOOLS: Record<string, { description: string; inputSchema: object; run(i: a
       review: str('Only for steps that are hard to undo or visible to others. A short question such as "Send this email to Asha?". The user can cancel for a few seconds before the step happens'),
     }, ['do']) } }, ['steps']),
     run: computer.act,
+  },
+  find: {
+    description: `Find files and folders on the user's ${PC} by words of their name, by kind or by place. Use it when the user wants to know what there is or where something is, or describes a file without its name. To open one whose name you know, use do with open and file at once. The answer is a list, the best or newest first.`,
+    inputSchema: only({ name: str('Words of the name as the user says it. Several spellings with | between them. Leave it out for everything of a kind or in a place'), kind: { type: 'string', enum: [...KINDS] }, where: str('desktop, documents, downloads, pictures, videos, music, or the name of a folder') }),
+    run: computer.find,
   },
   draw: {
     description: 'Draw on top of the user\'s screen to show where something is or explain it. Drawings stay until cleared. It does not draw inside apps; use do with drag for that.',

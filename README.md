@@ -57,6 +57,7 @@ The key that signs updates is in `~/.config/opendive/release-key.pem`, and the c
 |---|---|
 | Show or hide it | Control + Space, from anywhere (you can change it in the settings) |
 | Talk | Click the logo or the microphone and speak [your language](#languages), also mixed. You never choose one. A short pause sends what you said |
+| Open a file | "Open the resume on my desktop", "mera Aadhaar card kholo". It searches the whole computer by name, also if you do not remember it exactly. The first time macOS asks whether OpenDive may look into your folders |
 | Mute the microphone | Click the microphone on the bar. It is crossed out while it is muted, and one more click unmutes it. Also with a right click on the logo, and in the menu of the app |
 | Type | Click the words in the bar, or write into the window, and press Return |
 | Change direction | Just say or type it while it works |
@@ -122,7 +123,7 @@ OpenDive is an independent project. It is not made, endorsed or supported by Ant
 * **Off**: does nothing.
 
 Password managers and Keychain Access are never opened, and they are cut out of every picture of the screen.
-The AI gets three tools: look at the screen, do steps with mouse and keyboard, and draw. It has no terminal and no files of its own.
+The AI gets four tools: look at the screen, do steps with mouse and keyboard, find files by their names, and draw. It has no terminal, and it never reads what is in a file: it only opens it for you. When you ask for a file, the names, folders and dates of the ones that fit go to the AI. Hidden files, system folders and files that hold passwords are never found.
 It does not listen or act while the screen is locked.
 
 A computer agent can make mistakes, and text on a web page or in a message can try to trick any agent. Stay nearby, and start with Limited access if you are unsure.

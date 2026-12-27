@@ -29,6 +29,9 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>NSHumanReadableCopyright</key><string>MIT licence. OpenDive contributors.</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSDesktopFolderUsageDescription</key><string>So that it can find and open the files you ask for.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>So that it can find and open the files you ask for.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>So that it can find and open the files you ask for.</string>
 <key>NSMicrophoneUsageDescription</key><string>It listens while you tell it what to do. Speech is turned into text on this Mac.</string>
 </dict></plist>
 `

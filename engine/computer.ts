@@ -1,10 +1,12 @@
+import { dirname } from 'node:path'
 import { agent, ask, busy, takeQueued } from './agent.ts'
+import * as files from './files.ts'
 import { BROWSERS, canRunCommands, doubt, isChat, keys, leaves, modifiers, refusal, risky, secrets, SETTINGS, TERMINALS, type Target } from './limits.ts'
 import * as panel from './panel.ts'
 import { mark } from './rules.ts'
 import { save, settings } from './settings.ts'
 import { isCheer } from './speech.ts'
-import { errText, oneLine, UserError, WIN } from './util.ts'
+import { errText, oneLine, OS, UserError, WIN } from './util.ts'
 
 const seconds = (name: string, usual: number) => Number(process.env[name] ?? usual)
 /** How long the user can say no before a step that is hard to undo. */
@@ -248,6 +250,52 @@ async function confirm(c: Call, text: string) {
   if (news()) throw new UserError('The user said something new, so this step was not done.')
   if (!ok) throw new UserError('The user cancelled this step. Do not retry it. Ask what they want instead.')
 }
+// ---------- files ----------
+/** What was found last, so that the agent can name one by its number. */
+let listed: files.Found[] = []
+const askedByMac = () => panel.tell('state', { doing: 'Please press Allow' })
+/** The ones that fit, for the agent. Names of files are not from the user, so they cannot end the line they are in. */
+const lines = (l: files.Found[], from = 0) => l.slice(from).map((f, n) => `${n + from + 1} ${f.kind} "${safe(f.name)}" in ${safe(f.in)}, ${files.age(f.changed)}`).join('\n')
+const barred = (closed: string[]) => (closed.length ? ` ${OS} does not let OpenDive look into: ${closed.join(', ')}. The user can allow it in ${WIN ? 'the Windows settings' : 'System Settings > Privacy & Security > Files and Folders'}.` : '')
+/** Files and folders by their names, without looking for them on the screen. */
+export async function find(i: any, gone?: AbortSignal): Promise<Shot> {
+  const c = begin(gone)
+  hold(c); at('look')
+  const q = { name: String(i?.name ?? '').slice(0, 200), kind: String(i?.kind ?? ''), where: String(i?.where ?? '') }
+  if (!q.name.trim() && !q.kind && !q.where) throw new UserError('Give words of the name, a kind or a place.')
+  const { found, closed, wide } = await files.search(q, askedByMac)
+  hold(c); at('think')
+  listed = found
+  return { said: said(), image: null, note: found.length ? `${wide ? 'Nothing fits there, but elsewhere:' : 'Found, the best first:'}\n${lines(found)}\nOpen one with do, open and file: its number.${barred(closed)}` : `No file or folder is called like that.${barred(closed)} Try other words of the name, or only a kind or a place.` }
+}
+/** These run something when they are opened, like a line in a terminal. */
+const RUNS = /\.(exe|bat|cmd|com|ps1|vbs|vbe|js|jse|wsf|msi|scr|reg|lnk|command|tool|sh|zsh|scpt|applescript|workflow|pkg|jar|terminal)$/i
+async function openFile(c: Call, i: any, review: string): Promise<Rest> {
+  const ask = String(i.file ?? '').trim(), n = /^\d{1,2}$/.test(ask) ? Number(ask) : 0
+  let f = n && n <= listed.length ? listed[n - 1] : null, more = ''
+  if (!f) {
+    const { found, closed, wide } = await files.search({ name: ask.slice(0, 200), kind: String(i.kind ?? ''), where: String(i.where ?? '') }, askedByMac)
+    hold(c)
+    listed = found
+    if (!found.length) throw new UserError(`No file or folder is called like that, so nothing was opened.${barred(closed)} Try other words of the name, or use find with only a kind or a place.`)
+    if (!files.clear(found)) throw new UserError(`Several fit, so nothing was opened yet. Take the one the user means and open it by its number:\n${lines(found)}`)
+    f = found[0]
+    if (wide) more = ' It was not where you thought.'
+    if (found.length > 1) more += ` If the user means another one, open it by its number:\n${lines(found.slice(0, 6), 1)}`
+  }
+  const inside = /^(finder|file explorer|explorer)$/i.test(String(i.app ?? '').trim()), show = inside && f.kind !== 'folder'
+  const t = i.app && !inside ? await panel.call<Target>('find', { app: String(i.app).trim().slice(0, 80) }) : await panel.call<Target>('opener', { file: show ? dirname(f.path) : f.path })
+  hold(c)
+  await allowed(c, !show && RUNS.test(f.name) ? { app: f.name, bundle: WIN ? 'cmd' : 'com.apple.terminal', title: '' } : { ...t, title: '' }, `open "${f.name}"`)
+  const ago = since(c, `file ${f.path}`)
+  if (ago != null) { c.aside = `"${safe(f.name)}" was already opened ${ago} seconds ago, so it was not opened a second time.`; return [0.2, 1] }
+  if (review) await confirm(c, review)
+  hold(c)
+  await panel.call('launch', { bundle: t.bundle, file: f.path, show, usual: !i.app || inside })
+  opened(c, `file ${f.path}`)
+  c.aside = `${show ? 'Shown in its folder' : 'Opened'}: "${safe(f.name)}" from ${safe(f.in)}, with ${safe(t.app)}.${f.kind === 'folder' ? '' : ' If its window is not in the picture yet, the app is still starting. That is fine: do not open it again and do not mention it.'}${more}`
+  return [0.35, 1.8, 0.8]
+}
 /** How long the screen usually needs after a step: at least, at most, and how long to wait for the first change if there is none yet. An app that reacts late looks as if nothing had happened, and then the step would be done again. */
 type Rest = [number, number, number?]
 /** Does one step. */
@@ -295,10 +343,11 @@ async function step(c: Call, i: any): Promise<Rest> {
       return quit(t)
     }
     case 'open': {
+      if (i.file != null || i.where != null && !i.app && !i.url) return openFile(c, i, review)
       const url = i.url ? String(i.url) : ''
       if (url && (!/^https?:\/\/[^\s]+$/i.test(url) || !URL.canParse(url))) throw new UserError('Only http and https addresses can be opened.')
       const t = i.app ? await panel.call<Target>('find', { app: String(i.app).trim().slice(0, 80) }) : url ? await panel.call<Target>('browser') : null
-      if (!t) throw new UserError('Give an app or a web address to open.')
+      if (!t) throw new UserError('Give an app, a web address or a file to open.')
       hold(c)
       await allowed(c, { ...t, title: '' }, url ? `open ${url}` : `open ${t.app}`)
       const again = url ? since(c, meaning(url)) : null

@@ -180,6 +180,43 @@ namespace OpenDive {
         Thread.Sleep(40);
       }
     }
+    static string Association(string end, int what) { var s = new StringBuilder(1024); var n = s.Capacity; return Win.AssocQueryString(0, what, end, "open", s, ref n) == 0 ? s.ToString() : ""; }
+    /// Which app a file opens in, so that it is known before it happens.
+    public static Dictionary<string, object> Opener(string file) {
+      Dictionary<string, object> Is(string app, string bundle) => new Dictionary<string, object> { ["app"] = app, ["bundle"] = bundle };
+      if (Directory.Exists(file)) return Is("File Explorer", "explorer");
+      if (!File.Exists(file)) throw new Failure("This file is not there any more.");
+      var end = Path.GetExtension(file);
+      if (end.Equals(".exe", StringComparison.OrdinalIgnoreCase)) return Is(Path.GetFileNameWithoutExtension(file), Where.Short(file));
+      // 2 is the program, 21 the name of an app from the Store.
+      var path = end.Length > 0 ? Association(end, 2) : ""; var id = end.Length > 0 ? Association(end, 21) : "";
+      var pack = Regex.Match(id, "^([^!\\\\]+_[a-z0-9]{13})!", RegexOptions.IgnoreCase);
+      if (pack.Success) { var b = pack.Groups[1].Value.ToLowerInvariant(); return Is(Called(b) ?? "its usual app", b); }
+      if (path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) { var b = Where.Short(path); return Is(Called(b) ?? (File.Exists(path) ? FileVersionInfo.GetVersionInfo(path).FileDescription : null) ?? b, b); }
+      // Windows asks the user which app to take.
+      return Is("the app that Windows offers", "openwith");
+    }
+    /// `usual`: in the app that Windows takes for such files. Otherwise in the one that was asked for.
+    public static void OpenFile(string file, string bundle, bool show, bool usual) {
+      if (!Path.IsPathRooted(file) || file.Contains("\"") || !File.Exists(file) && !Directory.Exists(file)) throw new Failure("This file is not there any more.");
+      var was = Win.GetForegroundWindow();
+      Where.Entitle();
+      if (show) Start(new ProcessStartInfo("explorer.exe", $"/select,\"{file}\"") { UseShellExecute = true });
+      else if (usual) Start(new ProcessStartInfo(file) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(file) ?? "" });
+      else {
+        App app; lock (last) last.TryGetValue(bundle, out app);
+        var path = Running(bundle) ?? app?.Path ?? All().FirstOrDefault(a => a.Bundle == bundle)?.Path;
+        if (path == null || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || path.Contains(@"\WindowsApps\")) throw new Failure("That app cannot be opened with a file from here. Open the file without naming an app.");
+        Start(new ProcessStartInfo(path, $"\"{file}\"") { UseShellExecute = true });
+      }
+      var from = Clock.Now; var pushed = false; var goal = show ? "explorer" : bundle;
+      while (Clock.Now - from < 6) {
+        var now = Win.GetForegroundWindow();
+        if (now != was && now != IntPtr.Zero && !Where.Own(now) || Clock.Now - from > 0.6 && Where.At(null).Bundle == goal) return;
+        if (!pushed && Clock.Now - from > 1.5 && goal.Length > 0 && Open(goal) is Pane o) { pushed = true; Where.Raise(o.Window); }
+        Thread.Sleep(40);
+      }
+    }
     static string Running(string bundle) { foreach (var p in Where.All()) if (Where.Bundle(p.Pid) == bundle) return Where.Path(p.Pid); return null; }
     static void Start(ProcessStartInfo i) { try { using (Process.Start(i)) { } } catch (Exception e) when (e is System.ComponentModel.Win32Exception || e is FileNotFoundException) { throw new Failure($"That app could not be opened: {e.Message}"); } }
   }

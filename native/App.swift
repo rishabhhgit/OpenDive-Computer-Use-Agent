@@ -303,7 +303,14 @@ import SwiftUI
     case "find":
       guard let a = findApp(o["app"] as? String ?? "") else { throw Failure("There is no app called \"\(o["app"] as? String ?? "")\".") }
       return ["app": a.name, "bundle": a.bundle]
-    case "launch": try await launch(o["bundle"] as? String ?? "", o["url"] as? String); return [:]
+    case "launch": try await launch(o["bundle"] as? String ?? "", o["url"] as? String, file: o["file"] as? String, show: o["show"] as? Bool == true); return [:]
+    // Which app a file opens in, so that it is known before it happens.
+    case "opener":
+      let u = URL(fileURLWithPath: o["file"] as? String ?? "")
+      guard FileManager.default.fileExists(atPath: u.path) else { throw Failure("This file is not there any more.") }
+      if u.pathExtension.lowercased() == "app", let id = Bundle(url: u)?.bundleIdentifier { return ["app": FileManager.default.displayName(atPath: u.path), "bundle": id] }
+      guard let a = NSWorkspace.shared.urlForApplication(toOpen: u), let id = Bundle(url: a)?.bundleIdentifier else { throw Failure("No app on this Mac opens files of this kind. Try it with an app.") }
+      return ["app": FileManager.default.displayName(atPath: a.path), "bundle": id]
     case "quit": return ["done": try await quit(o["bundle"] as? String ?? "")]
     case "browser":
       guard let u = URL(string: "https://example.com"), let a = NSWorkspace.shared.urlForApplication(toOpen: u), let id = Bundle(url: a)?.bundleIdentifier else { throw Failure("No web browser was found.") }
@@ -364,12 +371,16 @@ import SwiftUI
     while !all.allSatisfy(\.isTerminated), uptime() - from < 4 { if hands.stopped { throw Failure("STOPPED") }; try? await Task.sleep(for: .milliseconds(40)) }
     return all.allSatisfy(\.isTerminated)
   }
-  private func launch(_ bundle: String, _ url: String?) async throws {
+  private func launch(_ bundle: String, _ url: String?, file: String? = nil, show: Bool = false) async throws {
     if hands.stopped { throw Failure("STOPPED") }
     acted = true; actedAt = uptime()
     let w = NSWorkspace.shared, how = NSWorkspace.OpenConfiguration(); how.activates = true
     guard let app = w.urlForApplication(withBundleIdentifier: bundle) else { throw Failure("That app could not be opened.") }
-    if let url {
+    if let file {
+      let u = URL(fileURLWithPath: file)
+      guard file.hasPrefix("/"), FileManager.default.fileExists(atPath: file) else { throw Failure("This file is not there any more.") }
+      if show { w.activateFileViewerSelecting([u]) } else if u.pathExtension.lowercased() == "app" { _ = try await w.openApplication(at: u, configuration: how) } else { _ = try await w.open([u], withApplicationAt: app, configuration: how) }
+    } else if let url {
       guard let u = URL(string: url), ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { throw Failure("Only web addresses can be opened.") }
       _ = try await w.open([u], withApplicationAt: app, configuration: how)
     } else { _ = try await w.openApplication(at: app, configuration: how) }

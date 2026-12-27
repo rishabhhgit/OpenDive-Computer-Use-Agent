@@ -23,7 +23,7 @@ let spots: Spots
 const begin = (...args: string[]) => { const c = spawn(PAD, args, { stdio: ['pipe', 'pipe', 'inherit'] }); started.push(c); return c }
 const last = (event: string) => pad.findLast(m => m.event === event), at = ([x, y]: [number, number]) => ({ x, y }), mice = () => pad.filter(m => m.event !== 'move')
 /** One step after everybody has let go of the mouse. */
-async function step(op: string, args: object) { await until(async () => (await hands.call<{ ago: number }>('free')).ago > 0.9, 'you to let go'); await hands.call(op, args, 60_000); await sleep(120) }
+async function step(op: string, args: object) { await until(async () => (await hands.call<{ ago: number }>('free')).ago > 0.9, 'you to let go'); await hands.call('ready'); await hands.call(op, args, 60_000); await sleep(120) }
 const fails = (op: string, args: object) => hands.call(op, args, 60_000).then(() => assert.fail('it went ahead'), (e: Error) => e.message)
 
 before(async () => {

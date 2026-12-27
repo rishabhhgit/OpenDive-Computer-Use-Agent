@@ -76,8 +76,8 @@ namespace OpenDive {
     }
     static void Move(Spot p) => Send(Mouse(0, 0, p));
     /// Somebody who has swapped the buttons means the button that clicks, not the one on the left.
-    /// In one go with the way there: Windows puts nothing of yours between the two, so it lands there also while you move the mouse.
-    static void Button(Spot p, bool right, bool down) { var swap = Win.GetSystemMetrics(23) != 0; Send(Mouse(0, 0, p), Mouse(right != swap ? (down ? 8u : 16u) : (down ? 2u : 4u))); }
+    /// One event with the way there: between two of them Windows lets a movement of yours in, and then it would land beside its place.
+    static void Button(Spot p, bool right, bool down) { var swap = Win.GetSystemMetrics(23) != 0; Send(Mouse(right != swap ? (down ? 8u : 16u) : (down ? 2u : 4u), 0, p)); }
     static readonly HashSet<ushort> far = new HashSet<ushort> { 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x5D };
     static Win.Input Key(ushort code, bool down) {
       var i = new Win.Input { Type = 1 };

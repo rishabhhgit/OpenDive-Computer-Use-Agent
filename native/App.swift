@@ -340,7 +340,7 @@ import SwiftUI
     ui.stepAside(!mouse ? [] : !path.isEmpty ? smooth(path) : [try spot(o)] + (op == "drag" ? [try spot(o, "x2", "y2")] : [])); defer { ui.stepAside(nil) }
     if !ui.panel.isKeyWindow { hands.panelHasKeys = false }
     if op == "click" { ui.point(try spot(o)) }
-    actedAt = uptime()
+    actedAt = uptime(); watcher.mark()
     if mouse { ui.swim(to: try path.last ?? (op == "drag" ? spot(o, "x2", "y2") : spot(o))) }
     acted = true
     switch op {
@@ -358,7 +358,7 @@ import SwiftUI
     if drafting { throw Failure("The user is typing to you, so nothing was done. Look again in a moment.") }
     let all = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).filter { $0.processIdentifier != getpid() && !$0.isTerminated }
     if all.isEmpty { return true }
-    acted = true; actedAt = uptime()
+    acted = true; actedAt = uptime(); watcher.mark()
     for a in all { a.terminate() }
     let from = uptime()
     while !all.allSatisfy(\.isTerminated), uptime() - from < 4 { if hands.stopped { throw Failure("STOPPED") }; try? await Task.sleep(for: .milliseconds(40)) }
@@ -366,7 +366,7 @@ import SwiftUI
   }
   private func launch(_ bundle: String, _ url: String?) async throws {
     if hands.stopped { throw Failure("STOPPED") }
-    acted = true; actedAt = uptime()
+    acted = true; actedAt = uptime(); watcher.mark()
     let w = NSWorkspace.shared, how = NSWorkspace.OpenConfiguration(); how.activates = true
     guard let app = w.urlForApplication(withBundleIdentifier: bundle) else { throw Failure("That app could not be opened.") }
     if let url {
@@ -625,7 +625,9 @@ import SwiftUI
     let outside = NSEvent.addGlobalMonitorForEvents(matching: what) { [weak self] e in
       if e.cgEvent?.getIntegerValueField(.eventSourceUserData) == OURS { return }
       let esc = e.type == .keyDown && e.keyCode == 53, far = e.type == .mouseMoved ? abs(e.deltaX) + abs(e.deltaY) : 100, touched = ![.mouseMoved, .leftMouseUp, .leftMouseDragged, .scrollWheel].contains(e.type)
-      Task { @MainActor in guard let s = self else { return }; s.ui.track(); s.used(far, touched: touched); if esc { s.escape() } }
+      // At once, because a click may follow right after it.
+      if Thread.isMainThread { MainActor.assumeIsolated { self?.ui.track(ahead: e.type == .mouseMoved) } }
+      Task { @MainActor in guard let s = self else { return }; s.used(far, touched: touched); if esc { s.escape() } }
     }
     // macOS does not report what happens in the app's own windows to the monitor above.
     let inside = NSEvent.addLocalMonitorForEvents(matching: what) { [weak self] e in

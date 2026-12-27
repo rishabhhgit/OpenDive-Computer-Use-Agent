@@ -228,11 +228,19 @@ let pointer: { x: number; y: number } | null = null, taken = false, held: { x: n
 /** Clicks count only where something is drawn. Everywhere else they go to the app behind. */
 function check() {
   if (held || dragging) return
+  places()
   const e = pointer && b.up ? document.elementFromPoint(pointer.x, pointer.y) : pointer ? document.elementFromPoint(pointer.x, pointer.y)?.closest('.wipe') ?? null : null
   const on = !!e?.closest('.solid')
   if (on !== taken) { taken = on; act('solid', on) }
   hover((on && !e?.closest('.wipe')) || (b.over && !!pointer && near(pointer)))
 }
+/** Tells the app where it can be pressed, so that it can take a click before this page has answered. */
+let told = ''
+function places() {
+  const all = b.up ? [...body.querySelectorAll('.solid')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round) }).filter(r => r[2] > r[0]) : [], text = JSON.stringify(all)
+  if (text !== told) { told = text; act('parts', all) }
+}
+body.addEventListener('transitionend', () => places())
 /** What shows only while the pointer is here, the button for the settings, comes at once. It goes a moment after the pointer: between it and the logo or the bar there is a gap, and it must not vanish while you are on your way to it. */
 let going = 0
 function hover(on: boolean) {

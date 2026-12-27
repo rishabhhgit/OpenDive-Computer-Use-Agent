@@ -89,7 +89,8 @@ namespace OpenDive {
         bool you, touch, close;
         lock (gate) { you = far > 0; touch = touched; close = near.Has(p); if (moving) { far = 0; touched = false; moving = false; } }
         Program.Tell(new Dictionary<string, object> { ["event"] = "you", ["used"] = you, ["touched"] = touch, ["x"] = p.X, ["y"] = p.Y });
-        Thread.Sleep(close ? 14 : 120);
+        // Far away nobody needs to know at once where it is. But as soon as it comes near, the next click may be for OpenDive.
+        for (var i = 0; i < (close ? 1 : 8); i++) { Thread.Sleep(14); if (!close && Win.GetCursorPos(out var q) && near.Has(q)) break; }
       }
     }
   }

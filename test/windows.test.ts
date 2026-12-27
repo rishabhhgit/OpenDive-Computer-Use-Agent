@@ -14,6 +14,7 @@ import { readLines } from '../engine/util.ts'
 import { Listener, type Said } from '../windows/app/listen.ts'
 import { Newer, start } from '../windows/app/newer.ts'
 import { signed } from '../windows/app/signed.ts'
+import { soon } from '../windows/app/soon.ts'
 import { Panel, personal, prefs, type Prefs, type World } from '../windows/app/panel.ts'
 import { card, phase, type Board } from '../windows/ui/board.ts'
 import { Mac, sleep, until } from './helper.ts'
@@ -212,6 +213,11 @@ test('the installer of a newer version is taken only if the maker has signed it,
     publish('1.3.0'); const phone = make(true); await phone.n.look(false); assert.deepEqual(phone.seen, []); await phone.n.look(true); assert.equal(phone.seen.at(-1), 'ready 1.3.0')
     page.set('/latest/download/windows.json', 500); const off = make(); await off.n.look(false); assert.deepEqual(off.seen, []); await off.n.look(true); assert.match(off.seen.at(-1)!, /^error/)
   } finally { for (const d of dirs) rmSync(d, { recursive: true, force: true }) }
+})
+test('a click is taken as soon as the mouse is about to be there, but not beside it', () => {
+  const bar: [number, number, number, number][] = [[400, 60, 600, 100]], go = (x: number, y: number, dx: number, dy: number, ms = 14) => soon(bar, { x: x - dx, y: y - dy, at: 1000 - ms }, { x, y, at: 1000 })
+  assert.ok(soon(bar, null, { x: 500, y: 80, at: 0 }), 'on it'); assert.ok(go(500, 150, 0, -20), 'quickly up to it'); assert.ok(go(330, 80, 20, 0), 'from the side')
+  assert.ok(!go(500, 150, 0, -2), 'slowly, so there is time'); assert.ok(!go(500, 150, 0, 20), 'away from it'); assert.ok(!go(300, 150, 20, 0), 'past it'); assert.ok(!go(500, 150, 0, 0), 'it stands beside it'); assert.ok(!go(500, 150, 0, -20, 500), 'that was long ago'); assert.ok(!go(500, 260, 0, -90), 'still far away'); assert.ok(!soon([], null, { x: 500, y: 80, at: 0 }))
 })
 test('damaged settings do no harm', () => {
   assert.deepEqual(personal({ theme: 4, pet: { a: 1 }, coat: 'x', swims: 'no', extra: 'gun', who: 'x'.repeat(99) }), { who: 'x'.repeat(24), name: '', theme: 'cream', glass: 'white', pet: '', coat: 0, extra: 'none', swims: true })

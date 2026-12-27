@@ -10,9 +10,21 @@ func uptime() -> Double { ProcessInfo.processInfo.systemUptime }
 
 // MARK: - Watching the screen
 
+/// A film, a moving advertisement or a running text never stands still. Waiting for that would take all the time there is, after every single step.
+struct Stir {
+  private var times: [Double] = []
+  /// It was already moving when the last step began, so that says nothing about the step.
+  private(set) var always = false
+  mutating func changed(_ now: Double) { times.append(now); if times.count > 40 { times.removeFirst(times.count - 40) } }
+  /// A step begins. A page that is still being built has changed too, but it comes to rest before the next step, and a film does not.
+  mutating func mark(_ now: Double) { let late = times.filter { now - $0 < 1 }; always = late.count >= 8 && now - (late.last ?? 0) < 0.15 }
+  /// How long to wait at most.
+  func most(_ least: Double, _ most: Double, _ change: Double) -> Double { always ? min(most, max(least, change, 0.25 + most * 0.2)) : most }
+}
+
 /// Keeps the newest picture of the main screen while an agent works, so looking takes no time and it is known when the screen has settled.
 final class Watcher: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
-  private struct State { var frame: CVPixelBuffer?; var changed = 0.0; var failed: String? }
+  private struct State { var frame: CVPixelBuffer?; var changed = 0.0; var stir = Stir(); var failed: String? }
   private let state = OSAllocatedUnfairLock(uncheckedState: State())
   private let queue = DispatchQueue(label: "agent.screen", qos: .userInteractive), pen = CIContext(options: [.cacheIntermediates: false])
   private var stream: SCStream?, used = 0.0
@@ -75,16 +87,19 @@ final class Watcher: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
   func stream(_ s: SCStream, didOutputSampleBuffer b: CMSampleBuffer, of type: SCStreamOutputType) {
     guard type == .screen, let info = (CMSampleBufferGetSampleAttachmentsArray(b, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
           let raw = info[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete, let p = b.imageBuffer else { return }
-    state.withLockUnchecked { $0.frame = p; $0.changed = uptime() }
+    let now = uptime()
+    state.withLockUnchecked { $0.frame = p; $0.changed = now; $0.stir.changed(now) }
   }
   func stream(_ s: SCStream, didStopWithError e: Error) {
     state.withLockUnchecked { $0.failed = e.localizedDescription }
     if (e as? SCStreamError)?.code == .userStopped { ended() }
   }
 
+  /// A step begins now.
+  func mark() { let now = uptime(); state.withLockUnchecked { $0.stir.mark(now) } }
   /// Waits until the screen has been still for a moment, but not longer than `most`. `change`: so long it waits for the first change since `since`, because an app that is busy reacts late.
   func settle(least: Double, most: Double, change: Double = 0, since: Double = 0) async {
-    let from = uptime(), begun = since > 0 ? min(since, from) : from
+    let from = uptime(), begun = since > 0 ? min(since, from) : from, most = state.withLockUnchecked { $0.stir.most(least, most, change) }
     while true {
       let now = uptime(), changed = state.withLockUnchecked { $0.changed }
       if now - from > most || now - from > least && (changed > begun || now - from > change) && now - max(changed, from) > 0.16 { return }

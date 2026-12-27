@@ -131,18 +131,30 @@ import SwiftUI
 
   /// The windows that let a click of the agent through right now.
   private var aside: [NSWindow] = [], guardian: Timer?
+  /// Where the pointer was the last time, and when.
+  private var way0: (NSPoint, Double)?, again: Task<Void, Never>?
   /// Since when the pointer is somewhere else.
   private var left: Double?
   /// Where the pointer is, counted from the upper left corner of the logo's view.
   private var pointer: CGPoint { spot(mouse(), orb) }
   private func spot(_ p: NSPoint, _ v: NSView) -> CGPoint { v.window.map { v.convert($0.convertPoint(fromScreen: p), from: nil) } ?? .zero }
   /// Clicks count only where something is drawn. Everywhere else they go to the app behind. Called whenever the pointer or a part has moved.
-  func track() {
+  /// `ahead`: the pointer is moving, so it also counts where it will be in a moment. On a busy Mac a quick click would otherwise go to the app behind.
+  func track(ahead: Bool = false) {
     // Whatever was pressed keeps the mouse until it is let go.
     if held(), !panel.ignoresMouseEvents || !sheet.ignoresMouseEvents { return }
     let p = mouse(), there = pointer
     let onOrb = shown && solid.holds(there, all: board.over), onCard = shown && page.holds(spot(p, stand), all: true)
-    for (w, on) in [(panel, onOrb), (sheet, onCard)] { let through = !on || aside.contains(w); if w.ignoresMouseEvents != through { w.ignoresMouseEvents = through } }
+    let now = uptime(), was = way0; way0 = (p, now)
+    var soon = (false, false)
+    if ahead, shown, let was, now - was.1 < 0.2, p != was.0, [panel, sheet].contains(where: { $0.isVisible && $0.frame.insetBy(dx: -90, dy: -90).contains(p) }) {
+      // So far it comes in 70 milliseconds, but never further than 90 points.
+      let k = 0.07 / max(now - was.1, 0.008), d = CGVector(dx: (p.x - was.0.x) * k, dy: (p.y - was.0.y) * k), less = min(1, 90 / max(1, hypot(d.dx, d.dy)))
+      for i in 1...6 { let q = NSPoint(x: p.x + d.dx * less * Double(i) / 6, y: p.y + d.dy * less * Double(i) / 6); if solid.holds(spot(q, orb), all: board.over) { soon.0 = true }; if page.holds(spot(q, stand), all: true) { soon.1 = true } }
+      // If it stops before that, the click is not for OpenDive.
+      if soon.0 && !onOrb || soon.1 && !onCard { again?.cancel(); again = Task { [weak self] in try? await Task.sleep(for: .milliseconds(90)); if !Task.isCancelled { self?.track() } } }
+    }
+    for (w, on) in [(panel, onOrb || soon.0), (sheet, onCard || soon.1)] { let through = !on || aside.contains(w); if w.ignoresMouseEvents != through { w.ignoresMouseEvents = through } }
     // The button for the settings comes at once and goes a moment after the pointer, so that it does not vanish while you are on your way to it.
     if onOrb || onCard || shown && board.over && solid.near(there) { left = nil; if !board.over { board.over = true } }
     else if board.over { let since = left ?? uptime(); left = since; if !shown || uptime() - since > 0.4 { left = nil; board.over = false } }

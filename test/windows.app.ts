@@ -113,7 +113,9 @@ test('a click counts, however quickly it comes after the mouse, and from whereve
     try { await until(() => bar.run(() => !!document.querySelector('textarea')), 'the field', 600) } catch { lost.push(`${from}, ${wait} ms`) }
     await bar.run(() => (window as any).opendive.send('escape', 'writing')); await until(() => bar.run(() => !document.querySelector('textarea')), 'it to close', 3000); await sleep(450)
   }
-  console.log(`quick clicks: ${lost.length} of ${all} lost ${JSON.stringify(lost)}`)
+  console.log(`quick clicks: ${lost.length} of ${all} lost ${JSON.stringify(lost)}`); assert.deepEqual(lost, [])
+  // Going past it, or stopping before it, is not a click on it.
+  const words = await bar.spot('.words'); go(PAD, 'to', String(words.x), String(words.y + 300)); await sleep(500); go(PAD, 'at', String(words.x), String(words.y + 60), '200'); await sleep(500); assert.ok(!await bar.run(() => !!document.querySelector('textarea')), 'a click below it goes to the app behind')
 })
 test('clicks beside it go to the app behind, and clicks on it do not', only, async () => {
   // With the pointer on the logo or its bar, the sheet has to take clicks. So it goes somewhere else first.

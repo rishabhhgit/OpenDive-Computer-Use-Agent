@@ -317,7 +317,7 @@ export class Panel {
   }
   pressed(what: string, value: any = ''): void {
     const v = typeof value === 'string' ? value : '', { b, w } = this
-    if (!['solid', 'over', 'here', 'tray'].includes(what)) this.stir()
+    if (!['solid', 'parts', 'over', 'here', 'tray'].includes(what)) this.stir()
     switch (what) {
       case 'mic':
         if (v === 'on' && missing(b).length) return this.window('setup')

@@ -34,6 +34,7 @@ namespace OpenDive {
     [DllImport("winmm")] public static extern uint timeEndPeriod(uint ms);
 
     // MARK: What you do yourself
+    [DllImport("user32")] public static extern short GetAsyncKeyState(int key);
     [StructLayout(LayoutKind.Sequential)] public struct RawDevice { public ushort Page, Usage; public uint Flags; public IntPtr Window; }
     [DllImport("user32", SetLastError = true)] public static extern bool RegisterRawInputDevices(RawDevice[] list, uint count, uint size);
     [DllImport("user32")] public static extern uint GetRawInputData(IntPtr input, uint what, byte[] data, ref uint size, uint header);

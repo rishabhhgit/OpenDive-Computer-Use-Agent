@@ -40,7 +40,7 @@ import SwiftUI
   private lazy var voice = Voice { [weak self] h in self?.heard(h) }
   private var bag: Set<AnyCancellable> = [], item: NSStatusItem?, hot: EventHotKeyRef?, monitors: [Any] = []
   /// Moments, in seconds since the Mac was started.
-  private var lastEsc = 0.0, userAt = 0.0, touchedAt = 0.0, freeAt = 0.0, looked = 0.0, moved = 0.0, movedAt = 0.0, keyAt = 0.0, doneAt = 0.0, noticeAt = 0.0
+  private var lastEsc = 0.0, userAt = 0.0, touchedAt = 0.0, changedAt = 0.0, screenAt = 0.0, freeAt = 0.0, looked = 0.0, moved = 0.0, movedAt = 0.0, keyAt = 0.0, doneAt = 0.0, noticeAt = 0.0
   private var reviewing: CheckedContinuation<Bool, Never>?, reviewRun = 0, gotIt: Task<Void, Never>?
   private var words: [String: NSRegularExpression] = [:], expected: [String] = [], apps: [String] = []
   private var shortcut = "", hearsKeys = false
@@ -91,7 +91,7 @@ import SwiftUI
     let note = NotificationCenter.default
     for (n, on) in [(NSWindow.didBecomeKeyNotification, true), (NSWindow.didResignKeyNotification, false)] { note.addObserver(forName: n, object: ui.panel, queue: .main) { [weak self] _ in Task { @MainActor in self?.keys(on) } } }
     // With another main screen, positions from the last picture are wrong, so the agent has to look again.
-    note.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in if let s = self, !s.watcher.current { s.watcher.stop(); s.used(100, touched: true) } } }
+    note.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in if let s = self, !s.watcher.current { s.watcher.stop(); s.screenAt = uptime(); s.hands.lost() } } }
     // On a locked or sleeping screen nobody is there: it does not listen, and it types nothing into a locked Mac.
     DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in Task { @MainActor in if let s = self { s.listen(false, keep: false); if s.b.working { s.stopNow() } } } }
     NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.listen(false, keep: false) } }
@@ -111,6 +111,7 @@ import SwiftUI
       MainActor.assumeIsolated { self?.went(to: app) }
     }
     hands.stopped = true
+    hands.back = { [weak self] id in _ = await self?.bring(id) }
     engine.received = { [weak self] o in self?.received(o) }
     engine.ended = { [weak self] why in self?.ended(why) }
     begin()
@@ -209,7 +210,7 @@ import SwiftUI
       // In front but not touched for a few seconds, it is not needed any more.
       while d.inUse, uptime() - userAt < 4 {
         if hands.stopped { throw Failure("STOPPED") }
-        if uptime() - from > 20 { throw Failure("The user is using the window of OpenDive. Look again in a moment.") }
+        if uptime() - from > 8 { break }
         if !b.you { b.you = true }
         try? await Task.sleep(for: .milliseconds(100))
       }
@@ -273,7 +274,8 @@ import SwiftUI
       try await openEyes()
       await watcher.settle(least: num(o, "least"), most: max(0.05, num(o, "most")), change: num(o, "change"), since: actedAt)
       let d = try await watcher.picture()
-      looked = uptime()
+      // Looking on the way, for a name, is not what the agent has seen.
+      if o["inside"] as? Bool != true { looked = uptime() }
       var t = target(at: nil)
       let screen = watcher.bounds, app = t, hide = watcher.isPrivate(t.bundle)
       // Password managers are cut out of the picture, so their contents must not come along as text either.
@@ -288,17 +290,18 @@ import SwiftUI
       if let p { let l = await Task.detached { label(at: p, t) }.value; j["label"] = l.name; j["kind"] = l.kind; j["text"] = l.text }
       return j
     case "yours":
-      // You come first: wait until you let go of the mouse and keyboard.
-      let from = uptime(); var busy = userAt > looked && looked > 0
-      defer { b.you = false }
-      while uptime() - userAt < 0.9 || drafting {
-        busy = true; if !b.you { b.you = true }
+      // You may go on using the mouse and keyboard. It only lets you finish what you are doing at this moment.
+      let from = uptime()
+      defer { if b.you { b.you = false } }
+      while lets(uptime() - from) {
         if hands.stopped { throw Failure("STOPPED") }
-        if uptime() - from > 12 { throw Failure("The user is using the mouse or keyboard. Look again in a moment.") }
-        try? await Task.sleep(for: .milliseconds(60))
+        if !b.you, uptime() - from > 0.8 { b.you = true }
+        try? await Task.sleep(for: .milliseconds(30))
       }
-      freeAt = uptime()
-      return ["used": busy]
+      let used = looked > 0 && changedAt > max(looked, freeAt)
+      freeAt = uptime(); hands.ready()
+      return ["used": used, "writing": drafting, "front": target(at: nil).json]
+    case "bring": return ["ok": await bring(o["bundle"] as? String ?? "")]
     case "click", "hover", "drag", "scroll", "type", "key": try await act(op, o); return [:]
     case "find":
       guard let a = findApp(o["app"] as? String ?? "") else { throw Failure("There is no app called \"\(o["app"] as? String ?? "")\".") }
@@ -339,10 +342,9 @@ import SwiftUI
   private func act(_ op: String, _ o: [String: Any]) async throws {
     guard AXIsProcessTrusted() else { throw Failure("NO_ACCESS") }
     guard let bundle = o["bundle"] as? String else { throw Failure("No app was approved.") }
-    if drafting { throw Failure("The user is typing to you, so nothing was done. Look again in a moment.") }
+    try await letWrite()
     let mouse = op != "type" && op != "key"
-    // Since the engine asked, the screen had to settle, and you may have gone somewhere else. Merely moving the mouse does not matter for typing.
-    if (mouse ? userAt : touchedAt) > freeAt { throw Failure("The user is using the mouse or keyboard, so nothing was done. Look again.") }
+    if mouse, screenAt > looked { throw Failure("The main screen is another one now, so nothing was done. Look again.") }
     let path = (o["path"] as? [[NSNumber]] ?? []).filter { $0.count == 2 }.map { CGPoint(x: $0[0].doubleValue, y: $0[1].doubleValue) }
     ui.stepAside(!mouse ? [] : !path.isEmpty ? smooth(path) : [try spot(o)] + (op == "drag" ? [try spot(o, "x2", "y2")] : [])); defer { ui.stepAside(nil) }
     if !ui.panel.isKeyWindow { hands.panelHasKeys = false }
@@ -359,10 +361,39 @@ import SwiftUI
     default: try await hands.key(o["key"] as? String ?? "", bundle, hold: num(o, "seconds"))
     }
   }
+  /// Whether a step still lets you go first, after `w` seconds. Never until you are done, because you may be at it for hours.
+  private func lets(_ w: Double) -> Bool {
+    let now = uptime()
+    // On the way to its Stop button the pointer is yours.
+    return drafting && w < 12 || b.over && now - userAt < 2 && w < 4 || NSEvent.pressedMouseButtons != 0 && w < 3 || now - touchedAt < 0.4 && w < 1.5 || now - userAt < 0.2 && w < 0.6
+  }
+  /// What you write to the agent must not get mixed up with what it does.
+  private func letWrite() async throws {
+    let from = uptime()
+    while drafting {
+      if hands.stopped { throw Failure("STOPPED") }
+      if uptime() - from > 12 { throw Failure("The user is writing a message to you, so nothing was done yet. Do it again now.") }
+      try? await Task.sleep(for: .milliseconds(50))
+    }
+  }
+  /// The app the agent works in comes back to the front, after you went to another one. Returns whether it is there.
+  private func bring(_ bundle: String) async -> Bool {
+    func there() -> Bool { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundle }
+    func wait(_ s: Double) async -> Bool { let from = uptime(); while !there() { if uptime() - from > s || hands.stopped { return false }; try? await Task.sleep(for: .milliseconds(20)) }; return true }
+    if there() { return true }
+    guard !hands.stopped, let a = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first(where: { $0.activationPolicy == .regular && $0.processIdentifier != getpid() }) else { return false }
+    a.activate()
+    if await wait(0.3) { return true }
+    // macOS does not always let one app put another one in front this way.
+    guard !hands.stopped, let u = a.bundleURL else { return false }
+    let how = NSWorkspace.OpenConfiguration(); how.activates = true
+    _ = try? await NSWorkspace.shared.openApplication(at: u, configuration: how)
+    return await wait(1)
+  }
   /// Asks an app to quit, as its own menu does, so it can still ask about what is not saved. Returns whether it has gone.
   private func quit(_ bundle: String) async throws -> Bool {
     if hands.stopped { throw Failure("STOPPED") }
-    if drafting { throw Failure("The user is typing to you, so nothing was done. Look again in a moment.") }
+    try await letWrite()
     let all = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).filter { $0.processIdentifier != getpid() && !$0.isTerminated }
     if all.isEmpty { return true }
     acted = true; actedAt = uptime()
@@ -635,8 +666,8 @@ import SwiftUI
     let what: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .leftMouseUp, .rightMouseDown, .otherMouseDown, .leftMouseDragged, .scrollWheel, .keyDown]
     let outside = NSEvent.addGlobalMonitorForEvents(matching: what) { [weak self] e in
       if e.cgEvent?.getIntegerValueField(.eventSourceUserData) == OURS { return }
-      let esc = e.type == .keyDown && e.keyCode == 53, far = e.type == .mouseMoved ? abs(e.deltaX) + abs(e.deltaY) : 100, touched = ![.mouseMoved, .leftMouseUp, .leftMouseDragged, .scrollWheel].contains(e.type)
-      Task { @MainActor in guard let s = self else { return }; s.ui.track(); s.used(far, touched: touched); if esc { s.escape() } }
+      let esc = e.type == .keyDown && e.keyCode == 53, far = e.type == .mouseMoved ? abs(e.deltaX) + abs(e.deltaY) : 100, touched = ![.mouseMoved, .leftMouseUp, .leftMouseDragged, .scrollWheel].contains(e.type), scrolled = e.type == .scrollWheel
+      Task { @MainActor in guard let s = self else { return }; s.ui.track(); s.used(far, touched: touched); if touched || scrolled { s.changedAt = uptime() }; if esc { s.escape() } }
     }
     // macOS does not report what happens in the app's own windows to the monitor above.
     let inside = NSEvent.addLocalMonitorForEvents(matching: what) { [weak self] e in
@@ -655,7 +686,8 @@ import SwiftUI
     // A nudge of the desk is not you taking over, but slow movement adds up.
     moved = now - movedAt > 0.5 ? far : moved + far; movedAt = now
     if touched { touchedAt = now }
-    if touched || moved > 12 { userAt = now; hands.user(touched: touched) }
+    if touched || moved > 12 { userAt = now }
+    if touched { hands.user() }
   }
   /// The text field got the keyboard, or lost it. An empty field folds up again.
   private func keys(_ on: Bool) { hands.panelHasKeys = on; if !on, b.writing, b.draft.isEmpty { b.writing = false } }

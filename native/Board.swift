@@ -55,7 +55,7 @@ struct Update: Equatable {
   @Published var reply = ""
   /// A short message from the app itself.
   @Published var notice = ""
-  /// You are using the mouse or keyboard, so the agent waits.
+  /// It lets you finish something with the mouse or keyboard, for a moment.
   @Published var you = false
   @Published var ask: Ask?
   @Published var review: Review?

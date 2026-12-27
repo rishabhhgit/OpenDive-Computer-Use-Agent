@@ -3,6 +3,7 @@ import { agent, ask, busy, takeQueued } from './agent.ts'
 import * as files from './files.ts'
 import { BROWSERS, canRunCommands, doubt, isChat, keys, leaves, modifiers, refusal, risky, secrets, SETTINGS, TERMINALS, type Target } from './limits.ts'
 import * as panel from './panel.ts'
+import { forGemini } from './pictures.ts'
 import { mark } from './rules.ts'
 import { save, settings } from './settings.ts'
 import { isCheer } from './speech.ts'
@@ -20,15 +21,17 @@ const WAIT = seconds('OPENDIVE_WAIT_SECONDS', 10) * 1000
 
 // ---------- one use of a tool ----------
 interface Control { kind: string; name: string; x: number; y: number; beside?: string }
-interface Seen { image: { width: number; height: number; screenWidth: number; screenHeight: number } | null; controls: Control[] }
+interface Seen { image: { width: number; height: number; screenWidth: number; screenHeight: number } | null; controls: Control[]; front: Target | null }
 /** It belongs to the task it was made in and to the screen the agent saw then, so a stopped task can never go on in the next one. */
 interface Call { run: number; seen: Seen; until: number; waited: number; gone?: AbortSignal
+  /** The app it is working in. If you go to another one meanwhile, this one comes back for the next step. */
+  home: Target | null
   /** The address bar of a browser has the keyboard. */
   bar?: boolean
   /** What the agent has to know about a step that was done differently than it asked for. */
   aside?: string }
-let seen: Seen = { image: null, controls: [] }
-const begin = (gone?: AbortSignal): Call => ({ run: agent.run, seen, until: Date.now() + CALL, waited: 0, gone })
+let seen: Seen = { image: null, controls: [], front: null }
+const begin = (gone?: AbortSignal): Call => ({ run: agent.run, seen, home: seen.front, until: Date.now() + CALL, waited: 0, gone })
 /** The task that was stopped last. */
 let halted = -1
 /** What it is at right now. The logo and the pet show it on their faces, so it goes out before each step and not after the whole call. */
@@ -96,16 +99,17 @@ async function view(c: Call, note = '', least = 0, most = 0.05, change = 0): Pro
   hold(c)
   const r = await panel.call('look', { least, most, change })
   hold(c)
-  const front: Target = r.front, k = r.width / r.screenWidth
+  // Gemini gives every position in thousandths of the picture, also when it is asked for pixels. So everything it reads is counted like that as well.
+  const front: Target = r.front, [width, height] = forGemini() ? [1000, 1000] : [r.width, r.height], kx = width / r.screenWidth, ky = height / r.screenHeight
   // The app already leaves these out, like it does in the picture. Their contents must never reach a provider.
   if (secrets.test(front.bundle)) { front.title = ''; r.controls = r.texts = [] }
-  seen = { image: { width: r.width, height: r.height, screenWidth: r.screenWidth, screenHeight: r.screenHeight }, controls: placed(r.controls ?? [], r.texts ?? [], r.scale) }
-  c.seen = seen
-  const list = seen.controls.map((x, i) => `${i + 1} ${x.kind} "${safe(x.name)}"${x.beside ? ` (${safe(x.beside)})` : ''} ${Math.round(x.x * k)},${Math.round(x.y * k)}`).join('\n')
-  return { image: r.image, note: `${note ? `${note}\n` : ''}Screen ${r.width}x${r.height}. In front: ${safe(front.app)}${front.title ? ` (${safe(front.title)})` : ''}.${list ? `\nControls in this window (number, kind, name, what is next to it if the name is not enough, position):\n${list}` : ''}` }
+  seen = { image: { width, height, screenWidth: r.screenWidth, screenHeight: r.screenHeight }, controls: placed(r.controls ?? [], r.texts ?? [], r.scale), front }
+  c.seen = seen; c.home = front
+  const list = seen.controls.map((x, i) => `${i + 1} ${x.kind} "${safe(x.name)}"${x.beside ? ` (${safe(x.beside)})` : ''} ${Math.round(x.x * kx)},${Math.round(x.y * ky)}`).join('\n')
+  return { image: r.image, note: `${note ? `${note}\n` : ''}Screen ${width}x${height}. In front: ${safe(front.app)}${front.title ? ` (${safe(front.title)})` : ''}.${list ? `\nControls in this window (number, kind, name, what is next to it if the name is not enough, position):\n${list}` : ''}` }
 }
 /** The screen that goes along with a new task. */
-export const first = () => view(begin())
+export const first = () => { again = false; return view(begin()) }
 export async function look(i: any, gone?: AbortSignal): Promise<Shot> {
   const c = begin(gone)
   hold(c); at('look')
@@ -127,11 +131,11 @@ function spot(c: Call, x: unknown, y: unknown): Point {
 }
 const plain = (t: unknown) => String(t ?? '').toLowerCase().replace(/[\s….:]+/g, ' ').trim()
 /** What can be read and pressed at this moment, without a picture for the agent. */
-async function around(c: Call): Promise<{ list: Control[]; words: Words[] }> {
-  const r = await panel.call('look', { least: 0, most: 0.3 })
+async function around(c: Call): Promise<{ list: Control[]; words: Words[]; front: Target }> {
+  const r = await panel.call('look', { least: 0, most: 0.3, inside: true })
   hold(c)
-  if (secrets.test(r.front.bundle)) return { list: [], words: [] }
-  return { list: placed(r.controls ?? [], r.texts ?? [], r.scale), words: r.texts ?? [] }
+  if (secrets.test(r.front.bundle)) return { list: [], words: [], front: r.front }
+  return { list: placed(r.controls ?? [], r.texts ?? [], r.scale), words: r.texts ?? [], front: r.front }
 }
 /** Whether something is really there to be pressed. What is listed can still be hidden, for example further down in a menu that scrolls, and then something else is in its place. */
 async function shows(c: Call, x: Point & { kind?: string }, want: string): Promise<boolean> {
@@ -184,6 +188,43 @@ async function place(c: Call, i: any): Promise<Point> {
   const x = c.seen.controls[Number(i.control) - 1]
   if (!x) throw new UserError(`There is no control ${i.control} in the latest look.`)
   return { x: x.x, y: x.y }
+}
+
+// ---------- you at the same computer ----------
+/** It has looked again because of what you do in the same app, and you are still at it. Then it goes on, or it would never get anywhere. */
+let again = false
+/** Whether a step still fits after you did something in the same app. Its control is found again where it is now. Of a mere position, or of the field that has the keyboard, nobody can tell. */
+async function still(c: Call, i: any): Promise<'yes' | 'no' | 'perhaps'> {
+  if (i.control == null && (i.name != null || i.do === 'scroll' && i.x == null)) return 'yes'
+  const was = i.control != null && ['click', 'hover', 'scroll'].includes(i.do) ? c.seen.controls[Number(i.control) - 1] : null
+  if (!was?.name) return 'perhaps'
+  const { list, front } = await around(c), fits = list.filter(x => x.kind === was.kind && x.name === was.name && (x.beside ?? '') === (was.beside ?? ''))
+  if (!fits.length) return 'no'
+  // Another tab or window can have one that is called the same.
+  if (fits.length > 1 || c.home?.title && front.title !== c.home.title) return 'perhaps'
+  was.x = fits[0].x; was.y = fits[0].y
+  return 'yes'
+}
+/** You may go on using the mouse and keyboard while it works. Before each step it lets you finish a click or a word, and then goes on in its own app, wherever you are. Returns why it has to look again first, or nothing. */
+async function beside(c: Call, i: any, first: boolean): Promise<string> {
+  const { used, writing, front } = await panel.call<{ used: boolean; writing?: boolean; front: Target }>('yours', {}, 40_000)
+  hold(c)
+  if (writing) return 'The user is writing a message to you, so the remaining steps were not done yet. Do them now.'
+  const elsewhere = !!c.home?.bundle && front.bundle !== c.home.bundle
+  // Another app in front is usually what its own last step has done. Before the first step it is not: a swipe and cmd+tab are not noticed as a click or a key.
+  if (!used && !(first && elsewhere)) { c.home = front; again = false; return '' }
+  // These bring their own app.
+  if (i?.do === 'open' || i?.do === 'close') return ''
+  let fits: 'yes' | 'no' | 'perhaps' = 'no'
+  if (!elsewhere) fits = await still(c, i ?? {})
+  else if (used && !refusal(c.home!)) {
+    const { ok } = await panel.call<{ ok: boolean }>('bring', { bundle: c.home!.bundle })
+    hold(c)
+    if (ok) { await panel.call('settle', { least: 0.12, most: 0.6 }); hold(c); fits = 'yes' }
+  }
+  if (fits === 'yes' || fits === 'perhaps' && again) return ''
+  again = true
+  return 'The screen has changed meanwhile, because the user is doing something here as well. That is fine: do not wait and do not mention it. The remaining steps were not done yet. Go on at once from what you see now.'
 }
 
 // ---------- pages ----------
@@ -292,6 +333,7 @@ async function openFile(c: Call, i: any, review: string): Promise<Rest> {
   if (review) await confirm(c, review)
   hold(c)
   await panel.call('launch', { bundle: t.bundle, file: f.path, show, usual: !i.app || inside })
+  c.home = { ...t, title: '' }
   opened(c, `file ${f.path}`)
   c.aside = `${show ? 'Shown in its folder' : 'Opened'}: "${safe(f.name)}" from ${safe(f.in)}, with ${safe(t.app)}.${f.kind === 'folder' ? '' : ' If its window is not in the picture yet, the app is still starting. That is fine: do not open it again and do not mention it.'}${more}`
   return [0.35, 1.8, 0.8]
@@ -329,7 +371,7 @@ async function step(c: Call, i: any): Promise<Rest> {
     if (review || TERMINALS.test(t.bundle)) await confirm(c, review || `Quit ${t.app} and everything that runs in it?`)
     hold(c)
     const { done } = await panel.call<{ done: boolean }>('quit', { bundle: t.bundle })
-    lately = []
+    lately = []; c.home = null
     c.aside = done ? `${t.app} is closed.` : `${t.app} has not closed yet. It may be asking something first, for example whether to save.`
     return [0.1, 0.6]
   }
@@ -360,6 +402,7 @@ async function step(c: Call, i: any): Promise<Rest> {
       hold(c)
       const before = url ? (await panel.call<Target>('target', {})).title : ''
       await panel.call('launch', { bundle: t.bundle, url: url || undefined })
+      c.home = { ...t, title: '' }
       if (!url) { c.bar = BROWSERS.test(t.bundle); return [0.35, 1.8, 0.8] }
       opened(c, meaning(url))
       await arrive(c, before, true)
@@ -473,13 +516,13 @@ async function steps(c: Call, plan: Plan): Promise<Shot> {
   try {
     while (await next(done)) {
       const { list } = plan, x = list[done]
-      // First, so that whatever the user does while the screen settles is noticed below. Strokes of one drawing follow each other quickly.
+      // Strokes of one drawing follow each other quickly.
       if (done) await panel.call('settle', x?.path && list[done - 1]?.path ? { least: 0.02, most: 0.05 } : { least: wait[0], most: wait[1], change: wait[2] ?? 0 })
       hold(c)
       if (news()) { why = 'The user said something new, so the remaining steps were not done.'; break }
       if (done && Date.now() >= c.until) { why = 'This took long, so the remaining steps were not done yet. Go on with them if they are still right.'; break }
       if (x?.do === 'wait' && c.waited >= WAIT) { why = `You have waited ${WAIT / 1000} seconds, so the remaining steps were not done. Look at what is on the screen now and go on from there.`; break }
-      if (x?.do !== 'wait' && (await panel.call('yours', {}, 40_000)).used) { why = 'The user used the mouse or keyboard meanwhile, so the screen may have changed. The remaining steps were not done. Look at this and go on from here.'; break }
+      if (x?.do !== 'wait' && (why = await beside(c, x, !done))) break
       hold(c)
       plan.begun = done + 1
       if (JOBS.has(x?.do)) at(x.do === 'drag' && x.path ? 'draw' : x.do)

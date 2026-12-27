@@ -89,14 +89,14 @@ test('with the Windows engine a task runs, and its keys and questions are right'
 })
 
 // ---------- the app ----------
-interface Tab { screen: any; done: any[]; hands: string[]; pages: any[]; b: Board; saved: Prefs | null; close(): Promise<void>; panel: Panel; at: { ago: number; used: boolean }; keys: boolean; window: { on: boolean; using: boolean }; mic: boolean; ears: string[] }
+interface Tab { screen: any; done: any[]; hands: string[]; pages: any[]; b: Board; saved: Prefs | null; close(): Promise<void>; panel: Panel; w: World; at: { ago: number; touched: number; used: boolean; down?: boolean }; keys: boolean; window: { on: boolean; using: boolean }; mic: boolean; ears: string[] }
 /** The app with the real engine and a made-up AI. Everything around it is played by the test, and notes what it is told. */
 async function open(o: { access?: string; prefs?: object; env?: Record<string, string> } = {}): Promise<Tab> {
   const dir = mkdtempSync(join(tmpdir(), 'opendive-app-'))
   mkdirSync(join(dir, 'home'))
   if (o.access !== 'none') writeFileSync(join(dir, 'settings.json'), JSON.stringify({ access: o.access ?? 'full' }))
   let child: ReturnType<typeof spawn> | null = null
-  const t: Tab = { screen: { app: 'Notepad', bundle: 'notepad', title: 'Note', controls: [] }, done: [], hands: [], pages: [], saved: null, at: { ago: 5, used: false }, keys: false, window: { on: false, using: false }, mic: true, ears: [], get b() { return t.panel.b }, panel: null as unknown as Panel, async close() { t.panel.close(); child?.stdin!.end(); await until(() => child!.exitCode !== null || child!.signalCode, 'the engine to end'); rmSync(dir, { recursive: true, force: true }) } }
+  const t: Tab = { screen: { app: 'Notepad', bundle: 'notepad', title: 'Note', controls: [] }, done: [], hands: [], pages: [], saved: null, at: { ago: 5, touched: 5, used: false }, keys: false, window: { on: false, using: false }, mic: true, ears: [], get b() { return t.panel.b }, panel: null as unknown as Panel, w: null as unknown as World, async close() { t.panel.close(); child?.stdin!.end(); await until(() => child!.exitCode !== null || child!.signalCode, 'the engine to end'); rmSync(dir, { recursive: true, force: true }) } }
   const w: World = {
     engine: m => { child?.stdin!.write(`${JSON.stringify(m)}\n`) },
     begin() {
@@ -107,6 +107,7 @@ async function open(o: { access?: string; prefs?: object; env?: Record<string, s
       send: m => { t.hands.push(m.op) },
       async call(op, a = {}) {
         if (op === 'free') return t.at
+        if (op === 'ready') return { app: t.screen.app, bundle: t.screen.bundle, title: t.screen.title }
         if (op === 'look') return { image: 'anBn', width: 1280, height: 720, screenWidth: 1920, screenHeight: 1080, front: { app: t.screen.app, bundle: t.screen.bundle, title: t.screen.title }, controls: t.screen.controls }
         if (op === 'target') return { ...t.screen, label: t.screen.label ?? '', kind: 'button' }
         if (op === 'settle') return {}
@@ -119,7 +120,7 @@ async function open(o: { access?: string; prefs?: object; env?: Record<string, s
     ears: { start: () => { t.ears.push('start') }, stop: () => { t.ears.push('stop') }, forget: () => { t.ears.push('forget') }, unsent: () => '', talking: () => false, listenFor: w => { t.ears.push(...Object.keys(w)) }, review: on => { t.ears.push(on ? 'review' : 'no review') }, load() {}, names() {}, twice() {} },
     page: (x, y) => ({ x: x / 1.5, y: y / 1.5 }), mic: () => t.mic, open: what => { t.hands.push(`open ${what}`) }, update: { look: asked => { t.hands.push(asked ? 'look for a newer one' : 'look') }, restart: () => { t.hands.push('restart to update') } }, copy() {}, shortcut: () => true, tray() {}, menu() {}, save: p => { t.saved = p }, quit() {},
   }
-  t.panel = new Panel(w, prefs(o.prefs)); t.panel.start()
+  t.w = w; t.panel = new Panel(w, prefs(o.prefs)); t.panel.start()
   await until(() => t.b.connected && t.b.accounts.every(a => a.state !== 'checking'), 'the engine')
   return t
 }
@@ -153,9 +154,15 @@ test('the window makes room for the agent, but not while you are using it', asyn
   const look = t.panel.received({ op: 'look', id: 1 }); await sleep(150); assert.ok(t.b.you && t.window.on)
   t.window.using = false; await look; assert.ok(!t.window.on && !t.b.deskSeen && !t.b.you)
 })
-test('you come first: a step waits until you let go of the mouse', async () => {
-  t.at = { ago: 0.1, used: true }; let r: any = null
-  const w = t.panel.received({ op: 'yours', id: 2 }).then(() => { r = true }); await sleep(120); assert.ok(t.b.you && !r); t.at = { ago: 2, used: true }; await w; assert.ok(!t.b.you); t.at = { ago: 5, used: false }
+test('a step lets you finish a click or a word, and then goes on, however long you use the mouse and keyboard', async () => {
+  let n = 20; const took = async (at: Tab['at']) => { t.at = at; let r: any; t.w.engine = m => { if (m.id === n) r = m }; const from = Date.now(); n++; await t.panel.received({ op: 'yours', id: n }); return { ms: Date.now() - from, r } }, engine = t.w.engine
+  try {
+    const quiet = await took({ ago: 5, touched: 5, used: false }); assert.ok(quiet.ms < 100); assert.equal(quiet.r.used, false); assert.equal(quiet.r.front.bundle, 'notepad'); assert.equal(quiet.r.writing, false)
+    // The mouse moves all the time, somebody types all the time, and holds a button down for ever.
+    const moves = await took({ ago: 0, touched: 9, used: false }); assert.ok(moves.ms > 400 && moves.ms < 1000, `${moves.ms} ms`); assert.ok(!moves.r.error)
+    const types = await took({ ago: 0, touched: 0, used: true }); assert.ok(types.ms > 1200 && types.ms < 2100, `${types.ms} ms`); assert.ok(!types.r.error && types.r.used)
+    const holds = await took({ ago: 9, touched: 9, used: true, down: true }); assert.ok(holds.ms > 2500 && holds.ms < 3800, `${holds.ms} ms`); assert.ok(!holds.r.error); assert.ok(!t.b.you)
+  } finally { t.w.engine = engine; t.at = { ago: 5, touched: 5, used: false } }
 })
 test('the agent’s clicks go through the logo, and the pet comes along', async () => {
   t.hands.length = 0; t.pages.length = 0

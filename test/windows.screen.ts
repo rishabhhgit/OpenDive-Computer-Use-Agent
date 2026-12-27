@@ -22,7 +22,7 @@ const hands = new Link(), events: any[] = [], pad: any[] = [], started: ChildPro
 let spots: Spots
 const begin = (...args: string[]) => { const c = spawn(PAD, args, { stdio: ['pipe', 'pipe', 'inherit'] }); started.push(c); return c }
 const last = (event: string) => pad.findLast(m => m.event === event), at = ([x, y]: [number, number]) => ({ x, y }), mice = () => pad.filter(m => m.event !== 'move')
-/** One step the way the app does it: first it makes sure that nobody else uses the mouse. */
+/** One step after everybody has let go of the mouse. */
 async function step(op: string, args: object) { await until(async () => (await hands.call<{ ago: number }>('free')).ago > 0.9, 'you to let go'); await hands.call(op, args, 60_000); await sleep(120) }
 const fails = (op: string, args: object) => hands.call(op, args, 60_000).then(() => assert.fail('it went ahead'), (e: Error) => e.message)
 
@@ -88,23 +88,32 @@ test('it waits for an app that reacts late, and not long for one that does nothi
   const late = await took('f9'), never = await took('f8'); console.log(`waited ${late} ms for a change after 700 ms, and ${never} ms for one that never came`); assert.ok(late > 700 && late < 1300 && never < 1700)
   await took('f9')
 })
-test('you come first: your mouse and keys interrupt it, and stop is quick', only, async () => {
-  const [l, t] = spots.sheet, c = { x: l + 200, y: t + 100, bundle: b }
+test('it goes on while you use the mouse and keyboard, and stop is quick', only, async () => {
+  const [l, t] = spots.sheet, c = { x: l + 200, y: t + 100, bundle: b }, free = () => hands.call<{ ago: number; touched: number; used: boolean }>('free'), empty = async () => { await step('key', { key: 'ctrl+a', bundle: b }); await step('key', { key: 'delete', bundle: b }) }
   // After a task it tidies up its memory, and must go on noticing you.
   await hands.call('halt'); await sleep(400); await hands.call('resume')
-  await step('click', { ...at(spots.text), bundle: b }); await sleep(300); events.length = 0; await hands.call('free'); const other = begin('you', 'move'); let did = ''; other.stdout!.on('data', d => { did += d }); await until(() => events.some(e => e.event === 'you' && e.used && !e.touched), 'it to notice the mouse', 8000).catch(e => { console.log('it told:', JSON.stringify(events.slice(-20)), '| the other person:', did.trim()); throw e })
-  assert.match(await fails('click', c), /using the mouse/)
-  await until(async () => (await hands.call<any>('free')).ago > 1, 'quiet'); events.length = 0; const typing = fails('type', { text: 'a'.repeat(4000), bundle: b }); await sleep(100); begin('you', 'esc'); const why = await typing
-  assert.match(why, /already typed|not finished/); assert.ok(events.some(e => e.event === 'esc'))
-  await until(async () => (await hands.call<any>('free')).ago > 1, 'quiet'); const long = fails('type', { text: 'b'.repeat(4000), bundle: b }); await sleep(250); const from = Date.now(); await hands.call('halt'); assert.equal(await long, 'STOPPED'); assert.ok(Date.now() - from < 250, `${Date.now() - from} ms`); await hands.call('resume')
+  await step('click', { ...at(spots.text), bundle: b }); await empty(); await sleep(300); events.length = 0; await hands.call('look', { least: 0, most: 0.1 }); await free(); const other = begin('you', 'move'); let did = ''; other.stdout!.on('data', d => { did += d }); await until(() => events.some(e => e.event === 'you' && e.used && !e.touched), 'it to notice the mouse', 8000).catch(e => { console.log('it told:', JSON.stringify(events.slice(-20)), '| the other person:', did.trim()); throw e })
+  // You have moved the mouse and go on. The click lands where it should, and moving changes nothing on the screen.
+  assert.equal((await free()).used, false); pad.length = 0; const from = Date.now(); for (let i = 0; i < 5; i++) setTimeout(() => begin('you', 'move'), i * 200); while (Date.now() - from < 1800) { await hands.call('click', c); await sleep(30) }; await sleep(150)
+  const downs = pad.filter(m => m.event === 'down'); assert.ok(events.filter(e => e.event === 'you' && e.used).length > 2, 'the mouse was moving'); assert.ok(downs.length > 4, `${downs.length} clicks`); assert.ok(downs.every(m => m.x === c.x && m.y === c.y), JSON.stringify(mice()))
+  // A key of yours in the middle of a text.
+  await step('click', { ...at(spots.text), bundle: b }); await until(async () => (await free()).ago > 1, 'quiet'); events.length = 0; const text = 'a'.repeat(1200), typing = step('type', { text, bundle: b }); await sleep(100); begin('you', 'esc'); await typing
+  assert.ok(events.some(e => e.event === 'esc')); assert.equal((await free()).used, true); assert.equal((await free()).used, false, 'only once'); await until(() => last('text')?.text === text, 'all of the text', 3000)
+  // You go to another app in the middle of a text. The rest of it goes where it belongs.
+  await empty(); await hands.call('launch', { bundle: 'explorer' }, 20_000); const { window } = await hands.call<any>('front'); assert.equal((await hands.call<any>('bring', { bundle: b })).ok, true); assert.equal((await hands.call<any>('target')).bundle, b)
+  events.length = 0; await until(async () => (await free()).ago > 1, 'quiet'); const more = 'b'.repeat(1200), rest = step('type', { text: more, bundle: b }); await sleep(100); begin('you', 'esc'); await until(() => events.some(e => e.event === 'esc'), 'the key'); await hands.call('raise', { window }); await rest
+  await until(() => last('text')?.text === more, `the rest of the text, but there are ${last('text')?.text.length}`, 3000); assert.equal((await hands.call<any>('target')).bundle, b); await hands.call('quit', { bundle: 'explorer' }, 20_000); await hands.call('launch', { bundle: b }, 20_000)
+  await empty(); await until(async () => (await free()).ago > 1, 'quiet'); const long = fails('type', { text: 'b'.repeat(4000), bundle: b }); await sleep(250); const halt = Date.now(); await hands.call('halt'); assert.equal(await long, 'STOPPED'); assert.ok(Date.now() - halt < 250, `${Date.now() - halt} ms`); await hands.call('resume')
 })
-test('its own quick movements are never taken for yours, and yours are noticed in the middle of them', only, async () => {
+test('its own quick movements are never taken for yours, and yours do not end them', only, async () => {
   const [l, t, r, d] = spots.sheet, free = () => hands.call<{ ago: number; used: boolean }>('free'); await until(async () => (await free()).ago > 1.2, 'quiet')
   hands.send({ op: 'speed', speed: 'fast' }); events.length = 0; const from = Date.now()
   for (let i = 0; i < 8; i++) { await free(); await hands.call(i % 2 ? 'drag' : 'click', { x: i % 4 ? l + 20 : r - 20, y: i % 3 ? t + 20 : d - 20, x2: i % 4 ? r - 30 : l + 30, y2: d - 30, bundle: b }, 20_000) }
   await sleep(250); assert.deepEqual(events.filter(e => e.event === 'you' && e.used), []); assert.ok((await free()).ago > (Date.now() - from) / 1000, 'it takes its own mouse for yours')
-  hands.send({ op: 'speed', speed: 'deliberate' }); const line = Array.from({ length: 9 }, (_, i) => [i % 2 ? r - 20 : l + 20, t + 20 + Math.round((d - t - 40) * i / 8)]); let over = false
-  const long = fails('drag', { x: line[0][0], y: line[0][1], path: line, bundle: b }).finally(() => { over = true }); await sleep(900); assert.ok(!over, 'the stroke is still going on'); begin('you', 'move'); assert.match(await long, /using the mouse/)
+  hands.send({ op: 'speed', speed: 'deliberate' }); const line = Array.from({ length: 9 }, (_, i) => [i % 2 ? r - 20 : l + 20, t + 20 + Math.round((d - t - 40) * i / 8)]), stroke = { x: line[0][0], y: line[0][1], path: line, bundle: b }; let over = false
+  pad.length = 0; const long = step('drag', stroke).finally(() => { over = true }); await sleep(900); assert.ok(!over, 'the stroke is still going on'); begin('you', 'move'); await long; assert.deepEqual([last('up').x, last('up').y], line.at(-1)); assert.equal(pad.filter(m => m.event === 'down').length, 1)
+  // With another main screen its positions are wrong.
+  const cut = fails('drag', stroke); await sleep(600); hands.send({ op: 'changed' }); assert.match(await cut, /main screen/); assert.match(await fails('click', { x: l + 20, y: t + 20, bundle: b }), /main screen/); await hands.call('look', { least: 0, most: 0.1 }); await step('click', { x: l + 20, y: t + 20, bundle: b })
   hands.send({ op: 'speed', speed: 'balanced' })
 })
 test('it finds the apps of this PC, opens them and brings them to the front', only, async () => {

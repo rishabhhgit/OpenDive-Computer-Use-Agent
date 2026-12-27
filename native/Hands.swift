@@ -13,44 +13,57 @@ private let KEYS: [String: CGKeyCode] = ["return": 36, "enter": 36, "tab": 48, "
   "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25, "7": 26, "-": 27, "8": 28, "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35, "l": 37, "j": 38, "'": 39, "k": 40, ";": 41, "\\": 42, ",": 43, "/": 44, "n": 45, "m": 46, ".": 47, "`": 50]
 private let FLAGS: [String: CGEventFlags] = ["cmd": .maskCommand, "command": .maskCommand, "shift": .maskShift, "alt": .maskAlternate, "option": .maskAlternate, "ctrl": .maskControl, "control": .maskControl]
 
-private let BUSY = "The user is using the mouse or keyboard, so this step was not finished."
-
 /// Acts in one app at a time. Everything is checked again right before it happens, because the screen can change meanwhile.
+/// You may go on using the mouse and keyboard. That never ends a step: a click says itself where it belongs, and if you went to another app, the right one comes back first.
 final class Hands: @unchecked Sendable {
-  private struct State { var stopped = false, halted = 0.0, moved = 0.0, touched = 0.0, panel = false }
+  private struct State { var stopped = false, halted = 0.0, touched = 0.0, asked = 0.0, lost = 0.0, panel = false }
   private let state = OSAllocatedUnfairLock(initialState: State())
   var stopped: Bool { get { state.withLock { $0.stopped } } set { let now = uptime(); state.withLock { $0.stopped = newValue; if newValue { $0.halted = now } } } }
   /// While you type to the agent, keys go to the panel and not to the app in front.
   var panelHasKeys: Bool { get { state.withLock { $0.panel } } set { state.withLock { $0.panel = newValue } } }
-  /// Notes that you used the mouse, or clicked or pressed a key, which can send the rest of a text somewhere else.
-  func user(touched: Bool) { let now = uptime(); state.withLock { $0.moved = now; if touched { $0.touched = now } } }
+  /// Notes that you clicked or pressed a key, so another app can be in front now.
+  func user() { let now = uptime(); state.withLock { $0.touched = now } }
+  /// A step is about to begin. What you did before that is known already.
+  func ready() { let now = uptime(); state.withLock { $0.asked = now } }
+  /// Another screen is the main one now, so the positions of a step that is going on are wrong.
+  func lost() { let now = uptime(); state.withLock { $0.lost = now } }
   var speed = Speed.balanced
   /// Replaced in tests, so that nothing real is clicked or typed.
   var send: (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) }
   var find: (CGPoint?) -> Target = { target(at: $0) }
+  /// Brings an app back to the front.
+  var back: (String) async -> Void = { _ in }
+  /// How long it waits while you write to the agent.
+  var patience = 12.0
 
-  /// Ends the step when it was stopped, or when you took over after it began.
+  /// Ends the step when it was stopped.
   private func going(_ since: Double) throws {
     let s = state.withLock { $0 }
     if s.stopped || s.halted > since { throw Failure("STOPPED") }
-    if s.touched > since || s.moved > since { throw Failure(BUSY) }
+    if s.lost > since { throw Failure("The main screen is another one now, so this step was not finished. Look again.") }
   }
-  private func check(_ bundle: String, _ p: CGPoint?, _ since: Double) throws {
-    let s = state.withLock { $0 }
-    if s.stopped || s.halted > since { throw Failure("STOPPED") }
-    if s.touched > since || (p != nil ? s.moved > since : s.panel) { throw Failure(BUSY) }
-    let now = find(p)
+  private func check(_ bundle: String, _ p: CGPoint?, _ since: Double) async throws {
+    try going(since)
+    // Keys would end up in what you are writing to the agent.
+    let from = uptime()
+    while p == nil, panelHasKeys {
+      if uptime() - from > patience { throw Failure("The user is writing a message to you, so nothing was done yet. Do it again now.") }
+      await rest(0.05); try going(since)
+    }
+    var now = find(p)
+    // You went to another app since the step was decided. It still happens where it belongs.
+    for _ in 0..<2 where now.bundle != bundle && state.withLock({ $0.touched > $0.asked }) { await back(bundle); try going(since); now = find(p) }
     if now.bundle != bundle { throw Failure("\(now.app) is now in the way, so nothing was done. Look again.") }
   }
-  /// Moving the mouse does not change where text goes, so typing only waits for it.
-  private func letMove(_ since: Double) async throws {
+  /// Your keys and this text would get mixed up, so it lets you finish a word. `left`: so long it waits for you in one text altogether, or it would never end.
+  private func letFinish(_ since: Double, _ left: inout Double) async {
     let from = uptime()
     while true {
-      let s = state.withLock { $0 }
-      if s.stopped || s.touched > since || s.moved <= since || uptime() - s.moved > 0.9 { return }
-      if uptime() - from > 10 { throw Failure(BUSY) }
-      await rest(0.05)
+      let s = state.withLock { $0 }, now = uptime()
+      if s.stopped || s.touched <= since || now - s.touched > 0.4 || now - from > left { break }
+      await rest(0.04)
     }
+    left -= uptime() - from
   }
   private func post(_ e: CGEvent?) { guard let e else { return }; e.setIntegerValueField(.eventSourceUserData, value: OURS); send(e) }
   private var flags: CGEventFlags = []
@@ -64,11 +77,11 @@ final class Hands: @unchecked Sendable {
       mouse(t ?? .mouseMoved, CGPoint(x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e)); await rest(1.0 / 90)
     }
   }
-  func hover(_ p: CGPoint, _ bundle: String) async throws { let from = uptime(); try check(bundle, p, from); try await glide(p, from); mouse(.mouseMoved, p) }
+  func hover(_ p: CGPoint, _ bundle: String) async throws { let from = uptime(); try await check(bundle, p, from); try await glide(p, from); mouse(.mouseMoved, p) }
   /// `hold`: keys such as "cmd" or "shift+cmd" that are down meanwhile.
   func click(_ p: CGPoint, _ bundle: String, right: Bool, count: Int, hold: String = "") async throws {
     let from = uptime()
-    try check(bundle, p, from); try await glide(p, from); try check(bundle, p, from)
+    try await check(bundle, p, from); try await glide(p, from); try await check(bundle, p, from)
     flags = hold.split(separator: "+").reduce(into: CGEventFlags()) { if let f = FLAGS[String($1)] { $0.insert(f) } }
     defer { flags = [] }
     for i in 1...max(1, min(3, count)) {
@@ -79,7 +92,7 @@ final class Hands: @unchecked Sendable {
   }
   func drag(_ a: CGPoint, _ b: CGPoint, _ bundle: String) async throws {
     let from = uptime()
-    try check(bundle, a, from); try await glide(a, from); try check(bundle, a, from)
+    try await check(bundle, a, from); try await glide(a, from); try await check(bundle, a, from)
     mouse(.leftMouseDown, a); await rest(0.06)
     do { try await glide(b, from, .leftMouseDragged, from: a, max(0.25, speed.glide)); await rest(0.05); try going(from) } catch {
       // Letting go at the destination would finish what you just stopped, so it goes back to where it was.
@@ -94,7 +107,7 @@ final class Hands: @unchecked Sendable {
     let from = uptime(), curve = smooth(path), length = zip(curve, curve.dropFirst()).reduce(0.0) { $0 + hypot($1.1.x - $1.0.x, $1.1.y - $1.0.y) }
     // Apps take about one point per frame, so a stroke that is too quick would get corners.
     let steps = max(8, Int(min(4, max(0.12, length / (speed == .deliberate ? 700 : speed == .balanced ? 1600 : 2600))) * 90))
-    try check(bundle, a, from); try await glide(a, from, nil, 0.05); try check(bundle, a, from)
+    try await check(bundle, a, from); try await glide(a, from, nil, 0.05); try await check(bundle, a, from)
     mouse(.leftMouseDown, a); await rest(0.02)
     var at = a
     // The pen is lifted wherever it is when you stop it. Going back would only draw another line.
@@ -108,21 +121,23 @@ final class Hands: @unchecked Sendable {
   }
   func scroll(_ p: CGPoint, _ bundle: String, dx: Int, dy: Int) async throws {
     let from = uptime()
-    try check(bundle, p, from); try await glide(p, from); try check(bundle, p, from)
+    try await check(bundle, p, from); try await glide(p, from); try await check(bundle, p, from)
     var x = dx, y = dy
     while x != 0 || y != 0 {
       try going(from)
       let sx = max(-6, min(6, x)), sy = max(-6, min(6, y)); x -= sx; y -= sy
+      // It scrolls what is below the pointer, and you may have moved that.
+      if let q = CGEvent(source: nil)?.location, hypot(q.x - p.x, q.y - p.y) > 2 { mouse(.mouseMoved, p) }
       post(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: Int32(sy), wheel2: Int32(sx), wheel3: 0)); await rest(0.015)
     }
   }
   func type(_ text: String, _ bundle: String) async throws {
     // Long texts go in bigger pieces, so nobody waits minutes for them.
     let from = uptime(), total = text.count, chunk = max(speed.chunk, Int((Double(total) * (speed.gap + 0.003) / 12).rounded(.up)))
-    var left = Substring(text)
+    var left = Substring(text), wait = 3.0
     while let first = left.first {
       do {
-        try await letMove(from); try check(bundle, nil, from)
+        await letFinish(from, &wait); try await check(bundle, nil, from)
         if uptime() - from > 30 { throw Failure("Typing took too long.") }
       } catch let e as Failure {
         let n = total - left.count
@@ -147,14 +162,14 @@ final class Hands: @unchecked Sendable {
   /// `hold`: seconds to keep it down, for games.
   func key(_ name: String, _ bundle: String, hold: Double = 0) async throws {
     let from = uptime()
-    try check(bundle, nil, from)
+    try await check(bundle, nil, from)
     var flags: CGEventFlags = [], code: CGKeyCode?
     for part in name.lowercased().split(separator: "+").map(String.init) { if let f = FLAGS[part] { flags.insert(f) } else if let c = KEYS[part], code == nil { code = c } else { throw Failure("Unknown key: \(part)") } }
     guard let c = code else { throw Failure("No key was given.") }
     if hold <= 0 { return await press(c, flags) }
     func send(_ down: Bool, _ again: Bool = false) { let e = CGEvent(keyboardEventSource: nil, virtualKey: c, keyDown: down); e?.flags = flags; if again { e?.setIntegerValueField(.keyboardEventAutorepeat, value: 1) }; post(e) }
     send(true); defer { send(false) }
-    while uptime() - from < min(5, hold) { await rest(0.05); try check(bundle, nil, from); send(true, true) }
+    while uptime() - from < min(5, hold) { await rest(0.05); try await check(bundle, nil, from); send(true, true) }
   }
 }
 

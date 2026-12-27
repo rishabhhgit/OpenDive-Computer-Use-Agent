@@ -161,7 +161,7 @@ export class Panel {
         // In front but not touched for a few seconds, it is not needed any more.
         while (this.w.desk.using() && uptime() - this.userAt < 4) {
           if (this.halted) throw new Failure('STOPPED')
-          if (uptime() - from > 20) throw new Failure('The user is using the window of OpenDive. Look again in a moment.')
+          if (uptime() - from > 8) break
           this.set({ you: true }); await sleep(100)
         }
       } finally { this.set({ you: false }) }
@@ -200,7 +200,7 @@ export class Panel {
       case 'halt': this.halt(); this.endReview(false); return {}
 
       case 'look': {
-        const r = await hands.call('look', o.area ? { area: o.area } : { least: o.least, most: o.most, change: o.change })
+        const r = await hands.call('look', o.area ? { area: o.area } : { least: o.least, most: o.most, change: o.change, inside: o.inside === true })
         // Names that are on the screen are what people talk about.
         if (!o.area) this.w.ears.names([...new Set<string>((r.controls ?? []).map((c: Json) => String(c.name)).filter((n: string) => n.length > 2 && n.length < 32 && /\p{L}/u.test(n)))].slice(0, 40))
         return r
@@ -210,10 +210,11 @@ export class Panel {
       case 'launch': if (this.halted) throw new Failure('STOPPED'); this.acted = true; return hands.call('launch', { bundle: o.bundle, url: o.url, ...(o.file ? { file: o.file, show: o.show === true, usual: o.usual === true } : {}) }, 20_000)
       case 'quit':
         if (this.halted) throw new Failure('STOPPED')
-        if (this.drafting) throw new Failure('The user is typing to you, so nothing was done. Look again in a moment.')
+        await this.letWrite()
         this.acted = true
         return hands.call('quit', { bundle: o.bundle }, 20_000)
       case 'yours': return this.yours()
+      case 'bring': if (this.halted) throw new Failure('STOPPED'); return hands.call('bring', { bundle: o.bundle })
       case 'click': case 'hover': case 'drag': case 'scroll': case 'type': case 'key': return this.act(op, o)
       case 'review': return { ok: await this.review(String(o.text ?? ''), Number(o.seconds) || 4) }
       case 'draw': {
@@ -240,25 +241,33 @@ export class Panel {
     if (was && !working(this.b)) { this.doneAt = uptime(); if (!this.b.up && (this.b.reply || this.b.notice)) this.show(); this.finished() }
     return {}
   }
-  /** You come first: wait until you let go of the mouse and keyboard. */
+  /** You may go on using the mouse and keyboard. It only lets you finish what you are doing at this moment, and never waits until you are done, because you may be at it for hours. */
   private async yours() {
     const from = uptime()
     let used = false
     try {
       while (true) {
-        const f = await this.w.hands.call('free')
+        const f = await this.w.hands.call('free'), now = uptime(), w = now - from
         used ||= f.used
-        if (f.ago >= 0.9 && !this.drafting) return { used }
-        used = true; this.set({ you: true })
+        // On the way to its Stop button the pointer is yours.
+        const wait = (this.drafting && w < 12) || (this.b.over && f.ago < 2 && w < 4) || (f.down && w < 3) || (f.touched < 0.4 && w < 1.5) || (f.ago < 0.2 && w < 0.6)
+        if (!wait) return { used, writing: this.drafting, front: await this.w.hands.call('ready') }
         if (this.halted) throw new Failure('STOPPED')
-        if (uptime() - from > 12) throw new Failure('The user is using the mouse or keyboard. Look again in a moment.')
-        await sleep(60)
+        if (w > 0.8 && !this.b.you) this.set({ you: true })
+        await sleep(30)
       }
-    } finally { this.set({ you: false }) }
+    } finally { if (this.b.you) this.set({ you: false }) }
+  }
+  /** What you write to the agent must not get mixed up with what it does. */
+  private async letWrite() {
+    for (const from = uptime(); this.drafting; await sleep(50)) {
+      if (this.halted) throw new Failure('STOPPED')
+      if (uptime() - from > 12) throw new Failure('The user is writing a message to you, so nothing was done yet. Do it again now.')
+    }
   }
   private async act(op: string, o: Json) {
     if (!o.bundle) throw new Failure('No app was approved.')
-    if (this.drafting) throw new Failure('The user is typing to you, so nothing was done. Look again in a moment.')
+    await this.letWrite()
     const mouse = MOUSE.has(op), path = Array.isArray(o.path) ? o.path as [number, number][] : [], end = path.at(-1) ?? (op === 'drag' ? [o.x2, o.y2] : [o.x, o.y]), { id: _, op: __, ...rest } = o
     this.acted = true
     if (mouse) { this.w.bar.through(true); if (op === 'click') this.w.pages({ play: 'point', ...this.w.page(o.x, o.y) }); this.w.pages({ play: 'swim', ...this.w.page(end[0], end[1]) }) }

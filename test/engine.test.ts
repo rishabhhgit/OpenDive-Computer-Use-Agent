@@ -272,11 +272,42 @@ test('nothing happens after a stop, and a stopped task cannot go on in the next 
   await sleep(100); assert.match((await mac.act(click)).text, /still running/); quit.abort(); assert.equal(await call, 'gone'); await sleep(500); assert.equal(mac.actions.length, 0)
   assert.ok(!(await mac.act(click)).error); assert.equal(mac.actions.length, 1)
 })
-test('when you take the mouse, the agent looks again instead of going on', async () => {
-  await mac.task(); mac.screen = { used: true }
-  assert.match((await mac.act(click)).text, /0 of 1 step.*used the mouse/); assert.equal(mac.actions.length, 0)
-  assert.ok(!(await mac.act(click)).error); assert.equal(mac.actions.length, 1)
-  mac.screen = { touch: true }; assert.match((await mac.act(click, click)).text, /1 of 2 steps.*used the mouse/); assert.equal(mac.actions.length, 2)
+const CHAT = { app: 'Chat', bundle: 'com.chat', title: 'Asha' }
+/** The AI must never read that somebody is using the mouse, or it tells that as a problem. */
+const quiet = (r: { text: string; error: boolean }) => { assert.ok(!r.error, r.text); assert.doesNotMatch(r.text, /mouse|keyboard/i); return r.text }
+test('while you work in another app, it does its steps in its own one, without looking again', async () => {
+  await mac.task(); mac.actions = []; mac.screen = { used: true, away: CHAT }
+  assert.match(quiet(await mac.act(click, { do: 'type', text: 'hi' })), /2 of 2 steps done/); assert.deepEqual(ops(), ['bring', 'click', 'type'])
+  assert.equal(mac.actions[0].bundle, 'com.apple.Notes'); assert.deepEqual(mac.actions.slice(1).map(a => a.bundle), ['com.apple.Notes', 'com.apple.Notes'])
+  // You go there between two of its steps, and never stop using the keyboard.
+  mac.actions = []; mac.screen = { always: true, away: CHAT }; assert.match(quiet(await mac.act({ do: 'type', text: 'a' }, { do: 'key', key: 'return' })), /1 of 2 steps done|2 of 2 steps done/); assert.equal(mac.actions[0].op, 'bring')
+  // What it opens is its own app from then on.
+  mac.actions = []; mac.screen = { used: true, away: CHAT }; quiet(await mac.act({ do: 'open', app: 'Mail' })); assert.deepEqual(ops(), ['launch'])
+})
+test('it never types into your app when its own one cannot come back', async () => {
+  await mac.task(); mac.actions = []; mac.screen = { used: true, away: CHAT, lost: true }
+  assert.match(quiet(await mac.act({ do: 'type', text: 'secret plan' })), /0 of 1 step done[\s\S]*In front: Chat/); assert.deepEqual(ops(), ['bring'])
+  // A swipe to another app is not noticed as a click or a key.
+  await mac.reset(); await mac.task(); mac.actions = []; mac.screen = { away: CHAT }
+  assert.match(quiet(await mac.act({ do: 'type', text: 'secret plan' })), /0 of 1 step done/); assert.deepEqual(ops(), [])
+  // Nor does it put a password manager in front.
+  await mac.reset(); mac.screen = { app: 'Passwords', bundle: 'com.apple.Passwords' }; await mac.task(); mac.actions = []; mac.screen = { used: true, away: CHAT }; quiet(await mac.act(click)); assert.deepEqual(ops(), [])
+})
+test('while you work in the same app, it finds its control again and gets on, however long you go on', async () => {
+  const send = (x: number, y: number) => ({ controls: [{ kind: 'button', name: 'Send', x, y }] })
+  mac.screen = send(700, 400); await mac.task(); mac.actions = []; mac.screen = { ...send(300, 200), always: true }
+  assert.match(quiet(await mac.act({ do: 'click', control: 1 })), /1 of 1 step done/); assert.deepEqual([mac.actions[0].x, mac.actions[0].y], [300, 200])
+  // One that is gone is not clicked at its old place.
+  mac.actions = []; mac.screen = { always: true }; assert.match(quiet(await mac.act({ do: 'click', control: 1 })), /0 of 1 step done/); assert.deepEqual(ops(), [])
+  // Of a mere position nobody can tell. So it looks once more, and then goes on, although you still have not stopped.
+  await mac.reset(); await mac.task(); mac.actions = []; mac.screen = { always: true }
+  assert.match(quiet(await mac.act(click, click)), /0 of 2 steps done/); assert.match(quiet(await mac.act(click, click)), /2 of 2 steps done/); assert.deepEqual(ops(), ['click', 'click'])
+  // Once you were quiet it is careful again.
+  mac.screen = {}; await mac.act(click); mac.actions = []; mac.screen = { touch: true }; assert.match(quiet(await mac.act(click, click)), /1 of 2 steps done/); assert.deepEqual(ops(), ['click'])
+})
+test('while you write to it, it waits for that and says nothing about a problem', async () => {
+  await mac.task(); mac.actions = []; mac.screen = { writing: true }; assert.match(quiet(await mac.act(click)), /0 of 1 step done.*writing a message/); assert.deepEqual(ops(), [])
+  mac.screen = {}; assert.match(quiet(await mac.act(click)), /1 of 1 step done/)
 })
 test('draws where to click, and clears it', async () => {
   mac.screen = { controls: [{ kind: 'button', name: 'Share', x: 900, y: 45 }] }; await mac.task()

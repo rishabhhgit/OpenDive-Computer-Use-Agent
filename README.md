@@ -62,14 +62,14 @@ The key that signs updates is in `~/.config/opendive/release-key.pem`, and the c
 | Type | Click the words in the bar, or write into the window, and press Return |
 | Change direction | Just say or type it while it works |
 | Stop | Say "stop", "ruko", "bas" or the word for it in your language, press the black button, or press Esc twice |
-| Take over | Use the mouse or keyboard. It waits, looks again and goes on |
+| Work beside it | Go on using the mouse and keyboard. It lets you finish a click or a word, then does its step in its own app and brings that back to the front if you were in another one |
 | Move it | Take it anywhere: at the logo, the bar, the pet or a card. It stays where you leave it. A right click on it has "Back to the Top" |
 | Close it | The bar, every card and the window have a cross |
 | Settings | Point at the logo and click the gear, or open the app from the Dock. On Windows: from the Start menu |
 
 What you say is never shown, neither while you speak nor afterwards. While it listens you see a wave, and "Got it" once it has understood.
 
-With **complete** access it does what you say at once and never asks, also when it sends, deletes or buys something. Say "stop" or move the mouse to interrupt it. With **limited** access a countdown of a few seconds gives you time to say no before such a step.
+With **complete** access it does what you say at once and never asks, also when it sends, deletes or buys something. Say "stop" or press Esc twice to interrupt it. With **limited** access a countdown of a few seconds gives you time to say no before such a step.
 
 The window has a line to type or speak, your accounts, your pet and the settings. OpenDive keeps no list of what you asked for.
 The agent works in whatever app is in front, so the window moves out of the way when a task starts, and the bar shows how it is going.
@@ -112,7 +112,7 @@ If a program is missing, the Accounts page offers to download it from its compan
 Two things to know:
 
 * **Claude.** Claude Code can sign in with an API account from the Claude Console, which is billed by use, or with a Claude plan. Anthropic asks developers of apps that use Claude to have their users sign in with API accounts, and does not permit third-party apps to offer sign-in with a Claude plan or to route requests through plan credentials for their users. OpenDive therefore lists the API account first, and it only ever opens Claude Code's own, unchanged sign-in. If you publish a product built on this code, read Anthropic's [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance) first and ask Anthropic if in doubt.
-* **Gemini.** With a personal Google account, Google may use what you send, including pictures of your screen, to improve its products, and people may review it. You can turn that off in the settings of Antigravity. OpenDive tells you this before you sign in.
+* **Gemini.** With a personal Google account, Google may use what you send, including pictures of your screen, to improve its products, and people may review it. You can turn that off in the settings of Antigravity. OpenDive tells you this before you sign in. Its program takes no larger pictures from a tool, so OpenDive puts the last three pictures of the screen into a folder of its own that only you can read, lets Gemini open just those, and deletes them when Gemini is closed.
 
 OpenDive is an independent project. It is not made, endorsed or supported by Anthropic, OpenAI or Google, and their names are used only to say which accounts work.
 

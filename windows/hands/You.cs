@@ -5,7 +5,7 @@ using System.Threading;
 using System.Windows.Forms;
 
 namespace OpenDive {
-  /// Notices when you use the mouse or keyboard yourself, because you come first. Which keys you press is not looked at, except for Esc, which stops the agent.
+  /// Notices when you use the mouse or keyboard yourself, so that the agent can work beside you. Which keys you press is not looked at, except for Esc, which stops the agent.
   /// Windows only sends a copy here, so your mouse stays as quick as it is.
   sealed class You : NativeWindow {
     /// From how much movement on it counts: a nudge of the desk is not you taking over.
@@ -66,19 +66,20 @@ namespace OpenDive {
         var down = (buttons & 0x155) != 0;
         // A click on OpenDive itself changes nothing in the app in front.
         if (down && Win.GetCursorPos(out var p) && Where.Own(Win.GetAncestor(Win.WindowFromPoint(p), 2))) down = false;
-        Used(100, down);
+        // The wheel, up and down or to the side.
+        Used(100, down, (buttons & 0xC00) != 0);
         return;
       }
       // Remote desktops and tablets tell where the pointer is, and not how far it went.
       if ((flags & 1) != 0) { int dx = (x - lastX) * Win.Screen.Width / 65536, dy = (y - lastY) * Win.Screen.Height / 65536; lastX = x; lastY = y; x = dx; y = dy; }
       if (x != 0 || y != 0) Used(Math.Abs(x) + Math.Abs(y), false);
     }
-    void Used(double n, bool touch) {
+    void Used(double n, bool touch, bool scroll = false) {
       var now = Clock.Now;
       // Slow movement adds up.
       moved = now - movedAt > 0.5 ? n : moved + n; movedAt = now;
       var you = touch || moved > Nudge * Win.Scale;
-      if (you) Hands.You(touch);
+      if (you) Hands.You(touch, scroll);
       lock (gate) { moving = true; if (you) far = 1; if (touch) touched = true; }
       news.Set();
     }

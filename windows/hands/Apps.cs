@@ -133,6 +133,8 @@ namespace OpenDive {
       Win.EnumWindows((w, _) => { if (!Win.IsWindowVisible(w) || !Win.IsIconic(w) || Where.Own(w) || Win.Text(w).Length == 0 || Where.Who(w).Bundle != bundle) return true; small = w; return false; }, IntPtr.Zero);
       return small == IntPtr.Zero ? (Pane?)null : new Pane { Window = small };
     }
+    /// The app the agent works in comes back to the front, after you went to another one.
+    public static bool Bring(string bundle) => bundle.Length > 0 && !Hands.Stopped && (Where.At(null).Bundle == bundle || Open(bundle) is Pane p && Where.Raise(p.Window));
     /// Every window of an app, also those in the taskbar. The desktop and the taskbar themselves are not among them.
     static List<IntPtr> Windows(string bundle) {
       var list = Where.All().Where(p => Where.Real(p) && Where.Who(p.Window).Bundle == bundle).Select(p => p.Window).ToList();

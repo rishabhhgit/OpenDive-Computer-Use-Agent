@@ -43,7 +43,7 @@ export interface Board {
   doing: string
   /** The answer, as Markdown, and a short message from the app itself. */
   reply: string; notice: string
-  /** You are using the mouse or keyboard, so the agent waits. */
+  /** It lets you finish something with the mouse or keyboard, for a moment. */
   you: boolean
   ask: Ask | null; review: Review | null
 

@@ -11,8 +11,10 @@ export async function until<T>(f: () => T | Promise<T>, what: string, ms = 6000)
 }
 const START = { app: 'Notes', bundle: 'com.apple.Notes', title: 'My note', controls: [] as object[], texts: [] as object[], /** What is there after so many scrolls. */ pages: [] as { texts: object[]; controls: object[] }[], /** What is really at a place. */ under: null as null | ((x: number, y: number) => string), sees: true, control: true, label: '', kind: 'button', image: '' }
 type Screen = typeof START & {
-  /** The mouse was used since the agent last looked; `touch`: it will be used while the screen settles. */
-  used: boolean; touch: boolean
+  /** The user clicked or pressed a key since the agent last looked; `touch`: they will while the screen settles; `always`: they never stop; `writing`: to the agent. */
+  used: boolean; touch: boolean; always: boolean; writing: boolean
+  /** The app they went to meanwhile; `lost`: the one before cannot be brought back. */
+  away: { app: string; bundle: string; title: string } | null; lost: boolean
   /** How long each click, key press or text takes. */
   slow: number
   /** The user says no to a review; `hold`: the review stays open; `changes`: what is in front when it ends. */
@@ -31,6 +33,8 @@ export class Mac {
   private s: Partial<Screen> = {}
   private halted = true; private haltedAt = 0; private stops = 0; private reviewed: ((ok: boolean) => void) | null = null
   private scrolled = 0
+  /** What was in front when the agent last looked. */
+  private front: object | null = null
   private env: Record<string, string>
   private engine: string
   constructor(env: Record<string, string> = {}, engine = join(import.meta.dirname, '../engine')) { this.env = env; this.engine = engine }
@@ -66,9 +70,10 @@ export class Mac {
       case 'resume': if (m.n >= this.stops) this.halted = false; return {}
       case 'halt': this.stopHands(); return {}
       case 'settle': if (s.touch) this.s = { ...this.s, touch: false, used: true }; return {}
-      case 'yours': { const used = !!s.used; if (used) this.s = { ...this.s, used: false }; return { used } }
-      case 'look': return { image: s.image ? readFileSync(s.image).toString('base64') : Buffer.from(m.area ? 'part' : 'jpg').toString('base64'), width: 1280, height: 800, screenWidth: 1440, screenHeight: 900, front: { app: s.app, bundle: s.bundle, title: s.title }, controls: s.controls, texts: s.texts, ...s.pages?.[Math.min(this.scrolled, s.pages.length - 1)], area: m.area }
-      case 'target': return { app: s.app, bundle: s.bundle, title: s.title, label: m.x != null && s.under ? s.under(m.x, m.y) : s.label, kind: s.kind }
+      case 'yours': { const used = !!s.used || !!s.always; if (s.used) this.s = { ...this.s, used: false }; return { used, writing: !!s.writing, front: s.away ?? this.front ?? { app: s.app, bundle: s.bundle, title: s.title } } }
+      case 'bring': this.actions.push(m); if (!s.lost) this.s = { ...this.s, away: null }; return { ok: !s.lost }
+      case 'look': if (!m.area) this.front = s.away ?? { app: s.app, bundle: s.bundle, title: s.title }; return { image: s.image ? readFileSync(s.image).toString('base64') : Buffer.from(m.area ? 'part' : 'jpg').toString('base64'), width: 1280, height: 800, screenWidth: 1440, screenHeight: 900, front: s.away ?? { app: s.app, bundle: s.bundle, title: s.title }, controls: s.controls, texts: s.texts, ...s.pages?.[Math.min(this.scrolled, s.pages.length - 1)], area: m.area }
+      case 'target': return { app: s.app, bundle: s.bundle, title: s.title, ...s.away, label: m.x != null && s.under ? s.under(m.x, m.y) : s.label, kind: s.kind }
       case 'find': return m.app === 'Nothing' ? { error: 'There is no app called "Nothing".' } : { app: m.app, bundle: `test.${m.app.toLowerCase()}` }
       case 'browser': return { app: 'Safari', bundle: 'com.apple.Safari' }
       case 'opener': return /\.pdf$/.test(m.file) ? { app: 'Preview', bundle: 'com.apple.Preview' } : /\.\w+$/.test(m.file) ? { app: 'TextEdit', bundle: 'com.apple.TextEdit' } : { app: 'Finder', bundle: 'com.apple.finder' }

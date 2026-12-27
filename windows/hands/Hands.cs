@@ -6,47 +6,52 @@ using System.Threading;
 
 namespace OpenDive {
   /// Uses the mouse and keyboard, in one app at a time. Everything is checked again right before it happens, because the screen can change meanwhile.
+  /// You may go on using them as well. That never ends a step: a click says itself where it belongs, and if you went to another app, the right one comes back first.
   static class Hands {
     /// Marks what comes from here, to tell it from what you do.
     public const int Ours = 0x4F444956;
-    const string Busy = "The user is using the mouse or keyboard, so this step was not finished.";
 
     // MARK: Whether it may go on
     static readonly object gate = new object();
     static bool stopped = true;
-    /// Moments. `free`: when you had last let go of everything, and `looked`: when the agent last saw the screen.
-    static double halted, moved, touched, free, looked;
+    /// Moments. `moved`, `touched`, `changed`: when you last used anything, clicked or pressed a key, or did something that changes the screen. `asked`: before the last step. `looked`: when the agent last saw the screen. `lost`: when that became another screen.
+    static double halted, moved, touched, changed, asked, looked, lost;
     /// You are writing to OpenDive, so keys go there and not to the app in front.
     public static volatile bool Writing;
     public static bool Stopped { get { lock (gate) return stopped; } }
     public static void Halt() { lock (gate) { stopped = true; halted = Clock.Now; } }
     public static void Resume() { lock (gate) stopped = false; }
     public static void Looked() { lock (gate) looked = Clock.Now; }
-    /// You used the mouse, or clicked or pressed a key, which can send the rest of a text somewhere else.
-    public static void You(bool touch) { lock (gate) { moved = Clock.Now; if (touch) touched = moved; } }
-    /// How long you have not used anything, and whether you did since the agent last looked.
-    public static (double ago, bool used) Free() { lock (gate) { free = Clock.Now; return (moved == 0 ? 1e6 : free - moved, looked > 0 && moved > looked); } }
+    public static void Lost() { lock (gate) lost = Clock.Now; }
+    /// You used the mouse. `touch`: you clicked or pressed a key, so another app can be in front now. `scroll`: you turned the wheel.
+    public static void You(bool touch, bool scroll = false) { lock (gate) { moved = Clock.Now; if (touch) touched = moved; if (touch || scroll) changed = moved; } }
+    /// How long you have not used anything, how long you have not clicked or pressed a key, and whether you changed something since the agent last looked or asked this.
+    public static (double ago, double touched, bool used) Free() { lock (gate) { var now = Clock.Now; var used = looked > 0 && changed > Math.Max(looked, asked); asked = now; return (moved == 0 ? 1e6 : now - moved, touched == 0 ? 1e6 : now - touched, used); } }
 
-    /// What has happened since a step began. `at`: a step of the mouse, which you also interrupt by moving it.
-    static void Going(double since) { lock (gate) { if (stopped || halted > since) throw new Failure("STOPPED"); if (touched > since || moved > since) throw new Failure(Busy); } }
+    static void Going(double since) { lock (gate) { if (stopped || halted > since) throw new Failure("STOPPED"); if (lost > since) throw new Failure("The main screen is another one now, so this step was not finished. Look again."); } }
     static double Begin(bool mouse) {
       Eyes.Remembered();
       lock (gate) {
         if (stopped) throw new Failure("STOPPED");
-        // Since the engine asked, the screen had to settle, and you may have gone somewhere else. Merely moving the mouse does not matter for typing.
-        if ((mouse ? moved : touched) > free) throw new Failure("The user is using the mouse or keyboard, so nothing was done. Look again.");
+        if (mouse && lost > looked) throw new Failure("The main screen is another one now, so nothing was done. Look again.");
         return Clock.Now;
       }
     }
     static void Check(string bundle, Spot? p, double since) {
-      lock (gate) { if (stopped || halted > since) throw new Failure("STOPPED"); if (touched > since || (p != null ? moved > since : Writing)) throw new Failure(Busy); }
+      Going(since);
+      // Keys would end up in what you are writing to the agent.
+      for (var from = Clock.Now; p == null && Writing; Going(since)) { if (Clock.Now - from > 12) throw new Failure("The user is writing a message to you, so nothing was done yet. Do it again now."); Rest(0.05); }
       if (!Win.Reachable()) throw new Failure("NO_SCREEN");
       var now = Where.At(p);
+      // You went to another app since the step was decided. It still happens where it belongs.
+      for (var i = 0; i < 2 && now.Bundle != bundle && Went(); i++) { Apps.Bring(bundle); Going(since); now = Where.At(p); }
       if (now.Bundle != bundle) throw new Failure($"{now.App} is now in the way, so nothing was done. Look again.");
       if (Where.Above(now.Pid)) throw new Failure($"{now.App} runs as administrator, so Windows does not let OpenDive use it. The user has to do this step.");
       // OpenDive's own window was used last. The keys have to go to the app.
       if (p == null && Where.Own(Win.GetForegroundWindow()) && !Where.Raise(now.Window)) throw new Failure($"{now.App} did not come to the front, so nothing was typed. Click into it first.");
     }
+
+    static bool Went() { lock (gate) return touched > asked; }
 
     // MARK: How fast
     public static string Speed = "balanced";
@@ -71,7 +76,8 @@ namespace OpenDive {
     }
     static void Move(Spot p) => Send(Mouse(0, 0, p));
     /// Somebody who has swapped the buttons means the button that clicks, not the one on the left.
-    static void Button(bool right, bool down) { var swap = Win.GetSystemMetrics(23) != 0; Send(Mouse(right != swap ? (down ? 8u : 16u) : (down ? 2u : 4u))); }
+    /// In one go with the way there: Windows puts nothing of yours between the two, so it lands there also while you move the mouse.
+    static void Button(Spot p, bool right, bool down) { var swap = Win.GetSystemMetrics(23) != 0; Send(Mouse(0, 0, p), Mouse(right != swap ? (down ? 8u : 16u) : (down ? 2u : 4u))); }
     static readonly HashSet<ushort> far = new HashSet<ushort> { 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x5D };
     static Win.Input Key(ushort code, bool down) {
       var i = new Win.Input { Type = 1 };
@@ -125,16 +131,16 @@ namespace OpenDive {
     public static void Click(Spot p, string bundle, bool right, int count, string hold) => Smoothly(() => {
       var from = Reach(p, bundle);
       Holding(hold.Split('+').Where(held.ContainsKey).Select(k => held[k]).Distinct().ToList(), () => {
-        for (var i = 0; i < Math.Max(1, Math.Min(3, count)); i++) { if (i > 0) Going(from); Button(right, true); Rest(0.012); Button(right, false); Rest(0.02); }
+        for (var i = 0; i < Math.Max(1, Math.Min(3, count)); i++) { if (i > 0) Going(from); Button(p, right, true); Rest(0.012); Button(p, right, false); Rest(0.02); }
       });
       return 0;
     });
     public static void Drag(Spot a, Spot b, string bundle) => Smoothly(() => {
       var from = Reach(a, bundle);
-      Button(false, true); Rest(0.06);
+      Button(a, false, true); Rest(0.06);
       // Letting go at the destination would finish what you just stopped, so it goes back to where it was.
-      try { GlideTo(b, from, Math.Max(0.25, Glide), a); Rest(0.05); Going(from); } catch { Move(a); Rest(0.03); Button(false, false); throw; }
-      Button(false, false);
+      try { GlideTo(b, from, Math.Max(0.25, Glide), a); Rest(0.05); Going(from); } catch { Move(a); Rest(0.03); Button(a, false, false); throw; }
+      Button(b, false, false);
       return 0;
     });
     /// One stroke by hand: a smooth curve through all points, without lifting the pen.
@@ -145,16 +151,17 @@ namespace OpenDive {
       // Apps take about one point per frame, so a stroke that is too quick would get corners.
       var steps = Math.Max(8, (int)(Math.Min(4, Math.Max(0.12, length / Pen)) * 90));
       var from = Reach(path[0], bundle, 0.05);
-      Button(false, true); Rest(0.02);
+      Button(path[0], false, true); Rest(0.02);
+      var at = path[0];
       // The pen is lifted wherever it is when you stop it. Going back would only draw another line.
       try {
         double done = 0, next = 1;
         for (var i = 1; i < curve.Count; i++) {
           done += Far(curve[i - 1], curve[i]);
-          while (next <= steps && done >= length * next / steps) { Going(from); Move(new Spot(curve[i].x, curve[i].y)); Rest(Beat); next++; }
+          while (next <= steps && done >= length * next / steps) { Going(from); at = new Spot(curve[i].x, curve[i].y); Move(at); Rest(Beat); next++; }
         }
-        Move(path[path.Count - 1]); Rest(0.02);
-      } finally { Button(false, false); }
+        at = path[path.Count - 1]; Move(at); Rest(0.02);
+      } finally { Button(at, false, false); }
       return 0;
     });
     static double Far((double x, double y) a, (double x, double y) b) => Math.Sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
@@ -182,26 +189,27 @@ namespace OpenDive {
       int x = Notches(dx), y = Notches(dy);
       while (x != 0 || y != 0) {
         Going(from);
-        if (y != 0) { Send(Mouse(0x800, Math.Sign(y) * 120)); y -= Math.Sign(y); }
-        if (x != 0) { Send(Mouse(0x1000, -Math.Sign(x) * 120)); x -= Math.Sign(x); }
+        if (y != 0) { Send(Mouse(0, 0, p), Mouse(0x800, Math.Sign(y) * 120)); y -= Math.Sign(y); }
+        if (x != 0) { Send(Mouse(0, 0, p), Mouse(0x1000, -Math.Sign(x) * 120)); x -= Math.Sign(x); }
         Rest(0.018);
       }
       return 0;
     });
-    /// Moving the mouse does not change where text goes, so typing only waits for it.
-    static void LetMove(double since) {
-      for (var from = Clock.Now; ;) {
-        lock (gate) if (stopped || touched > since || moved <= since || Clock.Now - moved > 0.9) return;
-        if (Clock.Now - from > 10) throw new Failure(Busy);
-        Rest(0.05);
+    /// Your keys and this text would get mixed up, so it lets you finish a word. `left`: so long it waits for you in one text altogether, or it would never end.
+    static void LetFinish(double since, ref double left) {
+      var from = Clock.Now;
+      while (true) {
+        lock (gate) if (stopped || touched <= since || Clock.Now - touched > 0.4 || Clock.Now - from > left) break;
+        Rest(0.04);
       }
+      left -= Clock.Now - from;
     }
     public static void Type(string text, string bundle) => Smoothly(() => {
       // Long texts go in bigger pieces, so nobody waits minutes for them.
-      var from = Begin(false); int at = 0, chunk = Math.Max(Chunk, (int)Math.Ceiling(text.Length * (Gap + 0.003) / 12));
+      var from = Begin(false); var wait = 3.0; int at = 0, chunk = Math.Max(Chunk, (int)Math.Ceiling(text.Length * (Gap + 0.003) / 12));
       while (at < text.Length) {
         try {
-          LetMove(from); Check(bundle, null, from);
+          LetFinish(from, ref wait); Check(bundle, null, from);
           if (Clock.Now - from > 30) throw new Failure("Typing took too long.");
         } catch (Failure e) when (e.Message != "STOPPED" && at > 0) { throw new Failure($"{e.Message} The first {at} of {text.Length} characters are already typed."); }
         var c = text[at];

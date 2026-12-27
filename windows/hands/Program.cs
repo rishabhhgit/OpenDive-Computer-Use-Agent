@@ -51,7 +51,7 @@ namespace OpenDive {
         case "halt": Hands.Halt(); Eyes.Forget(); Task.Run(() => GC.Collect()); break;
         case "resume": Hands.Resume(); break;
         // Another screen, or another size of it: the agent has to look again.
-        case "changed": Hands.You(true); break;
+        case "changed": Hands.Lost(); break;
         case "writing": Hands.Writing = o.TryGetValue("on", out var on) && on is true; break;
         case "speed": Hands.Speed = Str(o, "speed"); break;
         case "around": var b = List(o.TryGetValue("box", out var v) ? v : null); if (b.Length == 4) You.Around(new Box((int)b[0], (int)b[1], (int)b[2], (int)b[3])); break;
@@ -85,7 +85,8 @@ namespace OpenDive {
           var (list, texts) = hide ? (new List<Dictionary<string, object>>(), new List<Dictionary<string, object>>()) : Reader.Controls(t);
           Dictionary<string, object> r;
           try { r = Picture(picture.Result); } catch (AggregateException e) when (e.InnerException is Failure f) { throw new Failure(f.Message); }
-          Hands.Looked();
+          // Looking on the way, for a name, is not what the agent has seen.
+          if (!Yes(o, "inside")) Hands.Looked();
           var s = Win.Screen;
           r["screenWidth"] = s.Width; r["screenHeight"] = s.Height; r["scale"] = Win.Scale; r["front"] = t.Json(); r["controls"] = list; r["texts"] = texts;
           return r;
@@ -97,8 +98,11 @@ namespace OpenDive {
           j["label"] = l.name; j["kind"] = l.kind; j["text"] = l.text;
           return j;
         }
+        // Before a step. `down`: you are holding a button of the mouse.
+        case "free": { var f = Hands.Free(); return new Dictionary<string, object> { ["ago"] = f.ago, ["touched"] = f.touched, ["used"] = f.used, ["down"] = Win.GetAsyncKeyState(1) < 0 || Win.GetAsyncKeyState(2) < 0 }; }
         // The last thing that is asked before a step.
-        case "free": { var f = Hands.Free(); if (f.ago >= 0.9) Eyes.Remember(); return new Dictionary<string, object> { ["ago"] = f.ago, ["used"] = f.used }; }
+        case "ready": Eyes.Remember(); return Where.At(null).Json();
+        case "bring": return new Dictionary<string, object> { ["ok"] = Apps.Bring(bundle) };
         case "click": Hands.Click(At(o), bundle, Str(o, "button") == "right", (int)Num(o, "count"), Str(o, "hold")); return null;
         case "hover": Hands.Hover(At(o), bundle); return null;
         case "drag":

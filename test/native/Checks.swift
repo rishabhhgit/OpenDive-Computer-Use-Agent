@@ -21,6 +21,7 @@ func make(_ s: Speed = .balanced) -> (Hands, Rec) {
   h.find = { _ in var t = Target(); t.app = "Notes"; t.bundle = "n"; return t }
   return (h, r)
 }
+final class Flag: @unchecked Sendable { var on = false }
 func check(_ ok: Bool, _ what: String) { print(ok ? "ok  " : "FAIL", what) }
 func fails(_ f: () async throws -> Void) async -> String { do { try await f(); return "" } catch { return (error as? Failure)?.text ?? "\(error)" } }
 func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.global().asyncAfter(deadline: .now() + s, execute: f) }
@@ -244,14 +245,22 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
   static func typing() async {
     let text = "Hello, नमस्ते 👩‍👩‍👧 grüße\nline two\tend", long = String(repeating: "abcdefghij", count: 100)
     var (h, r) = make(); check(await fails { try await h.type(text, "n") } == "" && r.typed == text, "types letters, Hindi, emoji, return and tab exactly")
-    (h, r) = make(); let h1 = h; after(0.3) { h1.user(touched: true) }
-    var e = await fails { try await h1.type(long, "n") }; let n = r.typed.count
-    check(n > 0 && n < 1000 && e.contains("first \(n) of 1000"), "a click or key of yours ends typing, and it says how much is there")
-    (h, r) = make(); let h2 = h; after(0.3) { h2.user(touched: false) }; let t0 = uptime()
-    e = await fails { try await h2.type(String(repeating: "x", count: 400), "n") }; check(e == "" && r.typed.count == 400 && uptime() - t0 > 0.9, "moving the mouse only makes typing wait")
+    (h, r) = make(); let h1 = h; let t1 = uptime(); after(0.3) { h1.user() }
+    var e = await fails { try await h1.type(long, "n") }
+    check(e == "" && r.typed == long && uptime() - t1 > 0.7, "a click or key of yours only makes typing wait until you have finished the word")
+    // Somebody who writes all the time, in another app.
+    (h, r) = make(); let h6 = h, busy = Task.detached { while !Task.isCancelled { h6.user(); try? await Task.sleep(for: .milliseconds(80)) } }, t6 = uptime()
+    e = await fails { try await h6.type(long, "n") }; busy.cancel(); check(e == "" && r.typed == long && uptime() - t6 < 12, "it types all of it while you go on using the keyboard, \(String(format: "%.1f", uptime() - t6)) s")
+    (h, r) = make(); let h7 = h, away = Flag(), backs = Flag()
+    h.find = { _ in var t = Target(); t.app = away.on ? "Chat" : "Notes"; t.bundle = away.on ? "c" : "n"; return t }; h.back = { id in if id == "n" { away.on = false; backs.on = true } }
+    after(0.3) { h7.user(); away.on = true }
+    e = await fails { try await h7.type(long, "n") }; check(e == "" && r.typed == long && backs.on, "if you go to another app, the right one comes back, and the rest of the text goes there")
+    (h, r) = make(); let h2 = h; after(0.3) { h2.lost() }
+    e = await fails { try await h2.type(long, "n") }; let n = r.typed.count; check(n > 0 && n < 1000 && e.contains("main screen") && e.contains("first \(n) of 1000"), "another main screen ends typing, and it says how much is there")
     (h, r) = make(); let h3 = h; after(0.3) { h3.stopped = true; h3.stopped = false }
     e = await fails { try await h3.type(long, "n") }; check(e == "STOPPED" && r.typed.count < 1000, "a stop ends typing, even if work may go on again at once")
-    (h, r) = make(); h.panelHasKeys = true; e = await fails { try await h.type("x", "n") }; check(e != "" && r.typed == "", "nothing is typed while the panel has the keyboard")
+    (h, r) = make(); h.panelHasKeys = true; h.patience = 0.3; e = await fails { try await h.type("x", "n") }; check(e != "" && r.typed == "", "nothing is typed while the panel has the keyboard")
+    (h, r) = make(); h.panelHasKeys = true; let h8 = h; after(0.3) { h8.panelHasKeys = false }; e = await fails { try await h8.type("x", "n") }; check(e == "" && r.typed == "x", "it goes on as soon as you have finished your message")
     (h, r) = make(); let h4 = h; after(0.3) { h4.find = { _ in var t = Target(); t.app = "Mail"; t.bundle = "m"; return t } }
     e = await fails { try await h4.type(long, "n") }; check(e.contains("Mail is now in the way") && r.typed.count < 1000, "another app in front ends typing")
     (h, r) = make(); e = await fails { try await h.key("shift+cmd+k", "n") }; check(e == "" && r.all.map(\.code) == [40, 40] && r.all[0].flags.contains([.maskShift, .maskCommand]), "presses a shortcut")
@@ -265,8 +274,11 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     var (h, r) = make(); check(await fails { try await h.drag(a, b, "n") } == "" && r.all.last!.type == .leftMouseUp && r.all.last!.at == b, "a drag ends at its destination")
     (h, r) = make(); let h1 = h; r.when(.leftMouseDragged, 0.12) { h1.stopped = true }
     var e = await fails { try await h1.drag(a, b, "n") }; check(e == "STOPPED" && r.all(.leftMouseUp).map(\.at) == [a] && r.all.last!.type == .leftMouseUp, "a stopped drag goes back to where it began")
-    (h, r) = make(.deliberate); let h2 = h; r.when(.mouseMoved) { h2.user(touched: false) }
-    e = await fails { try await h2.click(b, "n", right: false, count: 1) }; check(e.contains("mouse or keyboard") && r.all(.leftMouseDown).isEmpty, "no click once you move the mouse")
+    (h, r) = make(.deliberate); let h2 = h; r.when(.mouseMoved) { h2.user() }
+    e = await fails { try await h2.click(b, "n", right: false, count: 1) }; check(e == "" && r.all(.leftMouseDown).map(\.at) == [b] && r.all(.leftMouseUp).map(\.at) == [b], "a click lands where it belongs, also while you use the mouse")
+    (h, r) = make(); let h5 = h, away = Flag(); away.on = true; h.find = { _ in var t = Target(); t.app = away.on ? "Chat" : "Notes"; t.bundle = away.on ? "c" : "n"; return t }; h.back = { _ in away.on = false }
+    e = await fails { try await h5.click(b, "n", right: false, count: 1) }; check(e.contains("Chat is now in the way") && r.all.isEmpty, "a window that came by itself is not pushed away")
+    h5.user(); e = await fails { try await h5.click(b, "n", right: false, count: 1) }; check(e == "" && r.all(.leftMouseDown).map(\.at) == [b], "one that you went to is")
     (h, r) = make(); e = await fails { try await h.click(b, "n", right: false, count: 2) }; check(e == "" && r.all(.leftMouseDown).count == 2, "double click")
     (h, r) = make(); e = await fails { try await h.click(b, "n", right: false, count: 1, hold: "shift+cmd") }
     let down = r.all(.leftMouseDown), h4 = h; e += await fails { try await h4.click(b, "n", right: true, count: 1) }

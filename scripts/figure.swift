@@ -2,7 +2,7 @@
 // This runs only when the figure changes: npm run figure. What it paints lies in the folder art, and the apps for the Mac and for Windows move those parts.
 //
 // A box of 100 by 100 holds all of it: x to the right, y down, z towards you. The parts are maps, not pictures: red says how light a place is,
-// green which material it is (in the face the pale fur, on the mask the glass), blue how rosy it is. The app gives them the colours you have chosen.
+// green which material it is (in the face the pale fur), blue how rosy it is. The app gives them the colours you have chosen.
 import AppKit
 import simd
 
@@ -165,87 +165,13 @@ func curl(_ s: Sheet, _ fine: Double) {
   lock(CGPoint(x: 49.8, y: 18.5), 3.7, CGPoint(x: 46.4, y: 5.8), CGPoint(x: 57.2, y: 2.8), 420, 83, 0.60)
 }
 
-// MARK: The diving mask and the snorkel
-
-private func shine(_ c: CGContext, _ p: CGPath, _ colors: [CGColor], _ stops: [CGFloat], from: CGPoint, to: CGPoint) {
-  c.saveGState(); c.addPath(p); c.clip()
-  c.drawLinearGradient(CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: colors as CFArray, locations: stops)!, start: from, end: to, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-  c.restoreGState()
-}
-/// Its middle is at 50, 50 here. The app puts it on the forehead or over the eyes.
-enum Goggles {
-  private static func shape(_ less: CGFloat) -> CGPath {
-    let p = CGMutablePath(), w = 20.5 - less, h = 9.6 - less
-    func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: 50 + w * x, y: 50 + h * y) }
-    p.move(to: at(0, -0.94))
-    for m in [CGFloat(1), -1] {
-      let way: [(CGPoint, CGPoint, CGPoint)] = [(at(0.62 * m, -1.06), at(m, -0.86), at(m, -0.05)), (at(m, 0.72), at(0.80 * m, 1), at(0.46 * m, 0.96)), (at(0.22 * m, 0.93), at(0.16 * m, 0.50), at(0, 0.50))]
-      if m > 0 { for (a, b, to) in way { p.addCurve(to: to, control1: a, control2: b) } } else { for (i, to) in [(2, way[1].2), (1, way[0].2), (0, at(0, -0.94))] { p.addCurve(to: to, control1: way[i].1, control2: way[i].0) } }
-    }
-    p.closeSubpath(); return p
-  }
-  /// The frame and the strap.
-  static func rim(_ s: Sheet) {
-    let c = s.c
-    for m in [false, true] {
-      c.saveGState(); if m { c.translateBy(x: 100, y: 0); c.scaleBy(x: -1, y: 1) }
-      let end: CGFloat = 20, p = CGMutablePath()
-      p.move(to: CGPoint(x: 33, y: 46.4)); p.addQuadCurve(to: CGPoint(x: end, y: 51.4), control: CGPoint(x: end + 5, y: 46.4))
-      p.addLine(to: CGPoint(x: end - 0.4, y: 56)); p.addQuadCurve(to: CGPoint(x: 33, y: 52.8), control: CGPoint(x: end + 6, y: 51.6)); p.closeSubpath()
-      c.beginTransparencyLayer(auxiliaryInfo: nil)
-      shine(c, p, [ink(0.10), ink(0.40), ink(0.14)], [0, 0.35, 1], from: CGPoint(x: 30, y: 46), to: CGPoint(x: 29, y: 54))
-      // Where it goes around the head, the fur covers it.
-      c.setBlendMode(.destinationOut); c.setLineWidth(0.42)
-      var d = Dice(s: 5)
-      for _ in 0..<150 { let x = end - 1 + pow(d.next(), 2.2) * 4, y = 49 + d.next() * 9; c.setStrokeColor(ink(0, 0, 0, 0.9)); c.move(to: CGPoint(x: x, y: y)); c.addLine(to: CGPoint(x: x - 1.6 - d.next(), y: y + 2.2)); c.strokePath() }
-      c.endTransparencyLayer(); c.restoreGState()
-    }
-    let out = shape(0), inn = shape(3.1)
-    c.saveGState(); c.addPath(out); c.addPath(inn); c.clip(using: .evenOdd)
-    shine(c, out, [ink(0.86), ink(0.56), ink(0.22)], [0, 0.42, 1], from: CGPoint(x: 44, y: 40), to: CGPoint(x: 54, y: 60))
-    c.saveGState(); c.setStrokeColor(ink(1, 0, 0, 0.85)); c.setLineWidth(1); c.translateBy(x: 0.25, y: 0.55); c.addPath(out); c.strokePath(); c.restoreGState()
-    c.setStrokeColor(ink(0.05, 0, 0, 0.75)); c.setLineWidth(1.5); c.addPath(inn); c.strokePath()
-    c.restoreGState()
-  }
-  /// The glass. Over the eyes the app draws it see-through.
-  static func pane(_ s: Sheet) {
-    let inn = shape(2.9), c = s.c
-    shine(c, inn, [ink(0, 1), ink(0.33, 1), ink(0.66, 1)], [0, 0.45, 1], from: CGPoint(x: 46, y: 41), to: CGPoint(x: 54, y: 59))
-    c.saveGState(); c.addPath(inn); c.clip(); c.setStrokeColor(ink(0, 1, 0, 0.45)); c.setLineWidth(2.2); c.translateBy(x: 0, y: 0.9); c.addPath(inn); c.strokePath(); c.restoreGState()
-  }
-  /// What shines on the glass: two streaks, as on every window, and a little light from below.
-  static func gleam(_ s: Sheet) {
-    let c = s.c
-    c.saveGState(); c.addPath(shape(3.3)); c.clip()
-    for (x, w, a) in [(CGFloat(35.5), CGFloat(5.2), 0.62), (43, 1.9, 0.42)] {
-      let p = CGMutablePath(); p.addLines(between: [CGPoint(x: x + 5.4, y: 38), CGPoint(x: x + 5.4 + w, y: 38), CGPoint(x: x - 3 + w, y: 62), CGPoint(x: x - 3, y: 62)]); p.closeSubpath()
-      shine(c, p, [ink(1, 1, 0, a), ink(1, 1, 0, a * 0.12)], [0, 1], from: CGPoint(x: x, y: 41), to: CGPoint(x: x, y: 58))
-    }
-    c.translateBy(x: 63, y: 57.4); c.scaleBy(x: 1, y: 0.45)
-    c.drawRadialGradient(CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: [ink(1, 1, 0, 0.34), ink(1, 1, 0, 0)] as CFArray, locations: [0, 1])!, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 7, options: [])
-    c.restoreGState()
-  }
-}
-/// It stands behind the head on the right while the agent is under water.
-func snorkel(_ s: Sheet) {
-  let c = s.c, p = CGMutablePath()
-  p.move(to: CGPoint(x: 78, y: 52)); p.addCurve(to: CGPoint(x: 84.4, y: 30), control1: CGPoint(x: 85, y: 48), control2: CGPoint(x: 85, y: 40)); p.addLine(to: CGPoint(x: 83.2, y: 9))
-  c.setLineCap(.butt)
-  for (w, l, x) in [(CGFloat(5.6), 0.12, CGFloat(0)), (4.8, 0.42, 0), (2.4, 0.66, -0.9), (0.9, 1, -1.3)] { c.saveGState(); c.translateBy(x: x, y: 0); c.setLineWidth(w); c.setStrokeColor(ink(l)); c.addPath(p); c.strokePath(); c.restoreGState() }
-  // Its coloured end, in the colour of the glass.
-  let top = CGPath(roundedRect: CGRect(x: 79.4, y: 2.6, width: 7.4, height: 8.8), cornerWidth: 2.6, cornerHeight: 2.6, transform: nil)
-  shine(c, top, [ink(0.95, 1), ink(0.50, 1), ink(0.10, 1)], [0, 0.4, 1], from: CGPoint(x: 79.4, y: 5), to: CGPoint(x: 86.8, y: 7))
-  c.setLineCap(.round)
-}
-
 @main struct Figure {
   static func main() {
     let out = CommandLine.arguments[1]
     // Each part and the box it is cut out of. Multiples of 5 are whole pixels in both sizes. These boxes are also in native/Figure.swift and windows/ui/figure.ts.
     let parts: [(String, CGRect, (Sheet, Double) -> Void)] = [
       ("body", CGRect(x: 10, y: 5, width: 80, height: 95), body), ("left", CGRect(x: 5, y: 50, width: 35, height: 40), { arm($0, $1, right: false) }), ("right", CGRect(x: 60, y: 50, width: 35, height: 40), { arm($0, $1, right: true) }),
-      ("curl", CGRect(x: 35, y: 0, width: 30, height: 25), curl), ("rim", CGRect(x: 15, y: 35, width: 70, height: 30), { s, _ in Goggles.rim(s) }), ("pane", CGRect(x: 25, y: 35, width: 50, height: 30), { s, _ in Goggles.pane(s) }),
-      ("gleam", CGRect(x: 25, y: 35, width: 50, height: 30), { s, _ in Goggles.gleam(s) }), ("snorkel", CGRect(x: 75, y: 0, width: 15, height: 55), { s, _ in snorkel(s) }),
+      ("curl", CGRect(x: 35, y: 0, width: 30, height: 25), curl),
     ]
     // One size for the logo, one for the window and the icon.
     for (size, px, fine) in [("small", 240, 1.6), ("large", 1000, 1.0)] { for (name, box, paint) in parts { let s = Sheet(px); paint(s, fine); s.save(box, "\(out)/\(name)-\(size).png") } }

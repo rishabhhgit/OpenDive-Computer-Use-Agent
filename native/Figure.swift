@@ -1,21 +1,21 @@
 import SwiftUI
 
 // OpenDive itself: a fluffy little diver. Its fur was painted hair by hair beforehand, see scripts/figure.swift. Here the painted parts get
-// the colours you have chosen and are put together: where its arms, its mask and its eyes are at one moment. How it moves is in Logo.swift.
+// the colours you have chosen and are put together: where its arms and its eyes are at one moment. How it moves is in Logo.swift.
 // This file needs nothing else from the app, because the icon in the Dock is drawn with it too.
 
 enum Figure {
   // MARK: Its colours
 
-  /// From dark to light: the fur, the frame of the mask, the glass, and the fur of its face. And the edge of the bubbles it breathes out.
-  struct Wear { let fur: [UInt32], rim: [UInt32], glass: [UInt32]; var face = Figure.pale, air: UInt32 = 0x409EFF }
-  static let cream = Wear(fur: [0x8A5638, 0xC08A63, 0xE2B48C, 0xF2CDA8, 0xFBE2C8, 0xFFF5E9], rim: [0x4A2A1C, 0x7E4B32, 0xA96B48, 0xD29A74, 0xF6E0CC], glass: [0x5A3524, 0xA8714F, 0xE8BE9A, 0xFFF6EC], face: [0xB58F78, 0xDCC3B2, 0xF3E7DC, 0xFCF7F2, 0xFFFFFE], air: 0xC98B62)
-  static let snow = Wear(fur: [0x8E857F, 0xBDB4AD, 0xDED7D1, 0xF1EDE9, 0xFBF9F7, 0xFFFFFF], rim: [0x7A4228, 0xB86C47, 0xE0946C, 0xF3BE9F, 0xFFEBDD], glass: [0x4B4643, 0x857C76, 0xC9C0B9, 0xFBF8F5], face: [0xBE8A6C, 0xE2B596, 0xF6D5BD, 0xFFE8D8, 0xFFF6EE], air: 0xA79A90)
-  static let lagoon = Wear(fur: [0x00424F, 0x006E7C, 0x0098A0, 0x18C0B8, 0x62E0CE, 0xC8FBEC], rim: [0xA83A12, 0xEE6A2C, 0xFF8F4D, 0xFFB684, 0xFFE6D2], glass: [0x0B4C78, 0x1D90CC, 0x77DCFF, 0xE8FBFF])
-  static let violet = Wear(fur: [0x2A1080, 0x4B25C0, 0x6C40EE, 0x8F67FF, 0xB79AFF, 0xE6DBFF], rim: [0x0B7C74, 0x18B8A6, 0x3FDCC4, 0x8CF2DD, 0xE0FFF7], glass: [0x2C1C8C, 0x5C5CE6, 0x9FC2FF, 0xEFF6FF])
-  static let rose = Wear(fur: [0x7E0B54, 0xB81C7E, 0xE63D9E, 0xFF6BB8, 0xFFA0D0, 0xFFDCEF], rim: [0x3A2AA8, 0x5D4BE0, 0x8272FF, 0xAEA2FF, 0xE8E4FF], glass: [0x40208C, 0x7E50E0, 0xC9A8FF, 0xF6EEFF])
-  static let coral = Wear(fur: [0x8A1220, 0xC62A30, 0xF24B45, 0xFF7562, 0xFFA48C, 0xFFDCCB], rim: [0x07597E, 0x0E8FC0, 0x2FB9E6, 0x7FDDF8, 0xDDF8FF], glass: [0x0A3C80, 0x1C7FD0, 0x72D2FF, 0xE6FAFF])
-  static let graphite = Wear(fur: [0x11151D, 0x272E3A, 0x434C5B, 0x667184, 0x97A2B3, 0xDCE3EC], rim: [0x8C6A00, 0xD8A800, 0xFFCF1F, 0xFFE169, 0xFFF6CC], glass: [0x10253F, 0x2C5A86, 0x7FB2DC, 0xE9F6FF])
+  /// From dark to light: the fur, and the fur of its face.
+  struct Wear { let fur: [UInt32]; var face = Figure.pale }
+  static let cream = Wear(fur: [0x8A5638, 0xC08A63, 0xE2B48C, 0xF2CDA8, 0xFBE2C8, 0xFFF5E9], face: [0xB58F78, 0xDCC3B2, 0xF3E7DC, 0xFCF7F2, 0xFFFFFE])
+  static let snow = Wear(fur: [0x8E857F, 0xBDB4AD, 0xDED7D1, 0xF1EDE9, 0xFBF9F7, 0xFFFFFF], face: [0xBE8A6C, 0xE2B596, 0xF6D5BD, 0xFFE8D8, 0xFFF6EE])
+  static let lagoon = Wear(fur: [0x00424F, 0x006E7C, 0x0098A0, 0x18C0B8, 0x62E0CE, 0xC8FBEC])
+  static let violet = Wear(fur: [0x2A1080, 0x4B25C0, 0x6C40EE, 0x8F67FF, 0xB79AFF, 0xE6DBFF])
+  static let rose = Wear(fur: [0x7E0B54, 0xB81C7E, 0xE63D9E, 0xFF6BB8, 0xFFA0D0, 0xFFDCEF])
+  static let coral = Wear(fur: [0x8A1220, 0xC62A30, 0xF24B45, 0xFF7562, 0xFFA48C, 0xFFDCCB])
+  static let graphite = Wear(fur: [0x11151D, 0x272E3A, 0x434C5B, 0x667184, 0x97A2B3, 0xDCE3EC])
   /// The fur of its face, and where that is rosy.
   fileprivate static let pale: [UInt32] = [0x7F92C9, 0xAEBDE4, 0xD9E1F5, 0xF6F4F3, 0xFFFEFC], blush: [UInt32] = [0xC25F86, 0xEE7F9C, 0xFF9BAA, 0xFFB4BB, 0xFFD6D6]
   /// 256 steps from the first colour to the last, three bytes each.
@@ -30,16 +30,13 @@ enum Figure {
 
   /// Each with the box it was cut out of, in a space of 100 by 100, as in scripts/figure.swift.
   enum Part: String, CaseIterable {
-    case body, left, right, curl, rim, pane, gleam, snorkel
+    case body, left, right, curl
     var box: CGRect {
       switch self {
       case .body: CGRect(x: 10, y: 5, width: 80, height: 95)
       case .left: CGRect(x: 5, y: 50, width: 35, height: 40)
       case .right: CGRect(x: 60, y: 50, width: 35, height: 40)
       case .curl: CGRect(x: 35, y: 0, width: 30, height: 25)
-      case .rim: CGRect(x: 15, y: 35, width: 70, height: 30)
-      case .pane, .gleam: CGRect(x: 25, y: 35, width: 50, height: 30)
-      case .snorkel: CGRect(x: 75, y: 0, width: 15, height: 55)
       }
     }
   }
@@ -68,7 +65,7 @@ enum Figure {
   }
   /// The painted parts are maps: red says how light a place is, green how much of the second material it has, and blue how rosy it is.
   private static func dye(_ map: CGImage, _ p: Part, _ w: Wear) -> CGImage? {
-    let wide = map.width, high = map.height, first = steps(p == .rim || p == .snorkel ? w.rim : w.fur), second = steps(p == .body ? w.face : p == .gleam ? [0xFFFFFF, 0xFFFFFF] : w.glass), third = steps(blush)
+    let wide = map.width, high = map.height, first = steps(w.fur), second = steps(w.face), third = steps(blush)
     guard let c = CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: wide * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let data = c.data else { return nil }
     c.draw(map, in: CGRect(x: 0, y: 0, width: wide, height: high))
     let v = data.assumingMemoryBound(to: UInt8.self)
@@ -104,14 +101,10 @@ enum Figure {
     var x = 0.0, y = 0.0, lean = 0.0, wide = 1.0, high = 1.0
     /// How far its arms are raised, and which way its curl swings, in degrees.
     var left = 0.0, right = 0.0, curl = 0.0
-    /// The mask: 0 on its forehead, 1 over its eyes. The snorkel: 1 is there.
-    var mask = 0.0, under = 0.0
     /// 0 is closed, 1 is open. From 0.5 on `joy` its eyes laugh. `awe` makes them larger.
     var eyes = 1.0, joy = 0.0, awe = 0.0
     /// -1 sad, 1 happy, and how far its mouth is open.
     var smile = 1.0, open = 0.0
-    /// A light that runs over the glass, from 0 to 1, and seconds, for the bubbles.
-    var light = -1.0, t = 0.0
     /// It comes up out of what it stands on, so what is below that is not drawn.
     var rising = false
   }
@@ -134,35 +127,11 @@ enum Figure {
     func put(_ k: Part, _ g: GraphicsContext) { if let q = parts.all[k] { g.draw(q.image, in: q.box) } }
     func turned(_ at: CGPoint, _ by: Double) -> GraphicsContext { var g = c; g.translateBy(x: at.x, y: at.y); g.rotate(by: .degrees(by)); g.translateBy(x: -at.x, y: -at.y); return g }
 
-    if p.under > 0.01 { var g = c; g.opacity = min(1, p.under * 1.6); g.translateBy(x: 2.6 * p.lookX, y: 26 * (1 - p.under)); put(.snorkel, g) }
     put(.curl, turned(CGPoint(x: 49.8, y: 19), p.curl))
     put(.body, c)
     face(c, p, hue(parts.wear.face[0]))
 
-    // The mask. It is on its head, so it turns with it.
-    let m = max(0, min(1.1, p.mask))
-    var g = c
-    g.translateBy(x: 50 + 3.6 * p.lookX, y: 25 + 19.6 * m + 2.2 * p.lookY); g.rotate(by: .degrees(-2.6 * (1 - m))); g.scaleBy(x: 0.88 + 0.06 * m, y: 0.84 + 0.34 * m); g.translateBy(x: -50, y: -50)
-    var d = g; d.opacity = 0.24; d.fill(Path(ellipseIn: CGRect(x: 30, y: 45, width: 40, height: 17)), with: .radialGradient(Gradient(colors: [hue(parts.wear.fur[0]).opacity(0.9), hue(parts.wear.fur[0]).opacity(0)]), center: CGPoint(x: 50, y: 53), startRadius: 6, endRadius: 20))
-    // Over its eyes the glass is clear.
-    var pane = g; pane.opacity = 1 - 0.74 * min(1, m); put(.pane, pane)
-    if p.light > 0, p.light < 1 {
-      // Only where there is glass.
-      var l = g; l.clipToLayer { put(.pane, $0) }
-      let x = 26 + 50 * p.light
-      l.fill(Path { $0.addLines([CGPoint(x: x + 5, y: 38), CGPoint(x: x + 12, y: 38), CGPoint(x: x + 3, y: 62), CGPoint(x: x - 4, y: 62)]); $0.closeSubpath() }, with: .color(.white.opacity(0.62)))
-    }
-    var gleam = g; gleam.opacity = 1 - 0.55 * min(1, m); put(.gleam, gleam); put(.rim, g)
-
     put(.left, turned(CGPoint(x: 29.5, y: 61), p.left)); put(.right, turned(CGPoint(x: 70.5, y: 61), -p.right))
-    // Out of the snorkel.
-    if p.under > 0.6 {
-      for i in 0..<3 {
-        let n = Double(i), u = (p.t * 0.62 + n / 3).truncatingRemainder(dividingBy: 1)
-        var b = c; b.opacity = min(1, u * 7) * min(1, (1 - u) * 3) * (p.under - 0.6) / 0.4
-        bubble(b, 83.4 + 2.6 * p.lookX + 2.4 * sin(p.t * 2.1 + n * 2), 1 - 24 * u, 3.6 + 2.6 * (n * 0.618).truncatingRemainder(dividingBy: 1) + 1.6 * u, edge: hue(parts.wear.air))
-      }
-    }
   }
 
   private static func hue(_ x: UInt32) -> Color { Color(.sRGB, red: Double(x >> 16 & 255) / 255, green: Double(x >> 8 & 255) / 255, blue: Double(x & 255) / 255) }
@@ -175,8 +144,7 @@ enum Figure {
       for s in [-1.0, 1.0] { let q = at(s * 0.72, 51.4); var g = c; g.opacity = 0.5 * min(1, p.joy); g.fill(Path(ellipseIn: CGRect(x: q.x - 5.4, y: q.y - 3.8, width: 10.8, height: 7.6)), with: .radialGradient(Gradient(colors: [Color(.sRGB, red: 1, green: 0.45, blue: 0.55), Color(.sRGB, red: 1, green: 0.45, blue: 0.55, opacity: 0)]), center: CGPoint(x: q.x, y: q.y), startRadius: 0, endRadius: 5.4)) }
     }
     for s in [-1.0, 1.0] {
-      // Under the mask they are a little closer together.
-      let q = at(s * (0.511 - 0.05 * p.mask), 44.4), r = 3.7 * (1 + 0.14 * p.awe), w = r * q.wide, line = StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round)
+      let q = at(s * 0.511, 44.4), r = 3.7 * (1 + 0.14 * p.awe), w = r * q.wide, line = StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round)
       if p.joy > 0.5 { c.stroke(Path { $0.move(to: CGPoint(x: q.x - w * 0.95, y: q.y + 1.3)); $0.addQuadCurve(to: CGPoint(x: q.x + w * 0.95, y: q.y + 1.3), control: CGPoint(x: q.x, y: q.y - 6.4)) }, with: .color(dark), style: line); continue }
       let open = p.eyes * (1 - p.joy)
       if open < 0.16 { c.stroke(Path { $0.move(to: CGPoint(x: q.x - w * 0.9, y: q.y + 0.2)); $0.addQuadCurve(to: CGPoint(x: q.x + w * 0.9, y: q.y + 0.2), control: CGPoint(x: q.x, y: q.y + 4.4)) }, with: .color(dark), style: line); continue }
@@ -189,8 +157,7 @@ enum Figure {
       g.fill(Path(ellipseIn: CGRect(x: -2.07 - 0.5 * p.lookX, y: -2.96 - 0.4 * p.lookY, width: 2.66, height: 2.66)), with: .color(.white.opacity(0.97)))
       g.fill(Path(ellipseIn: CGRect(x: 0.81 - 0.3 * p.lookX, y: 1.26, width: 1.26, height: 1.26)), with: .color(.white.opacity(0.55)))
     }
-    // Below the mask there is still a smile.
-    let q = at(0, 49.4 + 4.6 * p.mask), w = (3.5 + 0.5 * p.open) * q.wide, s = p.smile
+    let q = at(0, 49.4), w = (3.5 + 0.5 * p.open) * q.wide, s = p.smile
     if p.open < 0.06 {
       c.stroke(Path { $0.move(to: CGPoint(x: q.x - w, y: q.y + 1.2 - 1.2 * s)); $0.addCurve(to: CGPoint(x: q.x + w, y: q.y + 1.2 - 1.2 * s), control1: CGPoint(x: q.x - w * 0.55, y: q.y + 1.2 + 1.7 * s), control2: CGPoint(x: q.x + w * 0.55, y: q.y + 1.2 + 1.7 * s)) }, with: .color(dark), style: StrokeStyle(lineWidth: 1.15, lineCap: .round))
       return
@@ -210,10 +177,10 @@ enum Figure {
       p.addCurve(to: CGPoint(x: 95, y: 58), control1: CGPoint(x: 82, y: 22), control2: CGPoint(x: 95, y: 38)); p.addCurve(to: CGPoint(x: 50, y: 97), control1: CGPoint(x: 95, y: 84), control2: CGPoint(x: 76, y: 97))
       p.addCurve(to: CGPoint(x: 5, y: 58), control1: CGPoint(x: 24, y: 97), control2: CGPoint(x: 5, y: 84)); p.addCurve(to: CGPoint(x: 44, y: 20), control1: CGPoint(x: 5, y: 38), control2: CGPoint(x: 20, y: 22)); p.closeSubpath()
     }
-    // At work it wears its mask: the same head with a window across it.
-    if works { head.addRoundedRect(in: CGRect(x: 15, y: 44, width: 70, height: 30), cornerSize: CGSize(width: 14, height: 14)) } else { head.addEllipse(in: CGRect(x: 19, y: 40, width: 62, height: 45)) }
+    head.addEllipse(in: CGRect(x: 19, y: 40, width: 62, height: 45))
     g.fill(head, with: .color(color), style: FillStyle(eoFill: true))
-    for x in [36.0, 64] { g.fill(Path(ellipseIn: CGRect(x: x - 6, y: (works ? 59 : 60) - 7.5, width: 12, height: 15)), with: .color(color)) }
+    // At work it looks at what it does.
+    for x in works ? [43.0, 69] : [36.0, 64] { g.fill(Path(ellipseIn: CGRect(x: x - 6, y: (works ? 65 : 60) - 7.5, width: 12, height: 15)), with: .color(color)) }
   }
 }
 

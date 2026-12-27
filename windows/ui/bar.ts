@@ -67,8 +67,8 @@ function action(): Kid {
   if (p === 'stuck') return main('again', 'Try again', () => act('again'))
   if (p === 'setup') return main('right', 'Finish the setup', () => act('page', 'setup'))
   if (composing()) return main('up', 'Send', send)
-  if (p === 'idle') return main('mic', 'Talk', () => act('mic', 'on'))
-  if (p === 'listening') return main('stop', 'Stop listening', () => act('mic', 'off'))
+  if (p === 'idle') return main('mute', 'Unmute the microphone', () => act('mic', 'on'))
+  if (p === 'listening') return main('mic', 'Mute the microphone', () => act('mic', 'off'))
   return main('stop', 'Stop', () => act('stop'))
 }
 function bar(): Kid {
@@ -82,11 +82,11 @@ function bar(): Kid {
         writes ? h('textarea', { key: 'field', class: 'melt', leave: 120, rows: 1, style: { width: free }, placeholder: hint(b), 'aria-label': hint(b), spellcheck: 'false', made: (e: HTMLTextAreaElement) => { field = e; e.value = draft; requestAnimationFrame(() => e.focus()) },
           oninput: () => write(field!.value), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send() } } })
           : h('span', { key: text, class: `tick${p === 'idle' ? ' quiet' : ''}`, leave: 130, style: { 'max-width': free } }, text)),
-      ears && icon(b.mic ? 'mic' : 'mute', b.mic ? 'Stop listening' : 'Talk', () => act('mic', b.mic ? 'off' : 'on'), 26, { key: 'ears', class: `ears${b.mic ? ' on' : ''}` }),
+      ears && icon(b.mic ? 'mic' : 'mute', b.mic ? 'Mute the microphone' : 'Unmute the microphone', () => act('mic', b.mic ? 'off' : 'on'), 26, { key: 'ears', class: `ears${b.mic ? ' on' : ''}` }),
       action()))
 }
 function head(): Kid[] {
-  const p = phase(b), turned = toRight < 100, aside = 52 + (species(b.me.pet)?.wide ?? 0), talk = ['setup', 'stuck', 'starting'].includes(p) ? 'OpenDive' : b.mic ? 'Stop listening' : 'Talk'
+  const p = phase(b), turned = toRight < 100, aside = 52 + (species(b.me.pet)?.wide ?? 0), talk = ['setup', 'stuck', 'starting'].includes(p) ? 'OpenDive' : b.mic ? 'Mute the microphone' : 'Unmute the microphone'
   return [
     h('button', { key: 'logo', type: 'button', class: 'head solid', title: talk, 'aria-label': talk, onclick: press }, own(logo.canvas)),
     // Beside the logo. At the edge of the screen it moves in front of it, so that it can always be seen.
@@ -315,7 +315,7 @@ function tink() {
   o.type = 'sine'; o.frequency.setValueAtTime(1960, t); o.frequency.exponentialRampToValueAtTime(1480, t + 0.09); v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(0.16, t + 0.008); v.gain.exponentialRampToValueAtTime(0.0001, t + 0.34)
   o.connect(v).connect(a.destination); o.start(); o.stop(t + 0.36); o.onended = () => void a.close()
 }
-/** For the tray: its head in your colour, and with its mask while it works. */
+/** For the tray: its head in your colour, and looking at what it does while it works. */
 let trayed = ''
 function portrait() {
   const key = `${b.me.theme} ${devicePixelRatio}`
@@ -324,7 +324,7 @@ function portrait() {
   const size = Math.round(32 * Math.max(1, devicePixelRatio)), wearing = WEARS[b.me.theme] ?? WEARS.cream
   void parts(wearing, size, 1.28).then(d => {
     const shot = (p: Pose) => { const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d')!; g.translate(-size * 0.17, -size * 0.02); paint(g, size * 1.34, p, d, 0); return c.toDataURL('image/png') }
-    act('tray', { idle: shot(pose()), busy: shot(pose({ mask: 1 })) })
+    act('tray', { idle: shot(pose()), busy: shot(pose({ lookX: 0.9, lookY: 0.8 })) })
   })
 }
 arrange(); render(); portrait(); act('here', 'bar')

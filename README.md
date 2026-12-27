@@ -57,6 +57,7 @@ The key that signs updates is in `~/.config/opendive/release-key.pem`, and the c
 |---|---|
 | Show or hide it | Control + Space, from anywhere (you can change it in the settings) |
 | Talk | Click the logo or the microphone and speak [your language](#languages), also mixed. You never choose one. A short pause sends what you said |
+| Mute the microphone | Click the microphone on the bar. It is crossed out while it is muted, and one more click unmutes it. Also with a right click on the logo, and in the menu of the app |
 | Type | Click the words in the bar, or write into the window, and press Return |
 | Change direction | Just say or type it while it works |
 | Stop | Say "stop", "ruko", "bas" or the word for it in your language, press the black button, or press Esc twice |
@@ -85,7 +86,7 @@ It is best at Hindi, English and both mixed. In the others it mishears more, and
 
 ![The logo in its moods and colours](pictures/51-logo.png)
 
-OpenDive itself is a fluffy little diver. It looks at your pointer, blinks, hops when you click it and laughs when you stroke it. It holds a hand to its ear while it listens, pulls its mask over its eyes and dives while it works, and raises its hand when it needs you.
+OpenDive itself is a fluffy little diver. It looks at your pointer, blinks, hops when you click it and laughs when you stroke it. It holds a hand to its ear while it listens, shows with its arms and eyes what it does while it works, and raises its hand when it needs you.
 Its fur was painted hair by hair by a program in this repository, `scripts/figure.swift`. It has the colour of skin from the start, and it also comes in white and in five other colours.
 
 ## Your pet and your glass

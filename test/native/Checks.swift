@@ -88,7 +88,7 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
         act(own)
         for _ in 0..<(i % 3 == 0 ? 90 : 20) {
           now += i % 2 == 0 ? 1.0 / 60 : 1.0 / 11
-          let p = own.frame(now, mood, voice: Double(i % 2)).pose, n = [p.lookX, p.lookY, p.x, p.y, p.lean, p.wide, p.high, p.left, p.right, p.curl, p.mask, p.under, p.eyes, p.joy, p.awe, p.smile, p.open]
+          let p = own.frame(now, mood, voice: Double(i % 2)).pose, n = [p.lookX, p.lookY, p.x, p.y, p.lean, p.wide, p.high, p.left, p.right, p.curl, p.eyes, p.joy, p.awe, p.smile, p.open]
           if n.contains(where: { !$0.isFinite }) || abs(p.x) > 6 || p.y < -34 || p.y > 105 || abs(p.lean) > 40 || !(0.7...1.35).contains(p.high) || !(0.8...1.2).contains(p.wide) || p.left < -40 || p.left > 175 || p.right < -40 || p.right > 175 || !(0...1).contains(p.eyes) { well = false }
         }
       }
@@ -102,7 +102,7 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
       worker.at(job); worker.at(job)
       var p = Figure.Pose()
       for _ in 0..<40 { now += 1.0 / 30; p = worker.frame(now, .working, voice: 0).pose; if abs(p.lean) > 40 || p.left < -40 || p.left > 175 || p.right < -40 || p.right > 175 || !(0...1).contains(p.eyes) || !p.y.isFinite || p.y < -34 { well = false } }
-      let is_ = [p.left / 100, p.right / 100, p.lookX, p.lookY, p.mask, p.awe, p.smile]
+      let is_ = [p.left / 100, p.right / 100, p.lookX, p.lookY, p.awe, p.smile]
       if !before.isEmpty, zip(before, is_).allSatisfy({ abs($0 - $1) < 0.05 }) { well = false }
       before = is_
       if !worker.awake || worker.pace != Spirit.steady { calm = false }
@@ -151,6 +151,9 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     var part = o.solid.parts
     let bar = await press(o.orb, along(part[.bar]!, part[.bar]!.midY)), logo = await press(o.orb, along(part[.logo]!, part[.logo]!.midY)), pet = await press(o.orb, [middle(part[.pet]!)])
     check(bar == ["hide", "typing", "mic on"] && logo == ["mic on"] && pet == [], "the logo, the bar, its cross and its button each do what they say, wherever you press them \(bar) \(logo)")
+    b.mic = true; await wait(0.6); var spot = o.solid.parts[.bar]!; let mute = await press(o.orb, [CGPoint(x: spot.maxX - 18, y: spot.midY)])
+    b.status = "running"; await wait(0.6); spot = o.solid.parts[.bar]!; let busy = await press(o.orb, [CGPoint(x: spot.maxX - 50, y: spot.midY)]); b.mic = false; let again = await press(o.orb, [CGPoint(x: spot.maxX - 50, y: spot.midY)]); b.status = "idle"; await wait(0.6); part = o.solid.parts
+    check(mute == ["mic off"] && busy == ["mic off"] && again == ["mic on"], "the microphone is muted and unmuted with one press, also while it works \(mute) \(busy) \(again)")
     // Over the logo and the bar clicks are taken, beside them they go to the app behind.
     var taken: [Bool] = []
     for p in [middle(part[.logo]!), middle(part[.bar]!), CGPoint(x: part[.bar]!.minX - 30, y: part[.bar]!.midY), CGPoint(x: part[.logo]!.minX - 60, y: part[.logo]!.midY), CGPoint(x: part[.bar]!.midX, y: part[.bar]!.maxY + 20)] { at = place(o.orb, p); o.track(); taken.append(!o.panel.ignoresMouseEvents) }

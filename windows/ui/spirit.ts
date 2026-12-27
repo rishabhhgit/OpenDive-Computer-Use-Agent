@@ -1,7 +1,7 @@
 import { draw, parts, pose, rgba, shade, WEARS, type Dyed, type Pose } from './figure.ts'
 
 // The logo is OpenDive itself, and it is alive: it looks at the pointer, blinks, hops when you click it and laughs when you stroke it.
-// It holds a hand to its ear while it listens, pulls the mask over its eyes and dives while it works, and raises its hand when it needs you.
+// It holds a hand to its ear while it listens, shows with its arms and eyes what it does while it works, and raises its hand when it needs you.
 // At work it does what the agent does: it types, points, searches, draws, thinks or waits. And it notices what is around it, such as a late hour.
 // The same as native/Logo.swift on the Mac.
 
@@ -56,7 +56,7 @@ export class Spirit {
   /** Moments. 0: with the next picture. Less than that: not for a long time. */
   private m = Object.fromEntries(MOMENTS.map(k => [k, -1])) as Record<(typeof MOMENTS)[number], number>
   private last = 0; private run = 0; private held = false; private near: Way | null = null; private pushed = 0; private stroked = 0; private strokedAt = 0; private side = 1; private seen = true; private nap = 0
-  private s = { x: new Spring(), y: new Spring(), lean: new Spring(), size: new Spring(), mask: new Spring(), under: new Spring(), left: new Spring(), right: new Spring(), curl: new Spring(), glow: new Spring(), joy: new Spring(), smile: new Spring(1), eyes: new Spring(1), awe: new Spring(), open: new Spring() }
+  private s = { x: new Spring(), y: new Spring(), lean: new Spring(), size: new Spring(), left: new Spring(), right: new Spring(), curl: new Spring(), glow: new Spring(), joy: new Spring(), smile: new Spring(1), eyes: new Spring(1), awe: new Spring(), open: new Spring() }
 
   /** It comes up out of the bar and waves. */
   rise() { this.m.rose = 0; this.wake() }
@@ -157,8 +157,7 @@ export class Spirit {
     if (party < 1.9) { toLeft = 112 + 14 * sin(party * 16); toRight = 112 - 14 * sin(party * 16) } else if (jump < 0.6) { toLeft = 82; toRight = 82 }
     const own = listens ? -4.5 : asks ? 3.5 : works ? (job === 'think' ? 4.5 : job === 'drag' || job === 'draw' ? 4 * cos(t * 3.6) : job === 'wait' ? 2.5 * sin(t * 1.1) : job === 'type' ? 0.8 * sin(t * 10.5) : 2.4 * sin(t * 1.7)) : sleeps ? 3 : rests && air.tired ? 2 : 0
     const leans = own - 13 * drag + (loved ? 3.5 * sin(t * 9) : 0) + 2.2 * toX, shine = listens ? 0.5 + 0.5 * voice : works ? 0.5 : asks ? 0.4 : 0
-    // To act it pulls the mask over its eyes. To think it pushes it up again, so you see its face.
-    const oh = max(works && job === 'oops' ? exp(-ago * 1.4) : 0, fright < 1.2 ? 1 - fright / 1.2 : 0), dives = works && !['think', 'wait', 'oops', 'offline'].includes(job) ? 1 : 0
+    const oh = max(works && job === 'oops' ? exp(-ago * 1.4) : 0, fright < 1.2 ? 1 - fright / 1.2 : 0)
     const speaks = glad ? 0.55 : oh > 0.1 ? 0.42 * oh : yawn > 0 ? 0.95 * yawn : listens ? 0.1 * voice : 0
     // How far its eyes are open, how it smiles and how much it wonders.
     const lids = sleeps || yawn > 0.5 ? 0 : sad ? 0.82 : works && job === 'wait' ? 0.8 : rests && !near && !glad ? (air.tired ? 0.62 : air.late ? 0.72 : 1) : 1
@@ -168,7 +167,6 @@ export class Spirit {
       const dt = min(1 / 120, step), was = s.lean.speed; step -= dt
       s.x.pull(toX, dt, 120, 17); s.y.pull(toY, dt, 120, 17); s.lean.pull(leans, dt, 110, 11)
       s.size.pull(this.held ? -0.13 : listens ? 0.045 * voice : 0, dt, 420, 17)
-      s.mask.pull(dives, dt, 150, 17); s.under.pull(dives, dt, 120, 16)
       s.left.pull(toLeft, dt, 170, 16); s.right.pull(toRight, dt, 170, 16)
       // The curl is light: it follows everything a little late.
       s.curl.speed -= (s.lean.speed - was) * 1.1
@@ -178,12 +176,12 @@ export class Spirit {
       s.eyes.pull(lids, dt, 160, 24); s.open.pull(speaks, dt, 380, 32)
     }
     const p = pose({
-      lookX: max(-1.1, min(1.1, s.x.at)), lookY: max(-1.1, min(1.1, s.y.at)), lean: s.lean.at, left: s.left.at, right: s.right.at, curl: max(-34, min(34, s.curl.at)), mask: s.mask.at, under: max(0, s.under.at),
-      joy: max(0, min(1, s.joy.at)), awe: s.awe.at, smile: s.smile.at, open: max(0, s.open.at), t, eyes: max(0, min(1, s.eyes.at)) * blink(since('winked')),
+      lookX: max(-1.1, min(1.1, s.x.at)), lookY: max(-1.1, min(1.1, s.y.at)), lean: s.lean.at, left: s.left.at, right: s.right.at, curl: max(-34, min(34, s.curl.at)),
+      joy: max(0, min(1, s.joy.at)), awe: s.awe.at, smile: s.smile.at, open: max(0, s.open.at), eyes: max(0, min(1, s.eyes.at)) * blink(since('winked')),
     })
     // While something goes on it blinks by itself.
     if (works || listens || asks) p.eyes *= blink((t + 1) % 3.9)
-    if (works) { p.y = job === 'type' ? -0.9 * abs(sin(t * 10.5)) : job === 'click' || job === 'key' ? 1.6 * exp(-ago * 9) : -1.6 + 1.6 * sin(t * 2.6); const l = (t / 1.9) % 1; p.light = l < 0.6 ? l / 0.6 : -1 }
+    if (works) { p.y = job === 'type' ? -0.9 * abs(sin(t * 10.5)) : job === 'click' || job === 'key' ? 1.6 * exp(-ago * 9) : -1.6 + 1.6 * sin(t * 2.6) }
     if (listens) p.y = -1.5 * voice
     // A leap: up in an arc, and it gives way where it lands.
     let tall = s.size.at
@@ -199,23 +197,23 @@ export class Spirit {
     p.high = 1 + tall; p.wide = 1 - tall * 0.55
     this.pace = this.held || loved || up < 1.9 || jump < 1 || party < 2 || no < 0.7 || fright < 0.6 || since('pushedAt') < 0.3 ? 0 : 1 / 30
     const quiet = ['rest', 'asleep', 'sad'].includes(mood) && !this.held && !loved && up > 1.8 && jump > 1 && party > 2 && no > 1.3 && peek > 1.8 && fright > 1.3 && yawn === 0 && since('winked') > 0.2 && since('pushedAt') > 0.1
-    if (quiet && s.x.rests(toX) && s.y.rests(toY) && [s.size, s.mask, s.under, s.glow, s.joy, s.awe].every(v => v.rests(0)) && s.open.rests(speaks) && s.eyes.rests(lids) && s.smile.rests(grin)
+    if (quiet && s.x.rests(toX) && s.y.rests(toY) && [s.size, s.glow, s.joy, s.awe].every(v => v.rests(0)) && s.open.rests(speaks) && s.eyes.rests(lids) && s.smile.rests(grin)
       && abs(s.lean.at - leans) < 0.05 && abs(s.lean.speed) < 0.3 && abs(s.left.at - toLeft) + abs(s.right.at - toRight) < 0.4 && abs(s.curl.speed) < 0.6) this.sleep(mood)
     return { pose: p, glow: max(0, min(1, s.glow.at)) }
   }
 }
 /** One moment that stands for the mood, for pictures and for people who want nothing to move. */
 const AT_WORK: Partial<Record<Job, Partial<Pose>>> = {
-  think: { mask: 0, under: 0, left: 12, right: 112, lean: 4.5, lookX: 0.6, lookY: -0.8, smile: 0.3, light: -1 }, type: { left: 48, right: 20, lookX: 0, lookY: 0.85 }, key: { left: 48, right: 20, lookX: 0, lookY: 0.85 },
+  think: { left: 12, right: 112, lean: 4.5, lookX: 0.6, lookY: -0.8, smile: 0.3 }, type: { left: 48, right: 20, lookX: 0, lookY: 0.85 }, key: { left: 48, right: 20, lookX: 0, lookY: 0.85 },
   open: { left: 132, right: 24, lean: -3, lookX: 0.7, lookY: -0.15, awe: 0.4 }, hover: { left: 132, right: 24, lean: -3, lookX: 0.7, lookY: -0.15, awe: 0.4 }, click: { left: 92, right: 12, lean: -2, lookX: -0.8, lookY: 0.35 }, scroll: { left: 90, right: 14, lookX: 0, lookY: 0.8 },
-  drag: { left: 74, right: 18, lean: -6, lookX: -0.75, lookY: 0.1 }, draw: { left: 74, right: 18, lean: -6, lookX: -0.75, lookY: 0.1 }, wait: { mask: 0, under: 0, light: -1, left: 6, right: 18, lookX: -0.55, lookY: 0.7, smile: 0.3, eyes: 0.8 },
-  oops: { mask: 0, under: 0, left: 80, right: 80, lookX: 0, lookY: 0.1, awe: 1, open: 0.42, smile: -0.4, light: -1 }, offline: { mask: 0, under: 0, left: 24, right: 24, lookX: 0.7, lookY: -0.85, smile: -0.7, light: -1 },
+  drag: { left: 74, right: 18, lean: -6, lookX: -0.75, lookY: 0.1 }, draw: { left: 74, right: 18, lean: -6, lookX: -0.75, lookY: 0.1 }, wait: { left: 6, right: 18, lookX: -0.55, lookY: 0.7, smile: 0.3, eyes: 0.8 },
+  oops: { left: 80, right: 80, lookX: 0, lookY: 0.1, awe: 1, open: 0.42, smile: -0.4 }, offline: { left: 24, right: 24, lookX: 0.7, lookY: -0.85, smile: -0.7 },
 }
 export function still(m: Mood, voice = 0, job: Job = 'look'): { pose: Pose; glow: number } {
   switch (m) {
     case 'asleep': return { pose: pose({ eyes: 0, lean: 3 }), glow: 0 }
     case 'listening': return { pose: pose({ left: 118, lean: -4.5, lookX: -0.35, awe: 0.8, curl: 8 }), glow: 0.5 + 0.5 * voice }
-    case 'working': return { pose: pose({ mask: 1, under: 1, left: 38, right: 16, lookX: 0.35, lookY: 0.3, light: 0.66, t: 0.9, ...AT_WORK[job] }), glow: 0.5 }
+    case 'working': return { pose: pose({ left: 38, right: 16, lookX: 0.35, lookY: 0.3, ...AT_WORK[job] }), glow: 0.5 }
     case 'waiting': return { pose: pose({ right: 108, lean: 3.5, awe: 0.6 }), glow: 0.4 }
     case 'sad': return { pose: pose({ left: -7, right: -7, smile: -0.9, lookY: 0.8, eyes: 0.82 }), glow: 0 }
     default: return { pose: pose(), glow: 0 }

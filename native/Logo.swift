@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 // The logo is OpenDive itself, and it is alive: it looks at the pointer, blinks, hops when you click it and laughs when you stroke it.
-// It holds a hand to its ear while it listens, pulls the mask over its eyes and dives while it works, and raises its hand when it needs you.
+// It holds a hand to its ear while it listens, shows with its arms and eyes what it does while it works, and raises its hand when it needs you.
 // At work it does what the agent does: it types, points, searches, draws, thinks or waits. And it notices what is around it, such as a late hour.
 // How it is drawn is in Figure.swift.
 
@@ -32,7 +32,7 @@ private struct Spring {
   private(set) var job = Job.think
   var air = Air() { didSet { if air != oldValue { wake() } } }
   private var last = 0.0, run = 0.0, held = false, near: CGVector?, pushed = 0.0, stroked = 0.0, strokedAt = 0.0, side = 1.0, seen = true, nap: DispatchWorkItem?
-  private var x = Spring(), y = Spring(), lean = Spring(), size = Spring(), mask = Spring(), under = Spring(), left = Spring(), right = Spring(), curl = Spring()
+  private var x = Spring(), y = Spring(), lean = Spring(), size = Spring(), left = Spring(), right = Spring(), curl = Spring()
   private var glow = Spring(), joy = Spring(), smile = Spring(at: 1), eyes = Spring(at: 1), awe = Spring(), open = Spring()
 
   /// It comes up out of the bar and waves.
@@ -142,8 +142,7 @@ private struct Spring {
     if party < 1.9 { toLeft = 112 + 14 * sin(party * 16); toRight = 112 - 14 * sin(party * 16) } else if jump < 0.6 { toLeft = 82; toRight = 82 }
     let own = listens ? -4.5 : asks ? 3.5 : works ? (job == .think ? 4.5 : job == .drag || job == .draw ? 4 * cos(t * 3.6) : job == .wait ? 2.5 * sin(t * 1.1) : job == .type ? 0.8 * sin(t * 10.5) : 2.4 * sin(t * 1.7)) : sleeps ? 3 : rests && air.tired ? 2 : 0
     let leans = own - 13 * drag + (loved ? 3.5 * sin(t * 9) : song < 2.6 ? 7 * sin(song * 9) : 0) + 2.2 * toX, shine = listens ? 0.5 + 0.5 * voice : works ? 0.5 : asks ? 0.4 : talks ? 0.45 : 0
-    // To act it pulls the mask over its eyes. To think it pushes it up again, so you see its face.
-    let oh = max(works && job == .oops ? exp(-ago * 1.4) : 0, fright < 1.2 ? 1 - fright / 1.2 : 0), bare = works && [.think, .wait, .oops, .offline].contains(job)
+    let oh = max(works && job == .oops ? exp(-ago * 1.4) : 0, fright < 1.2 ? 1 - fright / 1.2 : 0)
     let speaks = talks ? 0.18 + 0.62 * abs(sin(t * 8.3) * sin(t * 3.1 + 1)) : glad ? 0.55 : oh > 0.1 ? 0.42 * oh : yawn > 0 ? 0.95 * yawn : listens ? 0.1 * voice : rests && air.hot ? 0.14 : 0
     // How far its eyes are open, how it smiles and how much it wonders.
     let lids = sleeps || yawn > 0.5 ? 0 : sad ? 0.82 : works && job == .wait ? 0.8 : rests && near == nil && !glad ? (air.tired ? 0.62 : air.late ? 0.72 : 1) : 1
@@ -154,7 +153,6 @@ private struct Spring {
       let was = lean.speed
       x.pull(to: toX, dt, stiff: 120, damp: 17); y.pull(to: toY, dt, stiff: 120, damp: 17); lean.pull(to: leans, dt, stiff: 110, damp: 11)
       size.pull(to: held ? -0.13 : listens ? 0.045 * voice : 0, dt, stiff: 420, damp: 17)
-      mask.pull(to: works && !bare ? 1 : 0, dt, stiff: 150, damp: 17); under.pull(to: works && !bare ? 1 : 0, dt, stiff: 120, damp: 16)
       left.pull(to: toLeft, dt, stiff: 170, damp: 16); right.pull(to: toRight, dt, stiff: 170, damp: 16)
       // The curl is light: it follows everything a little late.
       curl.speed -= (lean.speed - was) * 1.1
@@ -166,12 +164,12 @@ private struct Spring {
     var f = Frame()
     f.glow = max(0, min(1, glow.at))
     f.pose.lookX = max(-1.1, min(1.1, x.at)); f.pose.lookY = max(-1.1, min(1.1, y.at)); f.pose.lean = lean.at
-    f.pose.left = left.at; f.pose.right = right.at; f.pose.curl = max(-34, min(34, curl.at)); f.pose.mask = mask.at; f.pose.under = max(0, under.at)
-    f.pose.joy = max(0, min(1, joy.at)); f.pose.awe = awe.at; f.pose.smile = smile.at; f.pose.open = max(0, open.at); f.pose.t = t
+    f.pose.left = left.at; f.pose.right = right.at; f.pose.curl = max(-34, min(34, curl.at))
+    f.pose.joy = max(0, min(1, joy.at)); f.pose.awe = awe.at; f.pose.smile = smile.at; f.pose.open = max(0, open.at)
     f.pose.eyes = max(0, min(1, eyes.at)) * blink(since(winked))
     // While something goes on it blinks by itself.
     if works || listens || asks || talks { f.pose.eyes *= blink((t + 1).truncatingRemainder(dividingBy: 3.9)) }
-    if works { f.pose.y = job == .type ? -0.9 * abs(sin(t * 10.5)) : job == .click || job == .key ? 1.6 * exp(-ago * 9) : -1.6 + 1.6 * sin(t * 2.6); let l = (t / 1.9).truncatingRemainder(dividingBy: 1); f.pose.light = l < 0.6 ? l / 0.6 : -1 }
+    if works { f.pose.y = job == .type ? -0.9 * abs(sin(t * 10.5)) : job == .click || job == .key ? 1.6 * exp(-ago * 9) : -1.6 + 1.6 * sin(t * 2.6); }
     if listens { f.pose.y = -1.5 * voice }
     if talks { f.pose.y = -0.9 * abs(sin(t * 4.1)) }
     // A leap: up in an arc, and it gives way where it lands.
@@ -192,7 +190,7 @@ private struct Spring {
     // Not while the view is being drawn.
     if want != pace { pace = want; DispatchQueue.main.async { self.paces.send(want) } }
     let quiet = [.rest, .asleep, .sad].contains(mood) && !held && !loved && up > 1.8 && jump > 1 && party > 2 && no > 1.3 && peek > 1.8 && fright > 1.3 && song > 2.7 && yawn == 0 && since(winked) > 0.2 && since(pushedAt) > 0.1
-    if quiet, x.rests(at: toX), y.rests(at: toY), [size, mask, under, glow, joy, awe].allSatisfy({ $0.rests(at: 0) }), open.rests(at: speaks), eyes.rests(at: lids), smile.rests(at: grin),
+    if quiet, x.rests(at: toX), y.rests(at: toY), [size, glow, joy, awe].allSatisfy({ $0.rests(at: 0) }), open.rests(at: speaks), eyes.rests(at: lids), smile.rests(at: grin),
        abs(lean.at - leans) < 0.05, abs(lean.speed) < 0.3, abs(left.at - toLeft) + abs(right.at - toRight) < 0.4, abs(curl.speed) < 0.6 { sleep(mood) }
     return f
   }
@@ -208,17 +206,17 @@ private struct Spring {
       if air.offline { f.pose.lookX = 0.4; f.pose.lookY = -0.6; f.pose.smile = -0.2 }; if air.hot { f.pose.open = 0.14 }
     case .asleep: f.pose.eyes = 0; f.pose.lean = 3
     case .listening: f.pose.left = 118; f.pose.lean = -4.5; f.pose.lookX = -0.35; f.pose.awe = 0.8; f.pose.curl = 8; f.glow = 0.5 + 0.5 * voice
-    case .working: f.pose.mask = 1; f.pose.under = 1; f.pose.left = 38; f.pose.right = 16; f.pose.lookX = 0.35; f.pose.lookY = 0.3; f.pose.light = 0.66; f.pose.t = 0.9; f.glow = 0.5
+    case .working: f.pose.left = 38; f.pose.right = 16; f.pose.lookX = 0.35; f.pose.lookY = 0.3; f.glow = 0.5
       switch job {
-      case .think: f.pose.mask = 0; f.pose.under = 0; f.pose.left = 12; f.pose.right = 112; f.pose.lean = 4.5; f.pose.lookX = 0.6; f.pose.lookY = -0.8; f.pose.smile = 0.3; f.pose.light = -1
+      case .think: f.pose.left = 12; f.pose.right = 112; f.pose.lean = 4.5; f.pose.lookX = 0.6; f.pose.lookY = -0.8; f.pose.smile = 0.3
       case .type, .key: f.pose.left = 48; f.pose.right = 20; f.pose.lookX = 0; f.pose.lookY = 0.85
       case .open, .hover: f.pose.left = 132; f.pose.right = 24; f.pose.lean = -3; f.pose.lookX = 0.7; f.pose.lookY = -0.15; f.pose.awe = 0.4
       case .click: f.pose.left = 92; f.pose.right = 12; f.pose.lean = -2; f.pose.lookX = -0.8; f.pose.lookY = 0.35
       case .scroll: f.pose.left = 90; f.pose.right = 14; f.pose.lookX = 0; f.pose.lookY = 0.8
       case .drag, .draw: f.pose.left = 74; f.pose.right = 18; f.pose.lean = -6; f.pose.lookX = -0.75; f.pose.lookY = 0.1
-      case .wait: f.pose.mask = 0; f.pose.under = 0; f.pose.light = -1; f.pose.left = 6; f.pose.right = 18; f.pose.lookX = -0.55; f.pose.lookY = 0.7; f.pose.smile = 0.3; f.pose.eyes = 0.8
-      case .oops: f.pose.mask = 0; f.pose.under = 0; f.pose.left = 80; f.pose.right = 80; f.pose.lookX = 0; f.pose.lookY = 0.1; f.pose.awe = 1; f.pose.open = 0.42; f.pose.smile = -0.4; f.pose.light = -1
-      case .offline: f.pose.mask = 0; f.pose.under = 0; f.pose.left = 24; f.pose.right = 24; f.pose.lookX = 0.7; f.pose.lookY = -0.85; f.pose.smile = -0.7; f.pose.light = -1
+      case .wait: f.pose.left = 6; f.pose.right = 18; f.pose.lookX = -0.55; f.pose.lookY = 0.7; f.pose.smile = 0.3; f.pose.eyes = 0.8
+      case .oops: f.pose.left = 80; f.pose.right = 80; f.pose.lookX = 0; f.pose.lookY = 0.1; f.pose.awe = 1; f.pose.open = 0.42; f.pose.smile = -0.4
+      case .offline: f.pose.left = 24; f.pose.right = 24; f.pose.lookX = 0.7; f.pose.lookY = -0.85; f.pose.smile = -0.7
       case .look: break
       }
     case .waiting: f.pose.right = 108; f.pose.lean = 3.5; f.pose.awe = 0.6; f.glow = 0.4
@@ -289,7 +287,7 @@ struct Springy: ButtonStyle {
   func makeBody(configuration c: Configuration) -> some View { c.label.contentShape(Circle()).onChange(of: c.isPressed) { spirit.hold(c.isPressed) } }
 }
 
-/// Its head for the menu bar, in one colour that macOS chooses. While the agent works it wears its mask.
+/// Its head for the menu bar, in one colour that macOS chooses. While the agent works it looks at what it does.
 @MainActor enum MenuIcon {
   static func image(working: Bool) -> NSImage? {
     let r = ImageRenderer(content: Canvas { c, s in Figure.plain(c, side: s.width, .black, works: working) }.frame(width: 18, height: 18))

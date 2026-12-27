@@ -122,7 +122,7 @@ import SwiftUI
   func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { false }
   func applicationDockMenu(_ a: NSApplication) -> NSMenu? {
     let m = NSMenu()
-    for (t, s) in [("Talk", #selector(menuTalk)), ("Type…", #selector(menuType)), ("Show or Hide", #selector(toggle)), ("Stop the Task", #selector(menuStop))] { let x = NSMenuItem(title: t, action: s, keyEquivalent: ""); x.target = self; m.addItem(x) }
+    for (t, s) in [(micTitle, #selector(menuTalk)), ("Type…", #selector(menuType)), ("Show or Hide", #selector(toggle)), ("Stop the Task", #selector(menuStop))] { let x = NSMenuItem(title: t, action: s, keyEquivalent: ""); x.target = self; m.addItem(x) }
     return m
   }
   /// System Settings closes the app after a permission. Then it comes back by itself, also if macOS does not see to it.
@@ -697,7 +697,7 @@ import SwiftUI
   private func statusItem() {
     let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength), m = NSMenu()
     i.button?.image = MenuIcon.image(working: false); i.button?.toolTip = "OpenDive"
-    for (t, s) in [("Talk", #selector(menuTalk)), ("Type…", #selector(menuType)), ("Show or Hide", #selector(toggle)), ("Stop the Task", #selector(menuStop)), ("", nil), ("Open the Window", #selector(menuHome)), ("Settings…", #selector(menuSettings)), ("Pet and Look…", #selector(menuPet)), ("", nil), ("Check for Updates…", #selector(menuUpdate)), ("Quit OpenDive", #selector(menuQuit))] {
+    for (t, s) in [(micTitle, #selector(menuTalk)), ("Type…", #selector(menuType)), ("Show or Hide", #selector(toggle)), ("Stop the Task", #selector(menuStop)), ("", nil), ("Open the Window", #selector(menuHome)), ("Settings…", #selector(menuSettings)), ("Pet and Look…", #selector(menuPet)), ("", nil), ("Check for Updates…", #selector(menuUpdate)), ("Quit OpenDive", #selector(menuQuit))] {
       let x = s == nil ? NSMenuItem.separator() : NSMenuItem(title: t, action: s, keyEquivalent: ""); x.target = self; m.addItem(x)
     }
     i.menu = m; item = i
@@ -713,14 +713,17 @@ import SwiftUI
     menu("OpenDive", [("About OpenDive", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), "", false), ("Check for Updates…", #selector(menuUpdate), "", true), ("", nil, "", false), ("Settings…", #selector(menuSettings), ",", true), ("Pet and Look…", #selector(menuPet), "", true), ("", nil, "", false),
                       ("Hide OpenDive", #selector(NSApplication.hide(_:)), "h", false), ("", nil, "", false), ("Quit OpenDive", #selector(menuQuit), "q", true)])
     menu("Edit", [("Undo", Selector(("undo:")), "z", false), ("Redo", Selector(("redo:")), "Z", false), ("", nil, "", false), ("Cut", #selector(NSText.cut(_:)), "x", false), ("Copy", #selector(NSText.copy(_:)), "c", false), ("Paste", #selector(NSText.paste(_:)), "v", false), ("Select All", #selector(NSText.selectAll(_:)), "a", false)])
-    menu("Control", [("Talk", #selector(menuTalk), "t", true), ("Type…", #selector(menuType), "n", true), ("Show or Hide", #selector(toggle), "d", true), ("Stop the Task", #selector(menuStop), ".", true)])
+    menu("Control", [(micTitle, #selector(menuTalk), "t", true), ("Type…", #selector(menuType), "n", true), ("Show or Hide", #selector(toggle), "d", true), ("Stop the Task", #selector(menuStop), ".", true)])
     menu("Window", [("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m", false), ("Close", #selector(NSWindow.performClose(_:)), "w", false), ("", nil, "", false), ("OpenDive", #selector(menuHome), "0", true)])
     NSApp.mainMenu = bar
   }
   @objc private func menuHome() { window(b.connected && !b.missing.isEmpty ? .setup : .home) }
   @objc private func menuSettings() { window(.settings) }
   @objc private func menuPet() { window(.look) }
-  @objc private func menuTalk() { ui.show(); pressed("mic", "on") }
+  /// The microphone is muted and unmuted by the same entry in every menu.
+  private var micTitle: String { b.mic ? "Mute Microphone" : "Unmute Microphone" }
+  func validateMenuItem(_ i: NSMenuItem) -> Bool { if i.action == #selector(menuTalk) { i.title = micTitle }; return true }
+  @objc private func menuTalk() { ui.show(); pressed("mic", b.mic ? "off" : "on") }
   @objc private func menuType() { ui.show(); if b.connected, !b.missing.isEmpty { window(.setup) } else { pressed("typing", "") } }
   @objc private func menuStop() { stopNow() }
   /// The button for it is in the settings, and only there.

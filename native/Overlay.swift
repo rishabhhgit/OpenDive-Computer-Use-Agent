@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The logo with its bar, the card that opens at it, and the layer that is drawn on. The logo stays where you put it, whatever opens.
 @MainActor final class Overlay {
-  let board = Board(), meter = Meter(), drawings = Drawings(), life = Life(), swimmer = Swimmer(), spirit = Spirit(), hand = Hand()
+  let board = Board(), meter = Meter(), drawings = Drawings(), life = Life(), swimmer = Swimmer(), spirit = Spirit()
   let panel = Panel("OpenDive"), sheet = Panel("OpenDive answer"), layer: NSPanel
   let solid = Solid(), page = Solid()
   let orb: Host<OrbView>, stand: Host<CardStand>
@@ -26,7 +26,7 @@ import SwiftUI
     orb.sizingOptions = []; stand.sizingOptions = []
     layer.isOpaque = false; layer.backgroundColor = .clear; layer.hidesOnDeactivate = false; layer.isReleasedWhenClosed = false; layer.canHide = false; layer.collectionBehavior = panel.collectionBehavior
     layer.level = .init(NSWindow.Level.statusBar.rawValue + 1); layer.ignoresMouseEvents = true; layer.hasShadow = false
-    layer.contentView = NSHostingView(rootView: DrawingsView(d: drawings, life: life, swimmer: swimmer, hand: hand))
+    layer.contentView = NSHostingView(rootView: DrawingsView(d: drawings, life: life, swimmer: swimmer))
     dress()
     for s in [solid, page] { s.changed = { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.track() } } } }
     life.pointer = { [weak self] in self?.pointer }
@@ -131,30 +131,18 @@ import SwiftUI
 
   /// The windows that let a click of the agent through right now.
   private var aside: [NSWindow] = [], guardian: Timer?
-  /// Where the pointer was the last time, and when.
-  private var way0: (NSPoint, Double)?, again: Task<Void, Never>?
   /// Since when the pointer is somewhere else.
   private var left: Double?
   /// Where the pointer is, counted from the upper left corner of the logo's view.
   private var pointer: CGPoint { spot(mouse(), orb) }
   private func spot(_ p: NSPoint, _ v: NSView) -> CGPoint { v.window.map { v.convert($0.convertPoint(fromScreen: p), from: nil) } ?? .zero }
   /// Clicks count only where something is drawn. Everywhere else they go to the app behind. Called whenever the pointer or a part has moved.
-  /// `ahead`: the pointer is moving, so it also counts where it will be in a moment. On a busy Mac a quick click would otherwise go to the app behind.
-  func track(ahead: Bool = false) {
+  func track() {
     // Whatever was pressed keeps the mouse until it is let go.
     if held(), !panel.ignoresMouseEvents || !sheet.ignoresMouseEvents { return }
     let p = mouse(), there = pointer
     let onOrb = shown && solid.holds(there, all: board.over), onCard = shown && page.holds(spot(p, stand), all: true)
-    let now = uptime(), was = way0; way0 = (p, now)
-    var soon = (false, false)
-    if ahead, shown, let was, now - was.1 < 0.2, p != was.0, [panel, sheet].contains(where: { $0.isVisible && $0.frame.insetBy(dx: -90, dy: -90).contains(p) }) {
-      // So far it comes in 70 milliseconds, but never further than 90 points.
-      let k = 0.07 / max(now - was.1, 0.008), d = CGVector(dx: (p.x - was.0.x) * k, dy: (p.y - was.0.y) * k), less = min(1, 90 / max(1, hypot(d.dx, d.dy)))
-      for i in 1...6 { let q = NSPoint(x: p.x + d.dx * less * Double(i) / 6, y: p.y + d.dy * less * Double(i) / 6); if solid.holds(spot(q, orb), all: board.over) { soon.0 = true }; if page.holds(spot(q, stand), all: true) { soon.1 = true } }
-      // If it stops before that, the click is not for OpenDive.
-      if soon.0 && !onOrb || soon.1 && !onCard { again?.cancel(); again = Task { [weak self] in try? await Task.sleep(for: .milliseconds(90)); if !Task.isCancelled { self?.track() } } }
-    }
-    for (w, on) in [(panel, onOrb || soon.0), (sheet, onCard || soon.1)] { let through = !on || aside.contains(w); if w.ignoresMouseEvents != through { w.ignoresMouseEvents = through } }
+    for (w, on) in [(panel, onOrb), (sheet, onCard)] { let through = !on || aside.contains(w); if w.ignoresMouseEvents != through { w.ignoresMouseEvents = through } }
     // The button for the settings comes at once and goes a moment after the pointer, so that it does not vanish while you are on your way to it.
     if onOrb || onCard || shown && board.over && solid.near(there) { left = nil; if !board.over { board.over = true } }
     else if board.over { let since = left ?? uptime(); left = since; if !shown || uptime() - since > 0.4 { left = nil; board.over = false } }
@@ -175,12 +163,6 @@ import SwiftUI
   func point(_ p: CGPoint) {
     drawings.spot = p; drawings.press += 1; tidy()
     fade?.cancel(); fade = Task { try? await Task.sleep(for: .seconds(1.1)); if !Task.isCancelled { self.drawings.spot = nil; self.tidy() } }
-  }
-  /// The agent's cursor is here now. Without a place it stays where it was, or begins at the pointer.
-  func hand(at p: CGPoint?, writes: Bool = false) {
-    let m = mouse(), to = p ?? hand.at ?? CGPoint(x: m.x, y: height - m.y), new = hand.at == nil
-    if hand.at != to { hand.at = to }; if hand.writes != writes { hand.writes = writes }
-    if new { tidy() }
   }
   func glow(_ on: Bool) { if drawings.glow != on { drawings.glow = on; tidy() } }
 
@@ -228,7 +210,6 @@ import SwiftUI
   /// Called after every change of the board.
   func follow() {
     if drawings.me != board.me { drawings.me = board.me; dress() }
-    if !board.working || board.ask != nil, hand.at != nil { withAnimation(.easeOut(duration: 0.2)) { hand.at = nil }; hand.writes = false; tidy() }
     if board.away, !board.working || board.ask != nil || board.review != nil || !board.me.swims || board.me.species == nil { surface() }
   }
   /// Bubbles for a job that is done.
@@ -263,7 +244,7 @@ import SwiftUI
   /// The layer is there only while something is on it.
   private func tidy() {
     leaving?.cancel(); leaving = nil
-    if !drawings.shapes.isEmpty || drawings.spot != nil || drawings.glow || drawings.diving || drawings.party != nil || hand.at != nil { layer.orderFrontRegardless(); return }
+    if !drawings.shapes.isEmpty || drawings.spot != nil || drawings.glow || drawings.diving || drawings.party != nil { layer.orderFrontRegardless(); return }
     leaving = Task { try? await Task.sleep(for: .seconds(0.6)); if !Task.isCancelled { self.layer.orderOut(nil) } }
   }
 }

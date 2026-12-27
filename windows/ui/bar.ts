@@ -189,18 +189,8 @@ function draw() {
     if (s.text) list.push(h('div', { key: `t${s.id}`, class: 'label', leave: 200, made: (e: HTMLElement) => requestAnimationFrame(() => { const r = e.getBoundingClientRect(), to = ly + r.height > innerHeight - 6 ? over - r.height : ly; e.style.left = `${Math.max(6, Math.min(lx, innerWidth - r.width - 6))}px`; e.style.top = `${Math.max(6, Math.min(to, innerHeight - r.height - 6))}px` }) }, s.text))
     list.push(h('button', { key: `x${s.id}`, class: 'wipe solid', title: 'Remove this drawing', 'aria-label': 'Remove this drawing', style: { left: `${Math.max(0, x - 16)}px`, top: `${Math.max(0, y - 16)}px` }, onclick: () => act('wipe', s.id) }, sign('close', 20, 3)))
   }
-  if (!working(b) || b.ask) hand = null
-  if (hand) list.push(h('div', { key: 'hand', class: 'hand', leave: 200, style: { transform: `translate(${hand.x}px, ${hand.y}px)` } }, h('span', { key: 'arrow', html: '<svg width="20" height="28" viewBox="-1.5 -1.5 20 28"><path d="M0 0V22L5.4 17.2L9.2 25.6L13.4 23.8L9.7 15.6H16.8Z"/></svg>' }), hand.writes && h('span', { key: 'write', class: 'writes', leave: 120 }, 'Typing')))
   for (const c of clicks) list.push(h('div', { key: `c${c.id}`, class: 'ripple', style: { left: `${c.x}px`, top: `${c.y}px` } }))
   fill(ink, list)
-}
-/** The agent's own cursor. You see where it moves, clicks and types, and never take it for yours. Its tip is exactly where the click goes. */
-let hand: { x: number; y: number; writes: boolean } | null = null
-function reach(to: { x: number; y: number } | null, writes = false) {
-  const from = hand ?? { ...(pointer ?? { x: at.x, y: at.y + HIGH }), writes }, first = !hand
-  hand = first ? from : { ...from, ...to, writes }; draw()
-  // It appears at your pointer and goes from there.
-  if (first && to) requestAnimationFrame(() => { if (hand) { hand = { ...to, writes }; draw() } })
 }
 /** Where the agent clicks: a ring closes in on it just before, then lets go. */
 function point(x: number, y: number) { const c = { id: ++count, x, y }; clicks.push(c); draw(); setTimeout(() => { clicks = clicks.filter(o => o !== c); draw() }, 1100) }
@@ -234,23 +224,15 @@ function surface() {
 }
 
 // ---------- the pointer ----------
-let native = -1000, pointer: { x: number; y: number } | null = null, taken = false, held: { x: number; y: number; from: { x: number; y: number }; id: number } | null = null, dragging = false
+let pointer: { x: number; y: number } | null = null, taken = false, held: { x: number; y: number; from: { x: number; y: number }; id: number } | null = null, dragging = false
 /** Clicks count only where something is drawn. Everywhere else they go to the app behind. */
 function check() {
   if (held || dragging) return
-  places()
   const e = pointer && b.up ? document.elementFromPoint(pointer.x, pointer.y) : pointer ? document.elementFromPoint(pointer.x, pointer.y)?.closest('.wipe') ?? null : null
   const on = !!e?.closest('.solid')
   if (on !== taken) { taken = on; act('solid', on) }
   hover((on && !e?.closest('.wipe')) || (b.over && !!pointer && near(pointer)))
 }
-/** Tells the app where it can be pressed, so that it can take a click before this page has answered. */
-let told = ''
-function places() {
-  const all = b.up ? [...body.querySelectorAll('.solid')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round) }).filter(r => r[2] > r[0]) : [], text = JSON.stringify(all)
-  if (text !== told) { told = text; act('parts', all) }
-}
-body.addEventListener('transitionend', () => places())
 /** What shows only while the pointer is here, the button for the settings, comes at once. It goes a moment after the pointer: between it and the logo or the bar there is a gap, and it must not vanish while you are on your way to it. */
 let going = 0
 function hover(on: boolean) {
@@ -276,7 +258,7 @@ stage.addEventListener('pointerdown', e => {
   held = { x: e.screenX, y: e.screenY, from: { ...at }, id: e.pointerId }
 })
 addEventListener('pointermove', e => {
-  if (!held) { native = performance.now(); return moved({ x: e.clientX, y: e.clientY }) }
+  if (!held) return moved({ x: e.clientX, y: e.clientY })
   const dx = e.screenX - held.x, dy = e.screenY - held.y
   if (!dragging && Math.hypot(dx, dy) < 4) return
   if (!dragging) { dragging = true; stage.setPointerCapture(held.id); root.classList.add('moving') }
@@ -295,7 +277,7 @@ function release(e: PointerEvent) {
 /** The end of a move is not a press. */
 const stop = (e: Event) => { e.stopPropagation(); e.preventDefault() }
 addEventListener('pointerup', release); addEventListener('pointercancel', release)
-// There is no 'pointerleave' here on purpose. Windows reports one by mistake just when this page begins to take clicks, and then the click would go to the app behind. The app tells where the pointer really is.
+document.addEventListener('pointerleave', () => { if (!held) moved(null) })
 addEventListener('contextmenu', e => { e.preventDefault(); if ((e.target as Element).closest('#orb')) act('menu', (e.target as Element).closest('.perch') ? 'pet' : 'bar') })
 addEventListener('click', e => { const a = (e.target as Element).closest('a'); if (a) { e.preventDefault(); act('link', a.href) } })
 addEventListener('keydown', e => {
@@ -309,8 +291,7 @@ bridge.on(m => {
   if ('board' in m) { b = { ...b, ...m.board, over: b.over }; return render() }
   if ('place' in m) { const [x, y, w, high] = m.place.work; drawsHere = m.place.ink; work = { x, y, w, h: high }; if (!held) { const s = m.place.spot; at = inside(s ? { x: x + s[0] * w, y: y + s[1] * high } : { x: x + w / 2, y: y + 8 }) } return render() }
   if ('ears' in m) { if (ONLY_INK) return; if (m.ears === 'start') void mic.start(); else mic.stop(); return }
-  // While Windows tells this page directly where the pointer is, what comes by way of the app is older. It would let go of the mouse just before a click.
-  if ('pointer' in m) return held || (m.pointer && performance.now() - native < 120) ? undefined : moved(m.pointer && { x: m.pointer[0], y: m.pointer[1] })
+  if ('pointer' in m) return held ? undefined : moved(m.pointer && { x: m.pointer[0], y: m.pointer[1] })
   const { play, x = 0, y = 0 } = m
   if (play === 'level') { logo.voice = perch.voice = m.level ?? 0; return }
   if (play === 'rise') { spirit.rise(); life.play('hello') }
@@ -324,8 +305,6 @@ bridge.on(m => {
   if (play === 'focus') requestAnimationFrame(() => field?.focus())
   if (play === 'party' && !calm() && b.up) setTimeout(() => { const r = body.querySelector('.bar')?.getBoundingClientRect(); if (r) { const c = document.createElement('canvas'); stage.insertBefore(c, orb); party(c, b.me, r.left + r.width / 2, r.bottom, r.width) } }, 180)
   if (play === 'point') point(x, y)
-  if (play === 'hand') reach({ x, y })
-  if (play === 'write') reach(null, true)
   if (play === 'swim') swim(x, y)
   if (ONLY_INK) return
   if (play === 'tink') tink()

@@ -98,8 +98,6 @@ namespace OpenDive {
         }
         // The last thing that is asked before a step.
         case "free": { var f = Hands.Free(); if (f.ago >= 0.9) Eyes.Remember(); return new Dictionary<string, object> { ["ago"] = f.ago, ["used"] = f.used }; }
-        case "fresh": Hands.Fresh(); return null;
-        case "back": Hands.Back(); return null;
         case "click": Hands.Click(At(o), bundle, Str(o, "button") == "right", (int)Num(o, "count"), Str(o, "hold")); return null;
         case "hover": Hands.Hover(At(o), bundle); return null;
         case "drag":

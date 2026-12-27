@@ -24,8 +24,7 @@ interface Call { run: number; seen: Seen; until: number; waited: number; gone?: 
   /** The address bar of a browser has the keyboard. */
   bar?: boolean
   /** What the agent has to know about a step that was done differently than it asked for. */
-  aside?: string
-  plan?: Plan }
+  aside?: string }
 let seen: Seen = { image: null, controls: [] }
 const begin = (gone?: AbortSignal): Call => ({ run: agent.run, seen, until: Date.now() + CALL, waited: 0, gone })
 /** The task that was stopped last. */
@@ -72,7 +71,7 @@ async function allowed(c: Call, t: Target, what: string): Promise<boolean> {
 }
 
 // ---------- seeing ----------
-export interface Shot { said: string; note: string; image: string | null; /** Nothing is left to do. */ over?: boolean }
+export interface Shot { said: string; note: string; image: string | null }
 /** What the user said meanwhile reaches the agent with its next result, so it can change direction without starting over. */
 function said(): string { const t = takeQueued(); return t.length ? `NEW MESSAGE FROM THE USER [${mark()}]: ${t.join('\n')}` : '' }
 interface Words { text: string; x: number; y: number }
@@ -198,11 +197,8 @@ const titled = (t: string) => {
 }
 export const empty = (title: string) => EMPTY.test(titled(title))
 /** Waits until a page is there. A picture of an empty page looks as if nothing had happened, and then everything is done a second time. `before`: the title until now. `opened`: a page is surely on its way. */
-/** Nothing comes after this step, so nobody has to wait for what it leads to. */
-const last = (c: Call) => { const p = c.plan; return !!p && !p.more && (!!p.blind || !!p.last) && p.begun >= p.list.length }
 async function arrive(c: Call, before: string, opened: boolean) {
   for (const from = Date.now(); ; await new Promise(r => setTimeout(r, 60))) {
-    if (last(c)) return
     const t = await panel.call<Target>('target', {}), past = Date.now() - from
     hold(c)
     if (!BROWSERS.test(t.bundle) || news() || Date.now() >= c.until) return
@@ -213,7 +209,6 @@ async function arrive(c: Call, before: string, opened: boolean) {
 /** Waits until another tab or window is in front. */
 async function turned(c: Call, was: Target) {
   for (const from = Date.now(); Date.now() - from < 1500; await new Promise(r => setTimeout(r, 50))) {
-    if (last(c)) return
     const t = await panel.call<Target>('target', {})
     hold(c)
     if (t.title !== was.title || t.bundle !== was.bundle) return
@@ -382,7 +377,7 @@ async function step(c: Call, i: any): Promise<Rest> {
 }
 let doing: { c: Call; end: Promise<Shot>; plan?: Plan } | null = null
 /** The steps of one call. While the model is still writing them there may be `more`. */
-interface Plan { key: string; list: any[]; more: boolean; begun: number; /** The task is over after it. */ last?: boolean; /** Nobody looks at the result. */ blind?: boolean }
+interface Plan { key: string; list: any[]; more: boolean; begun: number }
 /** A call that is carried out while it is being written. This way the first click comes about a third of a second earlier. */
 let early: { plan: Plan; c: Call; end: Promise<Shot> } | null = null
 export function ahead(key: string, list: any[]) {
@@ -404,7 +399,7 @@ export async function act(i: any, gone?: AbortSignal): Promise<Shot> {
     gone?.addEventListener('abort', () => { if (doing === was) pause() }, { once: true })
     // After a hiccup in the connection the model may write its call anew, and differently. What is done is done, and it sees where that has led.
     if (same) plan.list = list; else plan.list = plan.list.slice(0, plan.begun)
-    plan.last = same && i.last === true; plan.more = false
+    plan.more = false
     try { const r = await was.end; return same ? r : { ...r, note: `Other steps than these were done, because the connection was interrupted. Look at the screen and go on from here. ${r.note}` } } finally { if (doing === was) doing = null }
   }
   const c = begin(gone)
@@ -413,14 +408,13 @@ export async function act(i: any, gone?: AbortSignal): Promise<Shot> {
     if (!over(doing.c)) throw new UserError('Another do is still running, so this one was not done. Put all steps into one call and wait for its result.')
     await doing.end.catch(() => {})
   }
-  const mine = { c, end: steps(c, { key: '', list, more: false, begun: 0, last: i.last === true }) }
+  const mine = { c, end: steps(c, { key: '', list, more: false, begun: 0 }) }
   doing = mine
   // Nobody is waiting for the result any more, so the step in progress must not go on either.
   gone?.addEventListener('abort', () => { if (doing === mine) pause() }, { once: true })
   try { return await mine.end } finally { if (doing === mine) doing = null }
 }
 async function steps(c: Call, plan: Plan): Promise<Shot> {
-  c.plan = plan
   if (!plan.list.length || plan.list.length > 20) throw new UserError('Give 1 to 20 steps.')
   let done = 0, wait: Rest = [0, 0.05], why = ''
   /** Waits until step `n` is written, or it is known that there is none. */
@@ -451,21 +445,9 @@ async function steps(c: Call, plan: Plan): Promise<Shot> {
   // How many there are is only known at the end.
   if (why) await next(Infinity)
   const n = plan.list.length
-  if (plan.blind) { if (why) throw new UserError(why); return { said: '', note: '', image: null } }
-  if (plan.last && !why && !c.aside && !news()) { const s = said(); if (!s) return { said: '', note: 'Done. The task is over, so answer only "-".', image: null, over: true }; const r = await view(c, `${n} of ${n} steps done.`, wait[0], wait[1], wait[2]); at('think'); return { said: s, ...r } }
   const r = await view(c, `${done} of ${n} ${n === 1 ? 'step' : 'steps'} done.${c.aside ? ` ${c.aside}` : ''}${why ? ` ${why}` : ''}`, wait[0], wait[1], wait[2])
   if (!why.startsWith('Step')) at('think')
   return { said: said(), ...r }
-}
-
-/** Does something simple, without the AI. What was begun counts as done: the AI would only do it once more. */
-export async function quickly(list: object[]): Promise<void> {
-  const c = begin()
-  hold(c)
-  // Where the middle of the screen is, it knows only once it has seen it.
-  if (!seen.image && list.some((s: any) => s.do === 'scroll')) await view(c)
-  const plan: Plan = { key: '', list, more: false, begun: 0, blind: true }, mine = doing = { c, end: steps(c, plan) }
-  try { await mine.end } finally { if (doing === mine) doing = null }
 }
 
 const KINDS = ['circle', 'box', 'arrow', 'line', 'note']

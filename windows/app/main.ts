@@ -8,7 +8,6 @@ import type { FromApp } from '../ui/bridge.ts'
 import { Ears } from './ears.ts'
 import { Link } from './link.ts'
 import { Newer, type Source } from './newer.ts'
-import { soon, type Box, type Way } from './soon.ts'
 import { Panel, prefs, type Prefs, type World } from './panel.ts'
 
 // OpenDive for Windows: a logo at the top of the screen that does on your PC what you say or type. This part has the windows, the tray and the shortcut.
@@ -80,23 +79,12 @@ function around() {
 
 // ---------- the pointer ----------
 let solid = false, through = false, front = 0
-/** What can be pressed on the page, as it has told last. `early`: until then clicks are taken already, because the pointer is about to be there. The page then says whether it really is. */
-let parts: Box[] = [], early = 0, way: Way | null = null
 /** Clicks count only where something is drawn. Everywhere else, and while the agent clicks, they go to the app behind. */
-const take = () => {
-  const free = !((solid || Date.now() < early) && !through && panel.b.up) && !(solid && panel.b.shapes.length > 0 && !through)
-  // Only if it changes. Windows sets up the window anew each time, and in the middle of a click or while the text field gets the keyboard that undoes it.
-  if (free !== passes) { passes = free; bar.setIgnoreMouseEvents(free) }
-}
-let passes = true
-let late: NodeJS.Timeout | undefined
+const take = () => bar.setIgnoreMouseEvents(!(solid && !through && panel.b.up) && !(solid && panel.b.shapes.length > 0 && !through))
 function pointer() {
   if (!bar.isVisible()) return
   const p = screen.getCursorScreenPoint(), b = bar.getBounds(), inside = p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height
-  const now = { x: p.x - b.x, y: p.y - b.y, at: Date.now() }
-  if (!solid && inside && soon(parts, way, now)) { const fresh = now.at >= early; early = now.at + 150; if (fresh) take(); clearTimeout(late); late = setTimeout(take, 160) }
-  way = now
-  bar.webContents.send('tell', { pointer: inside ? [now.x, now.y] : null } satisfies FromApp)
+  bar.webContents.send('tell', { pointer: inside ? [p.x - b.x, p.y - b.y] : null } satisfies FromApp)
 }
 // While it takes clicks it looks again by itself, so that it can never keep one that is not for it. A pen or another program can also move the pointer without a mouse.
 let last = '', beat = 0
@@ -166,17 +154,7 @@ async function start() {
   ipcMain.on('act', (e, what: unknown, value: unknown) => {
     if (typeof what !== 'string' || !ours(e.sender)) return
     if (what === 'here') { const b = BrowserWindow.fromWebContents(e.sender); b?.webContents.send('tell', { board: panel.b }); if (b === bar) { place(); if (panel.b.up) bar.showInactive() } return }
-    if (what === 'solid') {
-      solid = value === true
-      if (!solid) {
-        // The page may have answered about a place where the pointer was a moment ago. If it is on something now, it is asked again before a click can get lost.
-        const p = screen.getCursorScreenPoint(), at = bar.getBounds(), still = soon(parts, null, { x: p.x - at.x, y: p.y - at.y, at: Date.now() })
-        early = still ? Date.now() + 150 : 0
-        if (still) { clearTimeout(late); late = setTimeout(take, 160); pointer() }
-      }
-      return take()
-    }
-    if (what === 'parts') { if (Array.isArray(value)) parts = value as Box[]; return }
+    if (what === 'solid') { solid = value === true; return take() }
     if (what === 'tray') return faces(value)
     if (what === 'heard') return ears.from(value)
     panel.pressed(what, value)

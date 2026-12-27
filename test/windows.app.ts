@@ -105,20 +105,6 @@ test('the button for the settings can be seen, stays while the mouse goes to it,
   await shot('app-1-settings-button'); await click(await bar.spot('.gear')); await until(async () => /How carefully it thinks/.test(await desk.text()), 'the settings'); await sleep(700); await click(await desk.spot('button[title="Close the window"]')); await sleep(400)
   go(PAD, 'to', String(to.x), String(to.y + 400)); await until(async () => !(await gear()).on, 'it to go')
 })
-test('a click counts, however quickly it comes after the mouse, and from wherever', only, async () => {
-  const lost: string[] = []; let all = 0
-  // What happens on the page, in case one gets lost.
-  await bar.run(() => { const w = window as any, note = (what: string) => { w.seen.push(`${Math.round(performance.now() - w.since)} ${what}`) }; w.seen = []; w.since = 0; for (const e of ['pointerdown', 'pointerup', 'click', 'pointercancel']) document.addEventListener(e, x => note(`${e} on ${(x.target as Element).className || (x.target as Element).tagName}`), true); document.addEventListener('pointerleave', () => note('leave')); addEventListener('focus', () => note('focus')); addEventListener('blur', () => note('blur')); new MutationObserver(l => { for (const m of l) { for (const n of m.addedNodes) if ((n as Element).tagName === 'TEXTAREA') note('field'); for (const n of m.removedNodes) if ((n as Element).tagName === 'TEXTAREA') note('no field') } }).observe(document.body, { childList: true, subtree: true }) })
-  for (const [wait, times] of [[80, 2], [30, 4], [0, 6]]) for (const [from, x, y] of [['below', 0, 500], ['far away', -9999, 650]] as const) for (let i = 0; i < times; i++) {
-    const words = await bar.spot('.words'); go(PAD, 'to', String(Math.max(10, words.x + x)), String(words.y + y)); await sleep(550); all++; await bar.run(() => { const w = window as any; w.seen = []; w.since = performance.now() })
-    go(PAD, 'at', String(words.x), String(words.y), String(wait))
-    try { await until(() => bar.run(() => !!document.querySelector('textarea')), 'the field', 600) } catch { lost.push(`${from}, ${wait} ms: ${await bar.run(() => (window as any).seen.join(', ') || 'nothing arrived')}`) }
-    await bar.run(() => (window as any).opendive.send('escape', 'writing')); await until(() => bar.run(() => !document.querySelector('textarea')), 'it to close', 3000); await sleep(450)
-  }
-  console.log(`quick clicks: ${lost.length} of ${all} lost ${JSON.stringify(lost)}`); assert.deepEqual(lost, [])
-  // Going past it, or stopping before it, is not a click on it.
-  const words = await bar.spot('.words'); go(PAD, 'to', String(words.x), String(words.y + 300)); await sleep(500); go(PAD, 'at', String(words.x), String(words.y + 60), '200'); await sleep(500); assert.ok(!await bar.run(() => !!document.querySelector('textarea')), 'a click below it goes to the app behind')
-})
 test('clicks beside it go to the app behind, and clicks on it do not', only, async () => {
   // With the pointer on the logo or its bar, the sheet has to take clicks. So it goes somewhere else first.
   const words = await bar.spot('.words'); go(PAD, 'to', String(words.x), String(words.y + 500)); await sleep(400); const under = await hands.call<any>('target', { x: words.x, y: words.y + 400 }); assert.notEqual(under.bundle, 'opendive', 'the sheet of glass lets clicks through')

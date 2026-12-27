@@ -29,7 +29,7 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
   static func main() async {
     if CommandLine.arguments.count > 1 { return await ears(CommandLine.arguments[1], open: CommandLine.arguments[2], stop: CommandLine.arguments[3], press: CommandLine.arguments.contains("press"), slow: CommandLine.arguments.contains("slow"), second: CommandLine.arguments.first { $0.hasPrefix("second=") }.map { String($0.dropFirst(7)) }) }
     async let a: Void = typing(); async let b: Void = mouse(); async let c: Void = drawing(); async let d: Void = long()
-    await panel(); await windows(); stirs()
+    await panel(); await windows()
     _ = await (a, b, c, d)
   }
   /// What is shown: your choices, the answer, and the pet.
@@ -122,13 +122,6 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     for _ in 0..<12 { t += 0.4; s.step(t) }
     check(near < 26 && s.there && most > 300 && most < 4000 && hypot(s.at.x - 200, s.at.y - 600) < 3 && s.trail.count < 40, "the pet swims to where the agent works, quickly and without shooting past, even when pictures are skipped")
   }
-  /// Waiting until the screen is still, also when it never is.
-  static func stirs() {
-    func after(_ all: [Double]) -> Stir { var s = Stir(); for t in all { s.changed(t) }; s.mark(10); return s }
-    let film = after((0..<30).map { 8.5 + Double($0) * 0.05 }), page = after((0..<12).map { 9.1 + Double($0) * 0.05 }), clock = after([7, 8, 9, 9.95])
-    check(film.always && abs(film.most(0.25, 2, 0) - 0.65) < 0.001 && film.most(0.35, 1.8, 0.8) == 0.8 && film.most(0.05, 0.4, 0) < 0.4, "with a film on the screen a step does not wait for it to end")
-    check(!page.always && !clock.always && page.most(0.25, 2, 0) == 2 && !after([]).always, "a page that has just been built, or a clock, is no film")
-  }
   /// The windows, with real events: what is pressed, moved, scrolled and closed. They lie behind everything else on the screen and never take your keyboard.
   @MainActor static func windows() async {
     _ = NSApplication.shared; NSApp.setActivationPolicy(.accessory)
@@ -162,15 +155,6 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     var taken: [Bool] = []
     for p in [middle(part[.logo]!), middle(part[.bar]!), CGPoint(x: part[.bar]!.minX - 30, y: part[.bar]!.midY), CGPoint(x: part[.logo]!.minX - 60, y: part[.logo]!.midY), CGPoint(x: part[.bar]!.midX, y: part[.bar]!.maxY + 20)] { at = place(o.orb, p); o.track(); taken.append(!o.panel.ignoresMouseEvents) }
     check(taken == [true, true, false, false, false], "a click beside the logo goes to the app behind it \(taken)")
-    // A quick click counts, although the pointer has only just come, and one beside it still goes to the app behind.
-    let goal = middle(part[.bar]!); var quick: [Bool] = []
-    func go(_ all: [CGPoint]) async { at = NSPoint(x: -500, y: -500); o.track(); await wait(0.6); for p in all { at = place(o.orb, p); o.track(ahead: true); await wait(0.012) } }
-    await go([CGPoint(x: goal.x, y: goal.y + 115), CGPoint(x: goal.x, y: goal.y + 60)]); quick.append(!o.panel.ignoresMouseEvents)
-    // It has stopped there.
-    await wait(0.25); quick.append(o.panel.ignoresMouseEvents && !b.over)
-    await go([CGPoint(x: goal.x, y: goal.y + 40), CGPoint(x: goal.x, y: goal.y + 60)]); quick.append(o.panel.ignoresMouseEvents)
-    await go([CGPoint(x: goal.x - 160, y: goal.y + 60), CGPoint(x: goal.x - 130, y: goal.y + 60)]); quick.append(o.panel.ignoresMouseEvents)
-    check(quick == [true, true, true, true], "a quick click on it counts, and one beside it goes to the app behind \(quick)")
     // The button for the settings stays while you go to it, however slowly, and over the gap before it. Beside it clicks still go to the app behind, and a moment after you have left it is gone.
     var stays: [String] = []
     for from in [middle(part[.logo]!), CGPoint(x: part[.logo]!.minX - 19, y: part[.bar]!.midY)] {
@@ -215,10 +199,6 @@ func after(_ s: Double, _ f: @escaping @Sendable () -> Void) { DispatchQueue.glo
     check(out == [], "in every corner of the screen all of it can be seen and pressed, and it comes back there \(out)")
     o.home(); await wait(0.1); let back = o.at
     check(!b.moved && abs(back.x - whole.midX) < 1, "it goes back to the top when you ask")
-    // The agent has a cursor of its own while it works, and it is gone afterwards.
-    o.layer.level = low; b.ask = nil; b.status = "running"; o.follow(); o.hand(at: CGPoint(x: 300, y: 200)); let first = o.hand.at
-    o.hand(at: nil, writes: true); let writing = o.hand.at == first && o.hand.writes && o.layer.isVisible; b.status = "idle"; o.follow()
-    check(first == CGPoint(x: 300, y: 200) && writing && o.hand.at == nil && !o.hand.writes, "the agent has a cursor of its own while it works and types")
     // A newer version never shows up at the logo, only in the settings.
     b.ask = nil; b.status = "idle"; b.update = Update(state: "ready", version: "1.1.0"); let calm = b.card == nil
     // The window: every tab, the cross, every page scrolls, and it can be taken anywhere but where you write.

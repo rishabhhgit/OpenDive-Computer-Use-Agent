@@ -4,8 +4,8 @@ import os
 // MARK: - Mouse and keyboard
 
 enum Speed: String { case deliberate, balanced, fast
-  var glide: Double { self == .deliberate ? 0.45 : self == .balanced ? 0.1 : 0.04 }
-  var chunk: Int { self == .deliberate ? 1 : self == .balanced ? 12 : 20 }
+  var glide: Double { self == .deliberate ? 0.45 : self == .balanced ? 0.16 : 0.05 }
+  var chunk: Int { self == .deliberate ? 1 : self == .balanced ? 6 : 16 }
   var gap: Double { self == .deliberate ? 0.03 : 0.012 } }
 
 private let KEYS: [String: CGKeyCode] = ["return": 36, "enter": 36, "tab": 48, "space": 49, "delete": 51, "backspace": 51, "escape": 53, "esc": 53, "left": 123, "right": 124, "down": 125, "up": 126, "home": 115, "end": 119, "pageup": 116, "pagedown": 121, "forwarddelete": 117,
@@ -28,8 +28,6 @@ final class Hands: @unchecked Sendable {
   /// Replaced in tests, so that nothing real is clicked or typed.
   var send: (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) }
   var find: (CGPoint?) -> Target = { target(at: $0) }
-  /// Every place the pointer is moved to, for the agent's own cursor that you see.
-  var moved: @Sendable (CGPoint) -> Void = { _ in }
 
   /// Ends the step when it was stopped, or when you took over after it began.
   private func going(_ since: Double) throws {
@@ -56,7 +54,7 @@ final class Hands: @unchecked Sendable {
   }
   private func post(_ e: CGEvent?) { guard let e else { return }; e.setIntegerValueField(.eventSourceUserData, value: OURS); send(e) }
   private var flags: CGEventFlags = []
-  private func mouse(_ t: CGEventType, _ p: CGPoint, _ b: CGMouseButton = .left, _ n: Int64 = 1) { let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: b); e?.setIntegerValueField(.mouseEventClickState, value: n); if !flags.isEmpty { e?.flags = flags }; post(e); moved(p) }
+  private func mouse(_ t: CGEventType, _ p: CGPoint, _ b: CGMouseButton = .left, _ n: Int64 = 1) { let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: b); e?.setIntegerValueField(.mouseEventClickState, value: n); if !flags.isEmpty { e?.flags = flags }; post(e) }
   private func rest(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   private func glide(_ to: CGPoint, _ since: Double, _ t: CGEventType? = .mouseMoved, from: CGPoint? = nil, _ over: Double? = nil) async throws {
     let from = from ?? CGEvent(source: nil)?.location ?? to, n = max(2, Int((over ?? speed.glide) * 90))

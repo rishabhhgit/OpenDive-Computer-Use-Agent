@@ -24,8 +24,6 @@ async function turn(p) {
   if (p === 'SIGNEDOUT' && fs.existsSync('out.claude')) return done('Not logged in · Please run /login', true)
   if ((m = p.match(/^FILL (\d+)/))) used = +m[1]
   if ((m = p.match(/^SAY ([\s\S]*)/))) return say(m[1])
-  // The app is done with it before this ends.
-  if (p.startsWith('HANG BRIEFLY')) setTimeout(() => { if (hang) { hang = false; say('Done! Shall I play something?') } }, 700)
   if (p.startsWith('HANG')) { hang = !p.includes('STUCK') || 'stuck'; text('Working on it'); out({ type: 'assistant', message: { id: `t${++n}`, model: 'fake', content: [{ type: 'tool_use', id: `u${n}`, name: 'mcp__mac__do', input: { description: 'Opening Safari' } }] } }); return }
   // Writes a call piece by piece, the way the real one does, and leaves it to the test to make the call.
   if ((m = p.match(/^WRITE (.+)/))) {

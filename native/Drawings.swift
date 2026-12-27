@@ -31,6 +31,8 @@ private struct HandView: View {
       }
       // Its tip is exactly where the click goes.
       .offset(x: p.x, y: p.y).transition(.opacity)
+      // The strong colour, also on a dark Mac: it lies on pages of every colour.
+      .environment(\.colorScheme, .light)
     }
   }
 }

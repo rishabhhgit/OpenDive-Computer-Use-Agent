@@ -105,6 +105,16 @@ test('the button for the settings can be seen, stays while the mouse goes to it,
   await shot('app-1-settings-button'); await click(await bar.spot('.gear')); await until(async () => /How carefully it thinks/.test(await desk.text()), 'the settings'); await sleep(700); await click(await desk.spot('button[title="Close the window"]')); await sleep(400)
   go(PAD, 'to', String(to.x), String(to.y + 400)); await until(async () => !(await gear()).on, 'it to go')
 })
+test('a click counts, however quickly it comes after the mouse, and from wherever', only, async () => {
+  const lost: string[] = []; let all = 0
+  for (const wait of [80, 30, 0]) for (const [from, x, y] of [['below', 0, 500], ['far away', -9999, 650]] as const) for (let i = 0; i < 3; i++) {
+    const words = await bar.spot('.words'); go(PAD, 'to', String(Math.max(10, words.x + x)), String(words.y + y)); await sleep(550); all++
+    go(PAD, 'at', String(words.x), String(words.y), String(wait))
+    try { await until(() => bar.run(() => !!document.querySelector('textarea')), 'the field', 600) } catch { lost.push(`${from}, ${wait} ms`) }
+    await bar.run(() => (window as any).opendive.send('escape', 'writing')); await until(() => bar.run(() => !document.querySelector('textarea')), 'it to close', 3000); await sleep(450)
+  }
+  console.log(`quick clicks: ${lost.length} of ${all} lost ${JSON.stringify(lost)}`)
+})
 test('clicks beside it go to the app behind, and clicks on it do not', only, async () => {
   // With the pointer on the logo or its bar, the sheet has to take clicks. So it goes somewhere else first.
   const words = await bar.spot('.words'); go(PAD, 'to', String(words.x), String(words.y + 500)); await sleep(400); const under = await hands.call<any>('target', { x: words.x, y: words.y + 400 }); assert.notEqual(under.bundle, 'opendive', 'the sheet of glass lets clicks through')

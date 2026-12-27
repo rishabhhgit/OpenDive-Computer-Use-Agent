@@ -82,7 +82,7 @@ function home(): Kid {
     p === 'setup' && pill('Finish the setup', () => act('page', 'setup'), 'strong', false, { key: 'finish', style: { 'margin-top': '16px' } }), p === 'stuck' && pill('Try again', () => act('again'), 'strong', false, { key: 'again', style: { 'margin-top': '16px' } }),
     h('div', { key: 'field', class: 'field well' }, b.me.pet && own(perch.canvas, { key: 'pet', class: 'perch', title: b.me.name || 'Click for a trick' }),
       h('textarea', { key: 'text', rows: 1, placeholder: hint, 'aria-label': hint, spellcheck: 'false', made: (e: HTMLTextAreaElement) => { field = e; e.value = text; requestAnimationFrame(() => e.focus()) }, oninput: () => write(field!.value), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send() } } }),
-      !empty ? main('up', 'Send', send, 32) : busy ? main('stop', 'Stop', () => act('stop'), 32) : main(b.mic ? 'mic' : 'mute', b.mic ? 'Mute the microphone' : 'Unmute the microphone and say it. Hindi, English or both mixed', talk, 32))))
+      !empty ? main('up', 'Send', send, 32) : busy ? main('stop', 'Stop', () => act('stop'), 32) : main(b.mic ? 'stop' : 'mic', b.mic ? 'Mute the microphone' : 'Unmute the microphone and say it. Hindi, English or both mixed', talk, 32))))
 }
 
 // ---------- accounts ----------

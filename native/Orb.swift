@@ -155,8 +155,8 @@ struct OrbView: View {
     case .starting: Ring(tint: Tone.soft, turning: true).frame(width: 16, height: 16)
     case .stuck: Round("arrow.clockwise", "Try again") { b.act("again", "") }
     case .setup: Round("arrow.right", "Finish the setup") { b.act("page", Board.Desk.setup.rawValue) }
-    case .idle where !composing: Round("mic.slash.fill", "Unmute the microphone") { b.act("mic", "on") }
-    case .listening: Round("mic.fill", "Mute the microphone") { b.act("mic", "off") }
+    case .idle where !composing: Round("mic.fill", "Unmute the microphone") { b.act("mic", "on") }
+    case .listening: Round("stop.fill", "Mute the microphone") { b.act("mic", "off") }
     default: if composing { Round("arrow.up", "Send", action: send) } else { Round("stop.fill", "Stop") { b.act("stop", "") } }
     }
   }

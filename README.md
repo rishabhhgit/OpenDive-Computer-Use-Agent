@@ -58,7 +58,7 @@ The key that signs updates is in `~/.config/opendive/release-key.pem`, and the c
 | Show or hide it | Control + Space, from anywhere (you can change it in the settings) |
 | Talk | Click the logo or the microphone and speak [your language](#languages), also mixed. You never choose one. A short pause sends what you said |
 | Open a file | "Open the resume on my desktop", "mera Aadhaar card kholo". It searches the whole computer by name, also if you do not remember it exactly. The first time macOS asks whether OpenDive may look into your folders |
-| Mute the microphone | Click the microphone on the bar. It is crossed out while it is muted, and one more click unmutes it. Also with a right click on the logo, and in the menu of the app |
+| Mute the microphone | Click the square on the bar while it listens. It turns into a microphone, and one click on that unmutes it. Also with a right click on the logo, and in the menu of the app |
 | Type | Click the words in the bar, or write into the window, and press Return |
 | Change direction | Just say or type it while it works |
 | Stop | Say "stop", "ruko", "bas" or the word for it in your language, press the black button, or press Esc twice |

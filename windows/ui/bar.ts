@@ -67,8 +67,8 @@ function action(): Kid {
   if (p === 'stuck') return main('again', 'Try again', () => act('again'))
   if (p === 'setup') return main('right', 'Finish the setup', () => act('page', 'setup'))
   if (composing()) return main('up', 'Send', send)
-  if (p === 'idle') return main('mute', 'Unmute the microphone', () => act('mic', 'on'))
-  if (p === 'listening') return main('mic', 'Mute the microphone', () => act('mic', 'off'))
+  if (p === 'idle') return main('mic', 'Unmute the microphone', () => act('mic', 'on'))
+  if (p === 'listening') return main('stop', 'Mute the microphone', () => act('mic', 'off'))
   return main('stop', 'Stop', () => act('stop'))
 }
 function bar(): Kid {
